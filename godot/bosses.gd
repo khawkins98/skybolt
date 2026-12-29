@@ -17,6 +17,10 @@ var _armour := ShaderMaterial.new()
 
 func build(track: RefCounted) -> void:
 	_armour.shader = PAINT
+	if track.mode == "adventure":
+		_build_warden(Vector3(0, track.height_at(0, -1608.0), -1608.0))
+		_build_dragon(Vector3(0, track.height_at(0, -1800.0) + 17.2, -1800.0))
+		return
 	for gate in Track.BARRIER_GATES:
 		var z: float = -float(gate) * track.checkpoint_spacing
 		var wall := Node3D.new()

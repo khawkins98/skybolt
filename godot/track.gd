@@ -8,6 +8,8 @@ const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
 const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
+const CHEST_LOOT := ["oil", "sword", "pickaxe", "forge", "heart", "gold"]
+const CAMP_ZONES := [0, 3, 6]
 const OVERWORLD_THEMES := ["castle", "village", "maze", "canyon", "forest", "cave", "crystal", "snow"]
 const THEMES := {
 	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
@@ -60,8 +62,10 @@ func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	match mode:
 		"flag":
 			_build_islands()
-		"run", "adventure":
+		"run":
 			_build_race()
+		"adventure":
+			_build_adventure()
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 
@@ -80,18 +84,33 @@ func _zones() -> void:
 	var visits := {}
 	var count: int = Mode.of(mode).districts
 	var start_z := _start_z()
-	if mode == "run" or mode == "adventure":
+	if mode == "adventure":
+		var ow_bag := OVERWORLD_THEMES.duplicate()
+		ow_bag.erase("village")
+		zones.append({"name": "Oakhearth Village", "kind": "village", "z": start_z - 100.0, "camp": 0})
+		for i in [1, 2]:
+			var pick := _rng.randi_range(0, ow_bag.size() - 1)
+			var ow_kind: String = ow_bag.pop_at(pick)
+			zones.append({"name": THEMES[ow_kind][0], "kind": ow_kind, "z": start_z - 100.0 - i * checkpoint_spacing})
+		zones.append({"name": "Emberwatch Camp", "kind": "nether", "z": start_z - 100.0 - 3 * checkpoint_spacing, "camp": 1})
+		zones.append({"name": "Crimson Wastes", "kind": "nether", "z": start_z - 100.0 - 4 * checkpoint_spacing})
+		zones.append({"name": "Blaze Fortress", "kind": "nether", "z": start_z - 100.0 - 5 * checkpoint_spacing})
+		zones.append({"name": "Starlight Sanctuary", "kind": "end", "z": start_z - 100.0 - 6 * checkpoint_spacing, "camp": 2})
+		zones.append({"name": "Obsidian Spires", "kind": "end", "z": start_z - 100.0 - 7 * checkpoint_spacing})
+		zones.append({"name": "Dragon's Roost", "kind": "end", "z": start_z - 100.0 - 8 * checkpoint_spacing})
+		return
+	if mode == "run":
 		for i in range(count):
 			var z := start_z - 100.0 - i * checkpoint_spacing
 			var kind: String
-			if i < (9 if mode == "run" else 3):
+			if i < 9:
 				if bag.is_empty():
 					bag = OVERWORLD_THEMES.duplicate()
 				var choice := _rng.randi_range(0, bag.size() - 1)
 				if not zones.is_empty() and zones.back().kind == bag[choice]:
 					choice = (choice + 1) % bag.size()
 				kind = bag.pop_at(choice)
-			elif i < (14 if mode == "run" else 6):
+			elif i < 14:
 				kind = "nether"
 			else:
 				kind = "end"
@@ -139,9 +158,26 @@ func zone_at(z: float) -> String:
 func height_at(x: float, z: float) -> float:
 	var ax := absf(x)
 	match mode:
-		"run", "adventure":
-			var length := course_length()
-			if z > 10 or z < -length - 15.0 or ax > 42:
+		"adventure":
+			if z > 10.0 or z < -adventure_length - 15.0:
+				return VOID
+			if z >= 0.0:
+				return 0.0 if ax <= 24.0 else VOID
+			if z <= -adventure_length:
+				return 0.0 if ax <= 14.0 else VOID
+			var zi := clampi(floori(-z / checkpoint_spacing), 0, 8)
+			if zi in CAMP_ZONES:
+				return 0.0 if ax <= 24.0 else VOID
+			var z_local := -z - float(zi) * checkpoint_spacing
+			var side := adventure_trail_side(zi)
+			var on_road := ax <= 14.0
+			var on_trail := x * side >= 13.99 and x * side <= 33.01 and z_local >= 23.99 and z_local <= 176.01
+			if not on_road and not on_trail:
+				return VOID
+			var section := floori(-z / 40.0)
+			return lerpf(_elevations[section], _elevations[section + 1], -z / 40.0 - section)
+		"run":
+			if z > 10 or z < -race_length - 15.0 or ax > 42:
 				return VOID
 			var district := fposmod(-z, 200.0)
 			if ax > 14 and (district < 40 or district > 160):
@@ -149,7 +185,7 @@ func height_at(x: float, z: float) -> float:
 					if absf(x - float(sb.x)) <= float(sb.w) * 0.5 and absf(z - float(sb.z)) <= float(sb.d) * 0.5:
 						return float(sb.y)
 				return VOID
-			if z >= 0 or z <= -length:
+			if z >= 0 or z <= -race_length:
 				return 0.0
 			var section := floori(-z / 40.0)
 			return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
@@ -230,10 +266,29 @@ func sky_blocks_near(z: float) -> Array:
 func course_length() -> float:
 	return adventure_length if mode == "adventure" else race_length
 
-func is_safe_camp(_z: float) -> bool:
-	return false
+func adventure_trail_side(zi: int) -> float:
+	return 1.0 if (variant + zi) % 2 == 0 else -1.0
 
-func camp_index(_z: float) -> int:
+func is_safe_camp(z: float) -> bool:
+	if mode != "adventure":
+		return false
+	var zi := zone_index(z)
+	if zi not in CAMP_ZONES:
+		return false
+	var camp_south: float = 10.0 if zi == 0 else -float(zi) * checkpoint_spacing
+	var camp_north: float = -float(zi + 1) * checkpoint_spacing
+	return z <= camp_south and z >= camp_north + 10.0
+
+func camp_index(z: float) -> int:
+	if mode != "adventure":
+		return -1
+	var zi := zone_index(z)
+	if zi == 0:
+		return 0
+	if zi == 3:
+		return 1
+	if zi == 6:
+		return 2
 	return -1
 
 func chests_near(z: float) -> Array:
@@ -241,6 +296,22 @@ func chests_near(z: float) -> Array:
 
 func npcs_near(z: float) -> Array:
 	return _npc_bins.get(floori(z / 8.0), [])
+
+func _npc(x: float, z: float, kind: String, label: String, ci: int, tip: String) -> void:
+	var entry := {"id": npcs.size(), "kind": kind, "name": label, "camp": ci, "pos": ground(x, z), "tip": tip}
+	npcs.append(entry)
+	_index(_npc_bins, z, 4.0, entry)
+
+func _chest(x: float, z: float, gold: int, loot: String) -> void:
+	var entry := {"id": chests.size(), "pos": ground(x, z), "gold": gold, "loot": loot, "opened": false}
+	chests.append(entry)
+	_index(_chest_bins, z, 2.5, entry)
+
+func _oil_puddle(x: float, z: float, r: float = 3.6) -> void:
+	var y := height_at(x, z)
+	if y <= VOID:
+		return
+	oil_puddles.append({"x": x, "y": y, "z": z, "r": r})
 
 func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
 	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
@@ -526,3 +597,113 @@ func _race_line(start: int,district: int) -> void:
 			_item((path-2) * 5.0 * mirror, z - 6.0, "key")
 	_star((path-2)*2.5*mirror,-start-188)
 	_star(0,-start-196)
+
+func _build_adventure() -> void:
+	# 9 zones x 5 sections = 46 samples. Camps and zone boundaries stay dead flat at 0.0.
+	_elevations.push_back(0.0)
+	for zi in range(9):
+		if zi in CAMP_ZONES:
+			for _s in range(5):
+				_elevations.push_back(0.0)
+		else:
+			_elevations.push_back(0.0 if zi == 8 else _rng.randi_range(-4, 6))
+			_elevations.push_back(_rng.randi_range(-2, 5))
+			_elevations.push_back(_rng.randi_range(-4, 5))
+			_elevations.push_back(_rng.randi_range(-2, 4))
+			_elevations.push_back(0.0)
+	var scout_tips := [
+		"Ahead: sprint the Safe Road, or branch onto the Treasure Trail to smash Cracked Walls for chests and Slippery Oil!",
+		"Welcome to The Nether! Big Piglin prowls ahead: drop Slippery Oil (R) and raid Treasure Trails for Forge upgrades!",
+		"Final stage: The End! Stock up on Shields and Oil before facing the Deep Warden at 1600 m and the Ender Dragon at 1800 m!",
+	]
+	var safe_item_a := ["oil_flask", "turbo", "aegis", "forge", "oil_flask", "key"]
+	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "oil_flask"]
+	var trail_item_a := ["oil_flask", "forge", "oil_flask", "turbo", "forge", "oil_flask"]
+	var trail_item_b := ["turbo", "key", "forge", "aegis", "key", "turbo"]
+	_surface(0.0, 5.0, 48.0, 10.0, "plaza")
+	var d_idx := 0
+	for zi in range(9):
+		var start := float(zi) * checkpoint_spacing
+		var camp_center_z := -start - 100.0
+		if zi in CAMP_ZONES:
+			var ci := zi / 3
+			for section in range(5):
+				_surface(0.0, -start - 20.0 - float(section) * 40.0, 48.0, 40.0, "plaza")
+			_pad(-16.0, camp_center_z + 30.0, "classroom")
+			_pad(0.0, -start - 182.0, "speed")
+			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
+			_npc(12.0, camp_center_z - 12.0, "trader", "Oil Trader", ci, "Stock up on Slippery Oil (R), Hearts and Shields!")
+			_npc(0.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
+			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
+				_star(0.0, -start - z_local)
+			_star(-8.0, camp_center_z - 4.0)
+			_star(8.0, camp_center_z - 4.0)
+			_star(0.0, -start - 148.0)
+			_star(0.0, -start - 162.0)
+			if ci == 0:
+				_item(6.0, -42.0, "oil_flask")
+			continue
+		var side := adventure_trail_side(zi)
+		for section in range(5):
+			_surface(0.0, -start - 20.0 - float(section) * 40.0, 28.0, 40.0, "road")
+		_surface(side * 23.5, -start - 32.0, 19.0, 16.0, "trail")
+		_surface(side * 23.5, -start - 60.0, 19.0, 40.0, "trail")
+		_surface(side * 23.5, -start - 100.0, 19.0, 40.0, "trail")
+		_surface(side * 23.5, -start - 140.0, 19.0, 40.0, "trail")
+		_surface(side * 23.5, -start - 168.0, 19.0, 16.0, "trail")
+		_pad(-side * 7.0, -start - 100.0, "classroom")
+		_pad(-side * 5.0, -start - 18.0, "speed")
+		_pad(-side * 5.0, -start - 178.0, "jump")
+		var path := 2
+		var hurdle_rows := [36.0, 62.0, 128.0, 152.0, 170.0]
+		for row_i in hurdle_rows.size():
+			var z_local: float = hurdle_rows[row_i]
+			var rz := -start - z_local
+			path = _rng.randi_range(maxi(0, path - 1), mini(4, path + 1))
+			var gaps := [path]
+			while gaps.size() < 3:
+				var lane := _rng.randi_range(0, 4)
+				if lane not in gaps:
+					gaps.append(lane)
+			var bonus_placed := false
+			for lane in range(5):
+				if lane not in gaps:
+					var lx := (lane - 2) * 5.0
+					var obs_kind: String = ["crate", "hedge", "hurdle"][(zi + row_i + lane) % 3]
+					_block(lx, rz, 4.4, 2.0, 1.25 if obs_kind == "crate" else 1.15, obs_kind)
+					if row_i == 2 and not bonus_placed:
+						_star(lx, rz, true, 2.5)
+						bonus_placed = true
+			_star((path - 2) * 5.0, rz)
+		_star(0.0, -start - 10.0)
+		_star(0.0, -start - 190.0)
+		# Divider wall keeps players entering/exiting the Treasure Trail via the forks.
+		for dz in [60.0, 74.0, 88.0, 102.0, 116.0, 130.0]:
+			_block(side * 15.2, -start - dz, 2.0, 14.0, 4.2, "wall")
+		_block(side * 15.2, -start - 142.0, 2.0, 10.0, 4.2, "wall")
+		# Two breakable cracked-wall doorways squarely across each Treasure Trail.
+		for dz in [74.0, 126.0]:
+			_block(side * 18.1, -start - dz, 3.8, 2.6, 4.6, "wall")
+			_block(side * 24.0, -start - dz, 8.0, 2.2, 3.2, "cracked_wall")
+			_block(side * 30.5, -start - dz, 5.0, 2.6, 4.6, "wall")
+		for cpos in [Vector2(26.0, 54.0), Vector2(24.5, 100.0), Vector2(24.0, 144.0)]:
+			var loot: String = CHEST_LOOT[chests.size() % CHEST_LOOT.size()]
+			var gold := _rng.randi_range(15, 30)
+			_chest(side * cpos.x, -start - cpos.y, gold, loot)
+		_oil_puddle(side * 4.5, -start - 84.0, 3.6)
+		_oil_puddle(side * 22.0, -start - 42.0, 3.6)
+		_oil_puddle(side * 25.5, -start - 114.0, 3.6)
+		_item(-side * 5.0, -start - 48.0, safe_item_a[d_idx])
+		_item(0.0, -start - 140.0, safe_item_b[d_idx])
+		_item(side * 21.0, -start - 36.0, trail_item_a[d_idx])
+		_item(side * 21.0, -start - 112.0, trail_item_b[d_idx])
+		var trail_stars := [
+			Vector2(17.5, 32.0), Vector2(22.5, 46.0), Vector2(24.0, 64.0),
+			Vector2(24.0, 84.0), Vector2(26.5, 92.0), Vector2(22.5, 108.0),
+			Vector2(24.0, 118.0), Vector2(24.0, 136.0), Vector2(21.5, 156.0),
+			Vector2(16.5, 168.0),
+		]
+		for ts in trail_stars:
+			_star(side * ts.x, -start - ts.y, ts.y == 92.0 or ts.y == 136.0)
+		d_idx += 1
+	_surface(0.0, -adventure_length - 7.5, 28.0, 15.0, "road")

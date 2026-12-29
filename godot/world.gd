@@ -55,6 +55,7 @@ var _zone: Node3D
 var _kind: String
 var _origin: float
 var _race: bool
+var _adventure := false
 var _last_focus := INF
 var _work: Array[Callable] = []
 var _ceilings: Array[Dictionary] = []
@@ -65,18 +66,20 @@ func build(track: RefCounted) -> void:
 	_track = track
 	Mode.of(track.mode)
 	_race = track.mode == "run"
+	_adventure = track.mode == "adventure"
 	_lighting()
 	_make_meshes()
 	for z in track.zones:
-		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": [], "bushes": [], "sky_blocks": []})
-	for key in ["surfaces","blocks","pads","bushes","sky_blocks"]:
+		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": [], "bushes": [], "sky_blocks": [], "chests": [], "npcs": [], "oil_puddles": []})
+	for key in ["surfaces","blocks","pads","bushes","sky_blocks","chests","npcs","oil_puddles"]:
 		for item in track.get(key):
+			var iz: float = float(item.pos.z) if item.has("pos") else float(item.z)
 			var slot: int = 0
 			for i in range(1,_chunks.size()):
-				if absf(item.z-_chunks[i].z)<absf(item.z-_chunks[slot].z):
+				if absf(iz-_chunks[i].z)<absf(iz-_chunks[slot].z):
 					slot = i
 			_chunks[slot][key].append(item)
-	focus_on(Vector3.ZERO if _race else Vector3(0,0,float(_track.base_z) - 8.0))
+	focus_on(Vector3.ZERO if (_race or _adventure) else Vector3(0,0,float(_track.base_z) - 8.0))
 
 # Each district regenerates from the same seed. No geometry or motion state
 # outside the live window is retained, even after long return journeys.
@@ -144,8 +147,21 @@ func _build_zone(chunk: Dictionary,immediate: bool) -> void:
 		_work.append(_stealth_bush.bind(bush))
 	for sb in chunk.sky_blocks:
 		_work.append(_sky_block.bind(sb))
+	for puddle in chunk.oil_puddles:
+		_work.append(_oil_puddle.bind(puddle))
+	for chest in chunk.chests:
+		_work.append(_chest_pad.bind(chest))
 	if _race:
 		_work.append(_gate.bind(_origin-100, _origin == -3500.0))
+	elif _adventure:
+		var zi: int = _track.zone_index(_origin)
+		if zi in [0, 3, 6]:
+			_work.append(_village_plaza.bind(zi / 3, chunk.npcs))
+		else:
+			_work.append(_fork_signpost.bind(zi))
+			_work.append(_gate.bind(_origin - 100.0, false))
+			if zi == 8:
+				_work.append(_adventure_finish.bind(_origin - 100.0))
 	elif is_equal_approx(absf(_origin), absf(float(_track.zones[0].z))):
 		_work.append(_base.bind(signf(_origin)))
 	_work.append(_landmarks)
@@ -329,8 +345,9 @@ func _surface(s: Dictionary) -> void:
 	if s.kind == "bridge":
 		_bridge(x,y,z,w,d,slope)
 		return
+	var linear := _race or _adventure
 	var land: Array = LAND[_kind]
-	var path_width: float = minf(w,25.0) if _race and x==0.0 else 9.0
+	var path_width: float = minf(w,25.0) if linear and x==0.0 else 9.0
 	# More distant layers are visible beneath side routes and bridge abutments.
 	_box(x,y-1.0,z,w,1.0,d,land[0],Layer.GROUND,0,slope)
 	for j in 3:
@@ -342,21 +359,37 @@ func _surface(s: Dictionary) -> void:
 		else:
 			under_col = 0xbf6745 if j == 0 else _pick(ROCK)
 		_box(x,y-5.0-4.0*j,z,w*pow(0.75,j+1),4.3,d,under_col,Layer.FAR,0,slope)
-	if _race:
+	if s.kind == "plaza":
+		_road(x, y, z, 44.0, d, slope, land[1])
+		var rim_col: int = 0x45141c if _kind == "nether" else (0x2d1e42 if _kind == "end" else STONE[2])
+		var trim_col: int = HONEY if _kind == "village" else land[2]
+		for side in SIDES:
+			_box(side * 23.4, y - 0.02, z, 1.2, 0.36, d, rim_col, Layer.SOLID, 0, slope)
+			_box(side * 22.7, y + 0.02, z, 0.25, 0.06, d, trim_col, Layer.GLOW, 0, slope)
+		return
+	if s.kind == "trail":
+		_road(x, y, z, 11.0, d, slope, land[1])
+		var edge_col: int = 0x261217 if _kind == "nether" else (0x241638 if _kind == "end" else STONE[1])
+		_box(signf(x) * 32.3, y - 0.02, z, 1.3, 0.32, d, edge_col, Layer.SOLID, 0, slope)
+		return
+	if linear:
 		_road(x,y,z,path_width,d,slope,land[1])
 		if x==0:
 			_course(y,z,d,slope)
 	else:
 		for lane in [-38.0, 0.0, 38.0]:
 			_road(lane,y,z,10.3 if lane==0.0 else 7.3,d,slope,land[1])
-	if absf(z-_origin)<d*0.5+0.02 and (_race==false or w>=28):
+	if absf(z-_origin)<d*0.5+0.02 and (linear==false or w>=28):
 		var length := clampf(d*0.5+z-_origin+2.7,0.0,5.4)
 		if length > 0.0:
 			var new_z := clampf(_origin,z-d*0.5+length*0.5,z+d*0.5-length*0.5)
-			_box(x,y+0.028+slope*(new_z-z),new_z,w if _race else 84.0,0.016,length,
+			_box(x,y+0.028+slope*(new_z-z),new_z,w if linear else 84.0,0.016,length,
 				land[1],Layer.PAVE,0,slope)
 
 func _ground_details(s: Dictionary,count: int) -> void:
+	if s.kind == "plaza":
+		return
+	var linear := _race or _adventure
 	var x: float = s.x
 	var z: float = s.z
 	var w: float = s.w
@@ -364,7 +397,7 @@ func _ground_details(s: Dictionary,count: int) -> void:
 	var y := (float(s.y0) + float(s.y1)) / 2.0
 	var slope := (float(s.y1) - float(s.y0)) / d
 	var land: Array = LAND[_kind]
-	var path_width: float = 25.0 if _race and x==0.0 else 9.0
+	var path_width: float = 25.0 if linear and x==0.0 else 9.0
 	for j in count:
 		var dx := _rng.randf_range(-w/2+0.6,w/2-0.6)
 		var dz := _rng.randf_range(-d/2+0.6,d/2-0.6)
@@ -533,7 +566,10 @@ func _solid(b: Dictionary) -> void:
 	var w: float = b.w
 	var d: float = b.d
 	var h: float = b.h
-	var breakable: bool = _race and b.kind in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0 and b.has("id")
+	var breakable: bool = b.has("id") and (
+		(_race and b.kind in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0)
+		or (_adventure and (b.kind == "cracked_wall" or (b.kind in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0)))
+	)
 	var bid: int = int(b.get("id", -1))
 	if breakable and _smashed_ids.has(bid):
 		return
@@ -547,7 +583,7 @@ func _solid(b: Dictionary) -> void:
 	var slope := _slope_at(z)
 	var drop := absf(slope) * d * 0.5 + 0.25 if absf(slope) > 0.001 else 0.0
 	if b.kind!="tree":
-		var pad := 1.4 if _race else 2.3
+		var pad := 1.4 if (_race or _adventure) else 2.3
 		_shade(x,y,z,w+pad,d+pad,slope)
 	match b.kind:
 		"tree": _tree(x,y,z,w,h,_forest_palette())
@@ -555,6 +591,7 @@ func _solid(b: Dictionary) -> void:
 		"bastion": _bastion(x,y,z,w,h,d)
 		"house": _house(x,y,z,w,h,d,drop)
 		"wall": _wall(x,y,z,w,h,d,drop)
+		"cracked_wall": _cracked_wall(x,y,z,w,h,d,drop)
 		"crate":
 			if drop > 0.0:
 				_box(x,y-drop,z,w,drop,d,0x7d4528)
@@ -1075,7 +1112,8 @@ func _canyon_bridge() -> void:
 func _cavern() -> void:
 	# Leave the bridge entrances sunlit. The vault leaves room for the highest
 	# launch jump and spans the central approach and both gem galleries.
-	var radius := 44.0 if _race else 56.0
+	var linear := _race or _adventure
+	var radius := 44.0 if linear else 56.0
 	_add_ceiling(-INF, INF, _origin-61.0, _origin+61.0, 19.2, true)
 	for i in 14:
 		var z := _origin-52+8*i
@@ -1115,7 +1153,7 @@ func _cavern() -> void:
 				_box(s*(radius+6+2.5*j),y-6,z+side*2.7*j,13,
 					_rng.randf_range(40,47)-6.4*j,11,_pick([0x3a3568,0x383066,0x292051]))
 	for lane in [-1,0,1]:
-		var x: float = lane * (28 if _race else 38)
+		var x: float = lane * (28 if (_race or _adventure) else 38)
 		for s in SIDES:
 			var z := _origin+s*37
 			if _track.height_at(x,z) < -50: continue
@@ -1131,9 +1169,10 @@ func _cavern() -> void:
 			_zone.add_child(light)
 
 func _landmarks() -> void:
+	var linear := _race or _adventure
 	var land: Array = LAND[_kind]
 	var y: float = _track.height_at(0,_origin)
-	var edge := 42 if _race else 54
+	var edge := 42 if linear else 54
 	if _race and _origin==-100.0:
 		for side in SIDES:
 			var start_color := BLUE if side<0 else RED
@@ -1189,7 +1228,7 @@ func _landmarks() -> void:
 					_box(arc*23.0,lamp_y-1.54,z,0.54,1.54,0.64,NAVY)
 					_box(arc*23.0,lamp_y-1.41,z,0.97,1.11,0.95,
 						0xff8844 if i%4==0 else 0xffdd64,Layer.GLOW)
-	if not _race and _kind=="castle":
+	if not linear and _kind=="castle":
 		var color := BLUE if _origin>0.0 else RED
 		var side := signf(_origin)
 		var bz: float = _track.base_z
@@ -1281,14 +1320,14 @@ func _landmarks() -> void:
 			_balloon(s*34,_rng.randf_range(19,31),_origin+_rng.randf_range(-55,20),1.9,
 				RED if s<0 else BLUE)
 		# Mid-altitude islands beside bridges, clear of the actual crossing.
-		var gap := _origin - (100.0 if _race else 85.0)
-		var gx := (31 if _race else 19) * s
-		if (_race and gap>-3600.0) or (not _race and gap > -float(_track.base_z) + 100.0):
+		var gap := _origin - (100.0 if linear else 85.0)
+		var gx := (38.0 if _adventure else (31.0 if _race else 19.0)) * s
+		if (linear and gap > -float(_track.course_length())) or (not linear and gap > -float(_track.base_z) + 100.0):
 			var py := y+_rng.randf_range(-3,6)
-			_island(gx,py,gap,16 if _race else 11,19 if _race else 14,land[0],true)
+			_island(gx,py,gap,16 if linear else 11,19 if linear else 14,land[0],true)
 			if _kind == "nether":
 				_nether_pillar(gx+2.6,py,gap,5.2,14.0)
-				_lavafall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)
+				_lavafall(gx-0.7,py,gap+(9.4 if linear else 7.0),4.2 if linear else 3.2)
 			elif _kind == "end":
 				_box(gx+2.4,py,gap,4.8,18.0,4.8,0x1f1430,Layer.FAR)
 				_end_crystal(gx+2.4,py+18.0,gap,2.4)
@@ -1296,4 +1335,199 @@ func _landmarks() -> void:
 			else:
 				_tree(gx+3.4,py,gap,1.7,8.9,_forest_palette(),true)
 				_tree(gx-2.4,py,gap-2.1,1.9,10.9,_forest_palette(),true)
-				_waterfall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)
+				_waterfall(gx-0.7,py,gap+(9.4 if linear else 7.0),4.2 if linear else 3.2)
+
+func _cracked_wall(x: float, y: float, z: float, w: float, h: float, d: float, drop: float = 0.0) -> void:
+	var stone_cols := [0x6e7b94, 0x8692ab, 0x566078]
+	var crack_col := 0xffaa22
+	var core_col := 0xffe484
+	if _kind == "nether":
+		stone_cols = [0x2d1a22, 0x3e222b, 0x1e1017]
+	elif _kind == "end":
+		stone_cols = [0x201433, 0x311e4d, 0x150c24]
+		crack_col = 0xff44ff
+		core_col = 0xffb8ff
+	_box(x, y - drop, z, w, h + drop, d, stone_cols[0], Layer.SOLID)
+	for row in range(4):
+		var by := y + float(row) * (h / 4.0)
+		var bh := h / 4.0 - 0.05
+		var offset := 0.55 if row % 2 == 1 else 0.0
+		for col in range(4):
+			var bx := x + (float(col) - 1.5) * (w * 0.24) + offset * 0.45
+			var bw := w * 0.22
+			if absf(bx - x) + bw * 0.5 <= w * 0.52:
+				_box(bx, by, z, bw, bh, d + 0.06, stone_cols[(row + col) % 3], Layer.SOLID)
+	_box(x, y + h - 0.22, z, w + 0.14, 0.24, d + 0.14, crack_col, Layer.GLOW)
+	# Bold diagonal glowing fissures on both faces telegraph breakability from afar.
+	for face in SIDES:
+		var fz := z + face * (d * 0.5 + 0.08)
+		for seg in [
+			Vector4(-2.2, 0.85, 0.62, 1.9),
+			Vector4(-0.7, 1.30, -0.58, 2.2),
+			Vector4(0.8, 0.90, 0.66, 2.0),
+			Vector4(2.1, 1.25, -0.54, 1.8),
+		]:
+			_box(x + seg.x, y + seg.y - seg.w * 0.5, fz, 0.28, seg.w, 0.10, crack_col, Layer.GLOW, seg.z)
+			_box(x + seg.x, y + seg.y - seg.w * 0.36, fz + face * 0.03, 0.12, seg.w * 0.72, 0.08, core_col, Layer.GLOW, seg.z)
+
+func _glow_ring(x: float, y: float, z: float, r: float, col: int, segments: int = 16) -> void:
+	for i in range(segments):
+		var ang := float(i) * TAU / float(segments)
+		var rx := x + cos(ang) * r
+		var rz := z + sin(ang) * r
+		var seg_w := (TAU * r / float(segments)) * 0.82
+		var dir := Vector2(-sin(ang), cos(ang))
+		_box(rx, y + 0.06, rz, maxf(0.28, seg_w * absf(dir.x) + 0.20), 0.07, maxf(0.28, seg_w * absf(dir.y) + 0.20), col, Layer.GLOW)
+
+func _village_plaza(camp_idx: int, camp_npcs: Array) -> void:
+	var accent: int = [0xff9f15, 0xff5a1f, 0xd84cff][clampi(camp_idx, 0, 2)]
+	var banner: int = [0x1b9c6e, 0xd93a12, 0x7b2cd1][clampi(camp_idx, 0, 2)]
+	var stone_col: int = [STONE[2], 0x3b181f, 0x2a1842][clampi(camp_idx, 0, 2)]
+	var trim_col: int = [HONEY, 0xffb019, 0xf08cff][clampi(camp_idx, 0, 2)]
+	# Courtyard centerpiece medallion and warm border lamps.
+	for j in range(3):
+		var sz := 11.5 - float(j) * 2.4
+		_box(0.0, 0.02 + float(j) * 0.025, _origin, sz, 0.04, sz, [NAVY, banner, trim_col][j], Layer.GROUND)
+	for side in SIDES:
+		for lz in [-76.0, -44.0, -12.0, 20.0, 52.0, 80.0]:
+			_lamp(side * 22.8, 0.0, _origin + lz, accent, 0.92)
+	# Blacksmith Smithy stall behind (-12, _origin - 12), facing +X.
+	var sx := -17.2
+	var sz := _origin - 12.0
+	_box(sx, 0.0, sz, 6.2, 0.22, 9.0, stone_col, Layer.GROUND)
+	for px in [sx - 2.6, sx + 2.6]:
+		for pz in [sz - 4.0, sz + 4.0]:
+			_box(px, 0.2, pz, 0.48, 4.4, 0.48, TIMBER)
+	for step in range(4):
+		var rw := 7.6 - float(step) * 1.15
+		_box(sx, 4.5 + float(step) * 0.55, sz, rw, 0.58, 9.8, 0x5d2e1e if camp_idx == 1 else (0x2d1b47 if camp_idx == 2 else 0x8f3f26))
+	# Stone forge hearth and glowing furnace embers.
+	_box(sx - 1.2, 0.2, sz + 1.0, 3.0, 2.8, 4.2, STONE[0] if camp_idx == 0 else stone_col)
+	_box(sx - 1.4, 3.0, sz + 1.0, 1.8, 4.0, 1.8, STONE[1] if camp_idx == 0 else 0x261217)
+	_box(sx + 0.35, 0.75, sz + 1.0, 0.45, 1.3, 2.2, 0xff5a1f, Layer.GLOW)
+	_box(sx + 0.50, 0.95, sz + 1.0, 0.28, 0.72, 1.4, 0xffcc44, Layer.GLOW)
+	# Iron anvil right beside the forge entrance.
+	_box(-14.8, 0.0, sz - 2.6, 1.4, 0.35, 0.95, 0x2b344a)
+	_box(-14.8, 0.35, sz - 2.6, 0.85, 0.42, 0.65, 0x3f4c66)
+	_box(-14.8, 0.77, sz - 2.6, 1.85, 0.42, 0.92, 0x596682)
+	var forge_light := OmniLight3D.new()
+	forge_light.position = Vector3(sx + 2.4, 2.6, sz + 1.0)
+	forge_light.light_color = _color(0xff9a3c)
+	forge_light.light_energy = 2.0
+	forge_light.omni_range = 16.0
+	_zone.add_child(forge_light)
+	# Oil Trader Alchemy Cart behind (+12, _origin - 12), facing -X.
+	var tx := 17.2
+	var tz := _origin - 12.0
+	_box(tx, 0.65, tz, 4.8, 0.42, 8.8, TIMBER)
+	for wx in [tx - 2.2, tx + 2.2]:
+		for wz in [tz - 3.2, tz + 3.2]:
+			_box(wx, 0.0, wz, 0.55, 1.15, 1.15, 0x2c1b12)
+	for px in [tx - 2.1, tx + 2.1]:
+		for pz in [tz - 3.9, tz + 3.9]:
+			_box(px, 1.05, pz, 0.34, 3.2, 0.34, TIMBER)
+	for ai in range(7):
+		var az := tz - 3.9 + float(ai) * 1.3
+		_box(tx, 4.15, az, 5.8, 0.38, 1.28, 0x7b2cd1 if ai % 2 == 0 else HONEY)
+	# Glowing iridescent oil barrels beside the cart.
+	for bi in range(3):
+		var bz := tz - 2.6 + float(bi) * 2.5
+		_box(tx - 1.0, 1.05, bz, 1.35, 1.65, 1.35, 0x1e1633)
+		_box(tx - 1.0, 1.65, bz, 1.44, 0.24, 1.44, 0x42ffd6 if bi % 2 == 0 else 0xd84cff, Layer.GLOW)
+		_box(tx - 1.0, 2.70, bz, 0.55, 0.35, 0.55, HONEY)
+	var trader_light := OmniLight3D.new()
+	trader_light.position = Vector3(tx - 2.5, 2.8, tz)
+	trader_light.light_color = _color(0xd866ff)
+	trader_light.light_energy = 1.9
+	trader_light.omni_range = 16.0
+	_zone.add_child(trader_light)
+	# Scout Stone Fountain near (0, _origin + 3.5), right behind Scout NPC at (0, _origin + 10.0).
+	var fx := 0.0
+	var fz := _origin + 3.5
+	_box(fx, 0.0, fz, 5.4, 0.45, 5.4, stone_col)
+	_box(fx, 0.45, fz, 4.6, 0.22, 4.6, 0x26c7ff if camp_idx == 0 else (0xff6b24 if camp_idx == 1 else 0xd84cff), Layer.GLOW)
+	for side in SIDES:
+		_box(fx + side * 2.4, 0.45, fz, 0.65, 0.55, 5.4, STONE[2] if camp_idx == 0 else stone_col)
+		_box(fx, 0.45, fz + side * 2.4, 4.1, 0.55, 0.65, STONE[2] if camp_idx == 0 else stone_col)
+	_box(fx, 0.65, fz, 1.35, 2.35, 1.35, STONE[3] if camp_idx == 0 else stone_col)
+	_box(fx, 2.95, fz, 2.1, 0.36, 2.1, STONE[2] if camp_idx == 0 else stone_col)
+	_box(fx, 3.31, fz, 0.85, 0.85, 0.85, 0x57faff if camp_idx == 0 else trim_col, Layer.GLOW, PI * 0.25)
+	# Glowing ground interaction rings around all 3 camp NPCs.
+	var ring_cols := {"blacksmith": 0xff9f15, "trader": 0xd84cff, "scout": 0x57faff}
+	for npc in camp_npcs:
+		var np: Vector3 = npc.pos
+		var rcol: int = int(ring_cols.get(npc.kind, 0x57faff))
+		_glow_ring(np.x, np.y, np.z, 2.6, rcol, 16)
+	# Grand Next Stage Gate arch at the north exit of the camp.
+	var gz := _origin - 96.0
+	_arch(gz, 0.0, 29.0, 13.6, banner, camp_idx == 0)
+	_add_ceiling(-16.5, 16.5, gz - 2.0, gz + 2.0, 10.2)
+	for side in SIDES:
+		var gx := side * 15.6
+		_box(gx, -2.0, gz, 2.3, 19.0, 2.6, NAVY)
+		_box(gx, 0.0, gz, 2.5, 1.8, 2.8, banner)
+		_box(gx, 2.0, gz + 1.36, 0.72, 13.0, 0.18, trim_col, Layer.GLOW)
+		_box(gx, 16.8, gz, 1.35, 6.0, 1.35, trim_col, Layer.GLOW)
+		_pennant(gx, 17.0, gz, 1.5, banner)
+	for ci in range(3):
+		var cz := gz + 16.0 - float(ci) * 5.0
+		for side in SIDES:
+			_box(side * 1.6, 0.06, cz, 2.8, 0.05, 0.65, trim_col, Layer.GLOW, side * 0.45)
+
+func _fork_signpost(zi: int) -> void:
+	var side: float = _track.adventure_trail_side(zi)
+	var sz: float = -float(zi) * float(_track.checkpoint_spacing) - 20.0
+	var sx := side * 12.8
+	var y: float = _track.height_at(sx, sz)
+	var post_col := 0x261217 if _kind == "nether" else (0x241638 if _kind == "end" else TIMBER)
+	_box(sx, y - 0.2, sz, 0.55, 5.2, 0.55, post_col)
+	_box(sx, y + 4.9, sz, 0.95, 0.55, 0.95, HONEY)
+	# Straight Safe Road sign arm (blue/green beacon arrow).
+	_box(sx - side * 1.5, y + 3.4, sz, 2.8, 0.78, 0.28, 0x163859)
+	_box(sx - side * 1.6, y + 3.55, sz + 0.16, 2.2, 0.48, 0.12, 0x2ee88a, Layer.GLOW)
+	_box(sx - side * 2.9, y + 3.35, sz + 0.12, 0.65, 0.85, 0.32, 0x38d9ff, Layer.GLOW)
+	# Side Treasure Trail sign arm (golden chest beacon arrow).
+	_box(sx + side * 1.8, y + 2.35, sz, 3.2, 0.82, 0.28, 0x5c3610)
+	_box(sx + side * 1.9, y + 2.50, sz + 0.16, 2.5, 0.52, 0.12, 0xffcf33, Layer.GLOW)
+	_box(sx + side * 3.4, y + 2.30, sz + 0.12, 0.72, 0.92, 0.34, 0xff9f15, Layer.GLOW)
+	# Mini chest topper above the signpost.
+	_box(sx + side * 1.8, y + 3.22, sz, 0.95, 0.55, 0.65, 0x8f562b)
+	_box(sx + side * 1.8, y + 3.42, sz + 0.34, 0.28, 0.24, 0.12, HONEY, Layer.GLOW)
+	# Golden turn-in chevrons at the Treasure Trail fork entry.
+	for i in range(3):
+		var cz: float = sz - 6.0 - float(i) * 4.5
+		var cx := side * (15.2 + float(i) * 1.8)
+		var cy: float = _track.height_at(cx, cz)
+		if cy > _track.VOID:
+			_box(cx, cy + 0.05, cz, 2.1, 0.06, 0.75, 0xffcf33, Layer.GLOW, 0.0, _slope_at(cz))
+
+func _oil_puddle(puddle: Dictionary) -> void:
+	var x: float = puddle.x
+	var y: float = puddle.y
+	var z: float = puddle.z
+	var r: float = float(puddle.get("r", 3.6))
+	var slope := _slope_at(z)
+	# Overlapping octagonal dark base slick + subtle teal/magenta iridescent sheen strips.
+	_box(x, y + 0.02, z, r * 1.45, 0.04, r * 1.45, 0x181428, Layer.GROUND, 0.0, slope)
+	_box(x + r * 0.22, y + 0.025, z - r * 0.18, r * 1.15, 0.04, r * 1.1, 0x100c1e, Layer.GROUND, 0.0, slope)
+	_box(x - r * 0.24, y + 0.025, z + r * 0.16, r * 1.05, 0.04, r * 0.95, 0x181428, Layer.GROUND, 0.0, slope)
+	_box(x - r * 0.20, y + 0.045, z - r * 0.12, r * 0.78, 0.03, r * 0.16, 0x42ffd6, Layer.GLOW, 0.0, slope)
+	_box(x + r * 0.18, y + 0.045, z + r * 0.14, r * 0.72, 0.03, r * 0.14, 0xc04aff, Layer.GLOW, 0.0, slope)
+	_box(x + r * 0.05, y + 0.045, z - r * 0.34, r * 0.42, 0.03, r * 0.12, 0xc04aff, Layer.GLOW, 0.0, slope)
+	for i in range(4):
+		var ang := float(i) * TAU * 0.25 + 0.5
+		_box(x + cos(ang) * r * 0.92, y + 0.02, z + sin(ang) * r * 0.88, 0.55, 0.04, 0.48, 0x181428, Layer.GROUND, 0.0, slope)
+
+func _chest_pad(chest: Dictionary) -> void:
+	var p: Vector3 = chest.pos
+	var slope := _slope_at(p.z)
+	_shade(p.x, p.y, p.z, 2.8, 2.4, slope)
+	_box(p.x, p.y - 0.02, p.z, 2.35, 0.08, 2.15, NAVY, Layer.GROUND, 0.0, slope)
+	_box(p.x, p.y + 0.05, p.z, 2.15, 0.04, 1.95, 0xffbf16, Layer.GLOW, 0.0, slope)
+	_box(p.x, p.y + 0.075, p.z, 1.82, 0.03, 1.62, 0x2a1c36 if _kind == "end" else (0x3a181f if _kind == "nether" else STONE[1]), Layer.GROUND, 0.0, slope)
+
+func _adventure_finish(z: float) -> void:
+	_trophy(z - 24.0)
+	for side in SIDES:
+		_box(side * 18.0, 0.0, z - 22.0, 4.4, 12.0, 4.4, 0x1f1430, Layer.FAR)
+		_end_crystal(side * 18.0, 12.0, z - 22.0, 2.8)
