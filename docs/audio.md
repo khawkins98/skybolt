@@ -16,6 +16,9 @@ The files in `public/audio/` were made for this game using OpenAI Sound. The ann
 | shield.mp3 | 0.96 | Shields up! |
 | jump.mp3 | 2.33 | Super jump! Reach for the clouds! |
 | victory.mp3 | 2.01 | Great finish, Blue Team! |
+| good_job.mp3 | 1.26 | Good job! You got it! *(macOS Samantha)* |
+| awesome.mp3 | 1.56 | Awesome work! Keep going! *(macOS Samantha)* |
+| try_again.mp3 | 1.93 | Nice try! Give it another go! *(macOS Samantha)* |
 
 The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
 
@@ -34,6 +37,24 @@ The desktop **Read together** cards include any open clue and the remaining choi
 The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound. Each utterance was split in silence, levelled, faded and checked by ear. The six Sound tiles puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of *running*, *stopped* and *admitted*.
 
 The six **Sound it out** MP3s in [godot/assets/blends](../godot/assets/blends/) model *ship*, *hat*, *bug*, *boat*, *light* and *shop*. Each plays three separated sounds followed by the natural word. We edited sounds from a dedicated AI phonics take and from the recorded words, including the short vowel of *ship*. The cues are fixed recordings for these words. They are supplementary practice, and have not been evaluated by a phonics teacher or a child. They are 32 kHz mono at 96 kbps.
+
+## Making voices & SFX in a Gemini session
+
+The original twelve announcer calls and 198 question recordings were made with OpenAI Sound (and vary slightly across takes). Later feedback lines (`good_job.mp3`, `awesome.mp3`, `try_again.mp3`) were produced locally on macOS so every future Gemini session can add supportive lines offline with zero external API keys:
+
+1. **Audition voices** — list installed voices with `say -v '?' | grep -iE 'en_GB|en_US'`. On this machine `Samantha` (`en_US`) sounded warmest and least robotic at `-r 185`; always render a test line across 2–3 voices and listen by ear before committing.
+2. **Render & master to match existing clips** (48 kHz mono MP3, 128 kbps, ~−16 LUFS, trimmed silence, gentle fade-in):
+   ```sh
+   say -v "Samantha" -r 185 -o raw.aiff "Good job! You got it!"
+   ffmpeg -y -i raw.aiff -ar 48000 -ac 1 \
+     -af "highpass=f=85,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,acompressor=threshold=-18dB:ratio=2.5:attack=10:release=80,loudnorm=I=-16:TP=-1.5:LRA=9,afade=t=in:st=0:d=0.015" \
+     -b:a 128k public/audio/good_job.mp3
+   ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/good_job.mp3
+   ```
+3. **Verify by ear & sync** — listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
+4. **Musical chimes & chaining** — [sound.gd](../godot/sound.gd) synthesizes warm harmonic chimes (`chime()`) at runtime for `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
+   - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
+   - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
 
 ## Maintaining the library
 

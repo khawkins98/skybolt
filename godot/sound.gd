@@ -14,11 +14,18 @@ var quiet := false
 var prompt_texts: Dictionary = {}
 var prompt_clip: AudioStream
 var blend_clip: AudioStream
-var following_word := ""
+var following_word: String:
+	get:
+		if _queue.is_empty():
+			return ""
+		var front: Dictionary = _queue[0]
+		return str(front.get("key", "")) if front.get("kind", "") == "word" else ""
+var _queue: Array[Dictionary] = []
+var _praise_idx := 0
 
 func setup(profile: Dictionary):
 	settings = profile
-	for key in ["music","welcome","flag","run","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry"]:
+	for key in ["music","welcome","flag","run","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry","good_job","awesome","try_again"]:
 		clips[key] = load("res://assets/audio/"+key+".mp3")
 	add_child(music)
 	add_child(speaker)
@@ -32,13 +39,15 @@ func setup(profile: Dictionary):
 	speaker.volume_db = -0.5
 	for i in 8:
 		var s := AudioStreamPlayer.new()
-		s.volume_db = -16
+		s.volume_db = -8
 		add_child(s)
 		mixer.append(s)
-	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"reward":[670,1440,0.3],"retry":[425,310,0.16]}
+	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32]}
 	for k in specs:
 		var args = specs[k]
 		effects[k] = sweep(args)
+	effects["reward"] = chime([[523.25, 0.0, 0.16], [659.25, 0.07, 0.18], [783.99, 0.14, 0.22], [1046.5, 0.21, 0.28]])
+	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
 	sync(false)
 	say("welcome")
 
@@ -53,7 +62,39 @@ func sweep(args: Array):
 	for i in count:
 		var t := float(i)/count
 		phase += lerpf(args[0],args[1],t)*TAU/22050
-		bytes.encode_s16(i*2, int(25000*sin(phase)*min(1.0,t*20.0)*pow(1.0-t,1.35)))
+		bytes.encode_s16(i*2, int(15000*sin(phase)*min(1.0,t*20.0)*pow(1.0-t,1.35)))
+	clip.data = bytes
+	return clip
+
+func chime(notes: Array) -> AudioStreamWAV:
+	var rate := 22050
+	var total_dur := 0.0
+	for n in notes:
+		total_dur = maxf(total_dur, float(n[1]) + float(n[2]))
+	var count := int(ceilf(total_dur * float(rate)))
+	var mix := PackedFloat32Array()
+	mix.resize(count)
+	for n in notes:
+		var freq: float = n[0]
+		var start_s: float = n[1]
+		var dur: float = n[2]
+		var i0 := int(start_s * float(rate))
+		var len_i := int(dur * float(rate))
+		for k in len_i:
+			var idx := i0 + k
+			if idx >= count:
+				break
+			var t := float(k) / float(rate)
+			var env := minf(1.0, t * 90.0) * exp(-t * 7.5 / maxf(dur, 0.08))
+			var sig := sin(TAU * freq * t) + 0.28 * sin(TAU * freq * 2.0 * t)
+			mix[idx] += sig * env * 0.42
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		bytes.encode_s16(i * 2, int(clampf(mix[i], -0.95, 0.95) * 28000.0))
+	var clip := AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = rate
 	clip.data = bytes
 	return clip
 
@@ -68,7 +109,7 @@ func sync(dim: bool):
 		stop()
 
 func stop():
-	following_word = ""
+	_queue.clear()
 	speaker.stop()
 	if reader != "":
 		DisplayServer.tts_stop()
@@ -90,24 +131,73 @@ func _recording(folder: String, id: String) -> AudioStream:
 		return load(path) as AudioStream
 	return null
 
-func _play(clip: AudioStream, then_word := "") -> void:
+func _play(clip: AudioStream, next_queue: Array[Dictionary] = []) -> void:
 	if not clip or settings.muted or not settings.voice:
 		return
 	stop()
-	following_word = then_word
+	_queue = next_queue
 	speaker.stream = clip
 	speaker.play()
 
+func _load_word(word: String) -> AudioStream:
+	if word.is_empty():
+		return null
+	if not clips.has(word):
+		var path := "res://assets/words/" + word + ".wav"
+		if not ResourceLoader.exists(path):
+			push_warning("Missing word recording: " + path)
+			return null
+		clips[word] = load(path)
+	return clips.get(word)
+
+func _advance_queue() -> void:
+	if settings.muted or not settings.voice:
+		_queue.clear()
+		return
+	while not _queue.is_empty():
+		var item: Dictionary = _queue.pop_front()
+		var kind: String = item.get("kind", "clip")
+		var key: String = item.get("key", "")
+		var stream: AudioStream = _load_word(key) if kind == "word" else clips.get(key)
+		if stream:
+			speaker.stream = stream
+			speaker.play()
+			return
+
 func _after_clip() -> void:
-	# A preview, menu change or mute clears the pending target in stop().
-	var word := following_word
-	following_word = ""
+	_advance_queue()
+
+func praise_key() -> String:
+	var key := "good_job" if _praise_idx % 2 == 0 else "awesome"
+	_praise_idx += 1
+	return key
+
+func cheer(word := "", then_clip := "") -> void:
+	if settings.muted or not settings.voice:
+		return
+	stop()
 	if not word.is_empty():
-		pronounce(word)
+		_queue.append({"kind": "word", "key": word})
+	_queue.append({"kind": "clip", "key": praise_key()})
+	if not then_clip.is_empty():
+		_queue.append({"kind": "clip", "key": then_clip})
+	_advance_queue()
+
+func encourage(word := "", second_miss := false) -> void:
+	if settings.muted or not settings.voice:
+		return
+	stop()
+	if not word.is_empty():
+		_queue.append({"kind": "word", "key": word})
+	_queue.append({"kind": "clip", "key": "try_again" if second_miss else "retry"})
+	_advance_queue()
 
 func hear_question(target: String) -> void:
 	if prompt_clip:
-		_play(prompt_clip,target)
+		var next: Array[Dictionary] = []
+		if not target.is_empty():
+			next.append({"kind": "word", "key": target})
+		_play(prompt_clip, next)
 	else:
 		pronounce(target)
 
@@ -120,13 +210,7 @@ func say(key: String):
 func pronounce(word: String) -> void:
 	if word.is_empty() or settings.muted or not settings.voice:
 		return
-	if not clips.has(word):
-		var path := "res://assets/words/" + word + ".wav"
-		if not ResourceLoader.exists(path):
-			push_warning("Missing word recording: " + path)
-			return
-		clips[word] = load(path)
-	say(word)
+	_play(_load_word(word))
 
 func read(text: String):
 	if settings.muted or not settings.voice:

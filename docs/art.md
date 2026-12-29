@@ -15,3 +15,48 @@ Create a single ultra high quality clean TYPOGRAPHIC LOGO for an original high-e
 
 Create a game icon sprite atlas. Isolated transparent background. Square canvas divided into exactly FOUR equal parts (2 columns 2 rows). Render 4 different UI sticker-like 3D icons from this illustrated videogame floating on TRANSPARENT EMPTY background. Every icon is absolutely separate, centered in its own quarter with ample transparent padding around. Single icons, no frames, no enclosing shapes. Each icon fills 80% of its own cell equally. Professional studio-lit polished toy-like colourful 3D objects, slight exaggerated perspective, rounded bevels, simple high-contrast shapes that read at tiny size, same bright style as reference image.
 TOP LEFT = a pair of fluttering crossed red and blue little race flags on short crossed silver poles with gold finials, red flag on left with white lightning bolt emblem, blue flag on right. TOP RIGHT = just the goofy adorable slightly tilted voxel green zombie head from reference with wide mouth and two white eyes. BOTTOM LEFT = just the cute blue robot helmet head with yellow lightning bolt, blue glowing eyes and hint of yellow scarf, facing viewer, happy. BOTTOM RIGHT = a single shiny gold coin with raised golden star in the middle, slight 3/4 view. No text. Transparent outside. No other objects or scenery.
+
+## Skybolt visual style guide & Gemini (Nano Banana) workflow
+
+Original lobby key art, logo and UI icons above were made with built-in Imagegen (December 2026). The app icon (`public/art/app-icon.webp`, `godot/assets/app-icon.png`, `godot/assets/icon.icns`) and squad portrait atlas (`public/art/avatars.webp`) were generated in a Gemini session using the `image-generator` subagent (Nano Banana).
+
+### Visual style lock
+- **Aesthetic:** Glossy Pixar-meets-voxel 3D toy render — softly bevelled cubic silhouettes, rich studio lighting, warm sunlight with golden rim light, soft knit scarf texture, zero ink outlines, zero text/letters/watermarks.
+- **Core palette:**
+  - Cobalt Blue `#0960f4` (hero & squad armour)
+  - Electric Cyan `#57faff` (Lucian/Pip eyes, visor glow, UI accents)
+  - Sunny Gold `#ffbf16` (lightning bolt decal, Lucian's scarf, Sky Jail padlock & rim glow)
+  - Deep Navy `#061944` (reflective visors, UI backing, shadows)
+  - Mint Green `#79ff9e` (Jet's visor eyes, Science/boost highlights)
+- **Always pass references:** Attach `public/art/hero.webp` and `public/art/icons.webp` to every Wave 1 brief so new assets share the same bevels, materials, lighting and proportions.
+
+### Two-wave consistent character-state workflow
+1. **Wave 1 (base portraits & icon):** Generate 1:1 edge-to-edge renders in parallel (`Lucian`, `Pip`, `Nova`, `Jet`, and the app icon), giving each teammate one distinct silhouette cue (Lucian: white brow plate + gold bolt + yellow scarf; Pip: twin white/cyan antennae + cyan eyes; Nova: silver-white gold-lensed brow goggles + gold eyes; Jet: cyan-tipped aero fin crest + mint eyes). Inspect every output before moving on.
+2. **Wave 2 (state variants):** Pass each character's exact Wave 1 image as the sole primary visual reference to generate matching state variants (e.g., Sky Jail). Lock helmet, accessories, scarf and proportions; swap mood/backdrop/props (warm golden-amber cell glow, chunky metallic bars, robot hands gripping bars, golden padlock, worried puppy-dog eyes).
+3. **Note on `image-generator` output:** The tool writes timestamped `.jpg` files directly into the conversation artifact directory; copy/pack them afterward with Python PIL instead of asking the artist subagent to move files.
+
+### Packing & syncing
+- **Squad portrait atlas (`public/art/avatars.webp`):** `2304 × 512` RGBA WebP (quality 92), 9 columns × 2 rows of `256 × 256` tiles with 4× supersampled anti-aliased rounded corners (`radius = 36`).
+  - Columns `0..5`: Player 1 skins (`Sky`, `Ranger`, `Solar`, `Star`, `Blaze`, `Frost`)
+  - Columns `6..8`: Teammates (`Pip`, `Nova`, `Jet`)
+  - Row 0 (`y = 0`) = `OK`; Row 1 (`y = 256`) = `JAILED` (matching the selected skin's helmet, hands and eyes!)
+- **3D squad & zombie archetypes ([kit.gd](../godot/actors/kit.gd), [actors.gd](../godot/actors.gd)):**
+  - Blue Team: Lucian (white brow plate + gold bolt, classic twin jetpack, chosen skin & scarf), Pip (nimble turquoise-mint scout, tall twin antennae + lime bulbs, lime scarf, round explorer dome pack), Nova (tall electric-violet tech specialist, oversized silver-white gold-lensed goggles, berry-pink scarf, golden star-radar pack), Jet (broad pearl-white & cobalt rocket ace, swept cobalt aero fin crest, cobalt ears/trim, orange scarf, twin swept rocket wings with mint wingtip thrusters).
+  - Red Team (Capture the Flag): distinct red/crimson/coral/orange-red palettes sharing the same four headgear variants.
+  - Zombies (Zombie Run): Classic Moss Shambler (moss patches, lime/violet), Traffic-Cone Chomper (tilted striped cone, olive/slate), Pirate Bandana Runner (scarlet bandana + eye patch, mint/plum), Miner Bruiser (yellow hard hat + glowing cyan headlamp, aqua/indigo).
+- **App icon:**
+  - `public/art/app-icon.webp`: `512 × 512` RGBA rounded squircle WebP (`radius = 112`).
+  - `godot/assets/app-icon.png`: `512 × 512` RGBA PNG referenced by `config/icon` in `godot/project.godot`.
+  - `godot/assets/icon.icns`: Apple HIG ~82% inner rounded squircle (`840 × 840`, `radius = 188`) with soft navy drop shadow on a `1024 × 1024` transparent canvas, exported as `16/32/128/256/512` + `@2x` into a temp `.iconset` and compiled with `/usr/bin/iconutil -c icns -o godot/assets/icon.icns Skybolt.iconset`. Referenced by `config/macos_native_icon` in `godot/project.godot`.
+- **Sync mirrors:** Run `npm run bank:sync` after adding or changing any `.webp` in `public/art/` so `godot/assets/` stays in sync, then verify with `npm run bank:check`.
+
+## public/art/app-icon.webp (and godot/assets/app-icon.png, icon.icns)
+
+Iconic polished AAA kids adventure game app icon filling the entire 1:1 square canvas edge-to-edge (no rounded mask, no border frame). Close-up dynamic 3/4 view of the heroic cobalt-blue Skybolt racing robot helmet (`icons.webp` bottom-left, `hero.webp`): softly bevelled cubic cobalt-blue (`#0960f4`) helmet, white brow plate, golden-yellow (`#ffbf16`) lightning bolt decal, chunky round white-and-blue ear pods, deep midnight navy (`#061944`) glossy visor with glowing cyan (`#57faff`) vertical oval eyes, fluttering golden-yellow scarf, and a bold glowing golden lightning bolt rising diagonally against a bright sunlit cobalt-to-cyan sky with puffy clouds and floating lime-green voxel grass islands. Bold silhouette readable at 32×32. No text, no logo, no watermark, no border.
+
+## public/art/avatars.webp
+
+9×2 atlas (`2304 × 512`) of 1:1 glossy Pixar-meets-voxel 3D toy-render portrait busts:
+- **Player 1 skin columns (`0..5`, OK & Sky Jail):** `Sky` (cobalt/cyan), `Ranger` (emerald/lemon), `Solar` (amber-orange/cyan), `Star` (violet/cyan), `Blaze` (crimson-orange/lemon), `Frost` (pearl ice-white/sapphire) — keeping Lucian's exact helmet, white brow plate, lightning decal and scarf. (`Ranger`, `Solar`, `Star`, `Blaze`, and `Frost` were derived deterministically from the Nano Banana `Sky` OK and Sky Jail masters via PBR-preserving HSV/luminance recolouring to lock lighting, speculars, scarf, lightning bolt, jail bars, and golden padlock; regenerate individually with Nano Banana whenever desired.)
+- **Teammate columns (`6..8`, OK & Sky Jail):** Pip (turquoise-mint scout, twin antennae, cyan eyes, lime scarf), Nova (electric-violet tech specialist, silver-white gold-lensed goggles, gold eyes, berry-pink scarf), Jet (pearl-white & cobalt rocket ace, cobalt aero fin crest, mint eyes, electric orange scarf).
+- **Sky Jail row (generated directly from each character's own OK portrait):** Warm golden-amber cell glow, chunky glossy metallic silver-and-navy vertical jail bars with bottom crossbar, matching-colour robot hands gripping two bars, cute glowing golden padlock clipped near the bottom right, and worried/puppy-dog glowing eyes peeking through the bars. Bright playful kids-adventure tone, zero text, zero outer frame.

@@ -5,6 +5,8 @@ const Mode = preload("mode.gd")
 const VOID := -100.0
 const SIDE_LANE := 52.0
 const PAD_RADIUS := 2.4
+const BARRIER_GATES := [4, 8, 12]
+const BOSS_GATES := {15: "warden", 18: "dragon"}
 const THEMES := {
 	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
 	"village": ["Lantern Village", "Millstream", "Bell Harbour"],
@@ -26,12 +28,14 @@ var surfaces: Array[Dictionary] = []
 var blocks: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
+var items: Array[Dictionary] = []
 var classroom := Vector3.INF
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
 var _bins: Dictionary = {}
 var _pad_bins: Dictionary = {}
 var _star_bins: Dictionary = {}
+var _item_bins: Dictionary = {}
 
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
@@ -173,6 +177,14 @@ func pads_near(z: float) -> Array:
 
 func stars_near(z: float) -> Array:
 	return _star_bins.get(floori(z / 8.0), [])
+
+func items_near(z: float) -> Array:
+	return _item_bins.get(floori(z / 8.0), [])
+
+func _item(x: float, z: float, kind: String) -> void:
+	var p := {"pos": ground(x, z) + Vector3.UP * 1.25, "kind": kind, "taken": false, "id": items.size()}
+	items.append(p)
+	_index(_item_bins, z, 2.0, p)
 
 func _pad(x: float, z: float, kind: String) -> void:
 	var p := {"x": x, "y": height_at(x, z), "z": z, "kind": kind}
@@ -334,6 +346,7 @@ func _race_line(start: int,district: int) -> void:
 	var mirror := 1 if (variant + district) % 2 == 0 else -1
 	_pad(mirror*5,-start-8,"speed")
 	_pad(-mirror*5,-start-107,"jump")
+	_pad(mirror*5,-start-107,"classroom")
 	_star(0,-start-5)
 	# Coin route can move at most two lanes per row. Any other blocked lane can be vaulted.
 	var path := 2
@@ -364,5 +377,11 @@ func _race_line(start: int,district: int) -> void:
 		if row > 0:
 			_star((0.5*(previous + path)-2) * 5.0 * mirror,z+13)
 		_star((path-2) * 5.0 * mirror,z)
+		if row == 1:
+			_item((path-2) * 5.0 * mirror, z - 6.0, ["turbo", "aegis", "magnet"][district % 3])
+		elif row == 4:
+			_item((path-2) * 5.0 * mirror, z - 6.0, ["aegis", "magnet", "turbo"][district % 3])
+		elif row == 5:
+			_item((path-2) * 5.0 * mirror, z - 6.0, "key")
 	_star((path-2)*2.5*mirror,-start-188)
 	_star(0,-start-196)

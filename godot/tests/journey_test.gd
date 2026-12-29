@@ -207,6 +207,126 @@ func exercise():
 					check(j.answer(j.task.order.find(int(j.question.correct))),"Correct shuffled answer")
 					j.begin(subject)
 	check(ids.size()==198,"All puzzle IDs reachable")
+	# Locker identity & skin selection persist and propagate to the player rig.
+	app.action("locker")
+	app.action("edit_name")
+	app.name_input = "Bolt"
+	app.action("save_name")
+	app.action("skin2")
+	check(app.prefs.player_name == "Bolt" and app.prefs.skin == 2,"Locker saves custom name and skin")
+	var identity_reload := Journal.new()
+	check(identity_reload.data.player_name == "Bolt" and identity_reload.data.skin == 2,"Name and skin reload from disk")
+	# Restore exact default name for consistency.
+	app.action("edit_name")
+	app.name_input = "Lucian"
+	app.action("save_name")
+	app.back()
+	# Boss Battle launcher enters Deep Warden, miss knocks out teammate, 3 hits defeat Warden.
+	var pre_boss_coins: int = app.prefs.coins
+	app.action("boss_battle")
+	await process_frame
+	for wait_i in 10:
+		if app.state != "loading":
+			break
+		await process_frame
+	check(app.sim != null and app.sim.boss_rush and app.mode == "run","Boss Battle launches near Deep Warden")
+	app.started = true
+	app.sim.teleport(0, -2992.0)
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("boss", "") == "warden","Deep Warden triggers encounter UI")
+	app.action("enc_speed")
+	var w_slot: int = j.task.order.find(int(j.question.correct))
+	var w_wrong: int = (w_slot + 1) % 3
+	app.action("answer" + str(w_wrong))
+	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash > 0.0,"Boss wrong answer jails teammate, flashes red and shows hint")
+	app.action("answer" + str(w_slot))
+	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
+	for hit_num in 2:
+		app.action("enc_shield")
+		var c_slot: int = j.task.order.find(int(j.question.correct))
+		app.action("answer" + str(c_slot))
+		if j.is_tiles():
+			app.action("check_word")
+	check(app.state == "play" and app.sim.defeated_bosses.has("warden"),"Defeating Warden resumes play toward Dragon")
+	check(app.prefs.coins >= pre_boss_coins + 40,"Boss defeat banks puzzle and Warden bonus coins")
+	# Zombie Run barrier gate pauses play into encounter and unlocks after 1 puzzle.
+	app.action("home")
+	app.action("run")
+	await app.launch()
+	app.started = true
+	app.sim.teleport(0, -798.0)
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4,"Gate 4 barrier opens encounter")
+	app.action("enc_jump")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
+	# Regular Classroom solve frees a jailed teammate for +5 bonus coins.
+	app.sim.runners[1].knocked_out = true
+	var pre_free_coins: int = app.prefs.coins
+	key(KEY_E)
+	app.action("speed")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	check(app.state == "success" and app.freed_mate_name == app.sim.runners[1].name and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees jailed teammate for +5 bonus coins")
+	key(KEY_ESCAPE)
+	check(app.state == "play" and app.sim.jailed_names().is_empty(),"Closing Classroom returns freed teammate to road")
+	# Calm mouse steering ignores initial capture warp and clamps large spikes.
+	var start_yaw: float = app.yaw
+	var warp_motion := InputEventMouseMotion.new()
+	warp_motion.screen_relative = Vector2(500.0, 0.0)
+	app.mouse_settle = 0.1
+	app._input(warp_motion)
+	check(is_equal_approx(app.yaw, start_yaw),"Mouse settle ignores initial capture warp delta")
+	app.mouse_settle = 0.0
+	app._input(warp_motion)
+	check(absf(app.yaw - start_yaw) < 0.1,"Large mouse spikes are clamped for calm steering")
+	# Sky Jail Key pickup opens rescue encounter and frees jailed teammate for +5 coins.
+	var key_item: Dictionary
+	for entry in app.sim.items:
+		if entry.kind == "key" and not entry.taken:
+			key_item = entry
+			break
+	app.sim.runners[2].knocked_out = true
+	var pre_rescue_coins: int = app.prefs.coins
+	app.sim.teleport(key_item.pos.x, key_item.pos.z)
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "rescue","Sky Jail Key opens rescue encounter")
+	app.action("enc_jump")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
+	check(app.state == "play" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_rescue_coins + 10,"Sky Jail Key rescue frees squad and awards puzzle + bonus coins")
+	# Zombie catching player opens Sky Jailbreak, flashes red and blasts zombies on solve.
+	app.danger_flash = 0.0
+	app.sim.player.safe = 0.0
+	app.sim.boosts.shield = 0.0
+	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0, 0.4))
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "jailbreak" and app.danger_flash > 0.0,"Zombie catch opens Sky Jailbreak encounter with red flash")
+	app.action("enc_jump")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	check(app.state == "play" and not app.sim.player.knocked_out and app.sim.runners[4].flung > 0.0,"Sky Jailbreak frees player and blasts zombie sideways")
+	# New Nano Banana portraits, app icon, praise clips and synthesized chimes are wired.
+	for clip_key in ["good_job", "awesome", "try_again"]:
+		check(app.audio.clips.has(clip_key) and app.audio.clips[clip_key] != null,"Audio clip loaded: " + clip_key)
+	for fx_key in ["reward", "retry"]:
+		check(app.audio.effects.has(fx_key) and app.audio.effects[fx_key] != null,"Audio chime loaded: " + fx_key)
+	check(app.ui.AVATARS.get_size() == Vector2(2304, 512),"Squad avatars atlas is 2304x512 (6 player skins + 3 mates x 2 states)")
+	check(app.party._rigs.size() == 8,"All 8 rigs built for diversity check")
+	var mate_helmets := {}
+	var mate_bodies := {}
+	var mate_scales := {}
+	for i in range(1, 4):
+		mate_helmets[app.party._rigs[i].helmet.mesh] = true
+		mate_bodies[app.party._rigs[i].torso.mesh] = true
+		mate_scales[app.party._rigs[i].scale] = true
+	check(mate_helmets.size() == 3 and mate_bodies.size() == 3 and mate_scales.size() == 3,"Blue Team teammates each use distinct 3D helmets, backpacks and body scales")
+	var zombie_helmets := {}
+	for i in range(4, 8):
+		zombie_helmets[app.party._rigs[i].helmet.mesh] = true
+	check(zombie_helmets.size() == 4,"All 4 zombies use distinct 3D helmet meshes")
+	var app_icon := load("res://assets/app-icon.png") as Texture2D
+	check(app_icon != null and app_icon.get_size() == Vector2(512, 512),"Desktop app icon PNG loads at 512x512")
+	app.action("home")
 	app.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(Journal.save_path)

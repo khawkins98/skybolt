@@ -32,6 +32,14 @@ var lane := 0.0
 var role := ""
 var stalled := 0.0
 var target := Vector2.ZERO
+var knocked_out := false
+var ko_timer := 0.0
+var magnet := 0.0
+var mob_tier := 0
+var flung := 0.0
+var knock_vel := Vector3.ZERO
+var flank_side := 1.0
+var spawn_fade := 0.0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -52,6 +60,23 @@ func reset_to(spot: Vector3) -> void:
 	jump_buffer = 0.0
 	stalled = 0.0
 	moving = false
+	knocked_out = false
+	ko_timer = 0.0
+	flung = 0.0
+	knock_vel = Vector3.ZERO
+	spawn_fade = 0.0
+
+func revive() -> void:
+	knocked_out = false
+	ko_timer = 0.0
+	flung = 0.0
+	knock_vel = Vector3.ZERO
+	spawn_fade = 0.0
+	stun = 0.0
+	safe = maxf(safe, 4.0)
+	rush = maxf(rush, 2.5)
+	vy = 8.0
+	air = 0.12
 
 func flat() -> Vector2:
 	return Vector2(pos.x, pos.z)
@@ -64,3 +89,7 @@ func advance_timers(dt: float) -> void:
 	rush = maxf(0.0, rush - dt)
 	jump_buffer = maxf(0.0, jump_buffer - dt)
 	pad_lock = maxf(0.0, pad_lock - dt)
+	magnet = maxf(0.0, magnet - dt)
+	flung = maxf(0.0, flung - dt)
+	spawn_fade = maxf(0.0, spawn_fade - dt)
+	ko_timer = ko_timer + dt if knocked_out else 0.0

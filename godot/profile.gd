@@ -86,7 +86,7 @@ func _restore(stored: Variant) -> bool:
 		data.route = int(stored.route)
 	if _whole(stored.get("scarf")) and stored.scarf < 4:
 		data.scarf = int(stored.scarf)
-	if _number(stored.get("sensitivity")) and stored.sensitivity >= 0.6 and stored.sensitivity <= 1.6:
+	if _number(stored.get("sensitivity")) and stored.sensitivity >= 0.4 and stored.sensitivity <= 1.6:
 		data.sensitivity = float(stored.sensitivity)
 
 	if stored.get("boosts") is Dictionary:

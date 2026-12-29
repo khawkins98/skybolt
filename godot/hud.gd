@@ -52,13 +52,17 @@ static func render(u):
 				u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
 				var gap := INF
 				for a in m.runners:
-					if a.zombie:
+					if a.zombie and a.flung <= 0.0:
 						gap = minf(gap,position.distance_to(a.pos))
 				if game.rear_view:
 					u.slab(Rect2(1164,20,251,144),INK,8)
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
 				u.slab(Rect2(1192,141,196,43),INK,22)
-				u.txt("Zombies   %d m"%roundi(gap),1200,141,180,43,21,u.GREEN if gap>4.0 else u.GOLD)
+				var z_label := "Zombies   Blasted!" if gap == INF else "Zombies   %d m" % roundi(gap)
+				u.txt(z_label,1200,141,180,43,20,u.GREEN if (gap == INF or gap > 4.0) else u.GOLD)
+				var tier: int = m.zone_tier(position.z)
+				u.slab(Rect2(1176,189,228,34),INK,15)
+				u.txt("Tier %d • %s" % [tier + 1, m.TIER_NAMES[tier]],1184,189,212,34,17,u.PALE if tier < 2 else u.GOLD)
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
@@ -102,6 +106,26 @@ static func render(u):
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
 		u.txt(game.announcement,470,202,500,47,24,u.GOLD)
+	elif not game.exploring and game.mode == "run" and absf(angle_difference(game.view, 0.0)) > 2.0:
+		u.slab(Rect2(453,202,534,48),INK,21,u.GOLD,2)
+		u.txt("Facing backward! Press Q to face forward",470,202,500,47,22,u.GOLD)
+	if p.knocked_out:
+		u.slab(Rect2(400,262,640,56),Color("633800eb"),18,u.GOLD,3)
+		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!",416,262,608,56,24,u.GOLD)
+	if not game.exploring and game.mode == "run":
+		var jailed_ids: Array[int] = []
+		var jailed_list: Array[String] = []
+		for i in range(1, mini(4, m.runners.size())):
+			if m.runners[i].knocked_out:
+				jailed_ids.append(i)
+				jailed_list.append(m.runners[i].name)
+		if not jailed_list.is_empty():
+			u.slab(Rect2(26,652,480,62),Color("633800eb"),16,u.GOLD,2)
+			for idx in jailed_ids.size():
+				u.runner_avatar(58 + idx * 50, 683, 46.0, jailed_ids[idx], true)
+			var tx: float = 38.0 + float(jailed_ids.size()) * 50.0 + 6.0
+			u.txt("Sky Jail: %s" % ", ".join(jailed_list), tx, 659, 496.0 - tx, 24, 18, u.GOLD, u.TITLE, 0)
+			u.txt("Grab a Book, Key, or press E to free!", tx, 685, 496.0 - tx, 22, 15, u.WHITE, u.BODY, 0)
 	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.NAVY,3)
 	u.keycap("E",41,739,41)
 	u.txt("Classroom",92,731,149,45,25)
@@ -111,6 +135,14 @@ static func render(u):
 			u.slab(Rect2(x,732,155,44),INK,15)
 			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.POWER_COLORS[k])
 			x+=160
+	if p.magnet > 0:
+		u.slab(Rect2(x,732,155,44),INK,15)
+		u.txt("Magnet %ds" % ceili(p.magnet),x+6,731,143,45,20,u.GREEN)
+		x+=160
+	elif p.rush > 0:
+		u.slab(Rect2(x,732,140,44),INK,15)
+		u.txt("Turbo %ds" % ceili(p.rush),x+6,731,128,45,20,u.GOLD)
+		x+=145
 	var hints = [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]]
 	x = 766
 	u.slab(Rect2(x,727,650,55),INK,19)
@@ -124,11 +156,11 @@ static func render(u):
 static func nameplates(u):
 	var game = u.g
 	for a in game.sim.runners:
-		if a.id==0 or a.zombie:
+		if a.id==0 or a.zombie or a.knocked_out:
 			continue
 		var point = a.pos+Vector3.UP*2.7
 		var distance = game.camera.position.distance_to(point)
-		if distance < 3 or distance > 59 or game.camera.is_position_behind(point):
+		if distance < 3 or distance > 59.0 or game.camera.is_position_behind(point):
 			continue
 		var screen = game.camera.unproject_position(point)-u.margin
 		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630:

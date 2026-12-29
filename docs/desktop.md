@@ -13,10 +13,10 @@ For the team game, turn Free roam off, choose Capture the Flag and press Play. T
 | Key | Action |
 | --- | --- |
 | W A S D | Move relative to the camera |
-| Mouse | Look around |
+| Mouse | Look around (calm steering; adjust in Settings) |
 | Arrows | Turn left or right, run forward or back |
 | V | Switch between first person and third person |
-| Q | Turn around |
+| Q | Turn around to face forward again |
 | Space | Jump |
 | Shift or mouse click | Dash |
 | M | Open or close the world map |
@@ -31,7 +31,9 @@ Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Fl
 
 **Capture the Flag** puts you and three computer teammates against four red runners. Take the red flag 1.6 km away and bring it back to blue base. The first team to deliver twice wins. Touch a rival on your half to tag them. If a teammate takes the red flag first, follow the arrow for a hand-off or guard them. Auto-turn points you home when you take the flag. Gold strips boost speed, green pads launch you, and books open the classroom.
 
-**Zombie Run** is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles. Look at the small rear camera to see the chase pack. If they catch up you get a bounce and a head start. The race keeps going. Each world number has its own best time. Checkpoints apply to the current run.
+**Zombie Run** is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles while slow zombies keep shambling in from the left and right flanks across four danger tiers (Shamblers, Sprinters, Shadow Pack and Void Pack) — speed boosts genuinely pull you ahead instead of making zombies match your speed, zombies fade in further downrange instead of popping in, and they keep moving forward rather than stopping on top of runners. Pick up **Turbo Cells** (speed burst + blasts nearby zombies), **Blast Shields** (temporary protection + wide knockback blast), **Team Cores** (coin magnet + blasts zombies + frees jailed teammates) and golden **Sky Jail Keys** (opens a 1-puzzle rescue if teammates are jailed, or gives +5 coins and blasts zombies). Dashing or running with an active shield also blasts zombies sideways off the floating road before they recycle from a flank. Look at the small rear camera to watch oncoming shamblers behind you. If a zombie catches a teammate, the screen flashes red and they go to **Sky Jail** (shown with mini robot avatars behind bars) — run over an on-road **Classroom Book**, grab a **Sky Jail Key**, or press **E** and solve a puzzle to free them (+5 bonus coins). If a zombie catches you, solve one quick untimed **Sky Jailbreak** puzzle to break free, release any jailed teammates and blast nearby zombies away. If you ever get turned around, a yellow hint reminds you to press **Q** to face forward.
+
+Checkpoints at **Gates 4, 8 and 12** hold glowing energy barriers — solve one untimed classroom puzzle to shatter the barrier, blast nearby zombies away and free any jailed teammates. **Deep Warden** guards Gate 15 (3 puzzles) and **Ender Dragon** guards the finish at Gate 18 (4 puzzles). During a boss battle, a wrong choice sends a standing teammate to Sky Jail while keeping hints, worked examples and Read together open; your next correct hit damages the boss and frees a jailed teammate. You can also jump straight into **Boss Battle** from the lobby bottom bar. Each world number has its own best time. Checkpoints apply to the current run.
 
 **Worlds** are long courses with side routes to explore. New world rolls a new number. Type a number from 1 to 999999 and press Load to return to a particular layout. Try world 1248 in the flag game for Lantern Village, Copper Canyon and Echo Cavern. The two game modes have separate layouts for the same number. Blue districts on the map are places you found. Free roam lets you travel between them. Returning to the lobby ends the current run.
 
@@ -47,7 +49,7 @@ In English, Sound tiles plays the word after the question. Use Sound it out to h
 
 Select a topic or leave it on Auto for practice and review. Use Hint or Example whenever you like. A missed answer is set aside and a clue appears. Every solved puzzle adds 5 coins and 20 XP, including after help. Read together shows the question, any open clue and the remaining choices in large text. Use Hear question for the recording. Read with device voice is optional for clues and choices when an English voice is available. The reader skips individual tiles and incorrect spellings. Use Left and Right at your own pace. Esc returns to the same question. The announcer and music are built in.
 
-Select Lucian's portrait to see XP, colours you can unlock and recent practice. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
+Select Lucian's portrait (or your custom name) to open the locker: pick your **name** (1–18 characters), choose one of **six robot skins**, unlock **scarf colours** with coins, and view XP and recent practice. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 
 The bank holds your saved coins. Run shows coins to collect by finishing this round. Leaving a team round early keeps classroom rewards, unused boosts and discoveries. The game saves locally on this computer in Godot's user folder as skybolt_v2.json. The older browser game has a separate save.
 

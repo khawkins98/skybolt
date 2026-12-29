@@ -19,6 +19,7 @@ var _hands: Node3D
 var _fists: Array[Node3D] = []
 var _coins: MultiMesh
 var _sparkles: MultiMesh
+var _item_nodes: Array[Node3D] = []
 var _bins := {}
 var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
@@ -38,16 +39,21 @@ class Spark:
 	var gravity := 0.0
 
 
-func build(sim: RefCounted, scarf_index: int) -> void:
+func build(sim: RefCounted, scarf_index: int, skin_index := 0) -> void:
 	_sim = sim
 	_armour.shader = PAINT
 	_random.seed = 61138
-	var player_kit := Kit.new(1, false, Kit.SCARVES[posmod(scarf_index,Kit.SCARVES.size())])
-	var blue := Kit.new(1, false, Kit.CYAN)
-	var red := Kit.new(-1, false, Kit.ORANGE)
-	var pack := Kit.new(-1, true, Kit.MOSS)
+	var player_kit := Kit.new(1, false, Kit.SCARVES[posmod(scarf_index,Kit.SCARVES.size())], skin_index, 0)
 	for actor in sim.runners:
-		var kit := player_kit if actor.id == 0 else pack if actor.zombie else blue if actor.side == 1 else red
+		var kit: Kit
+		if actor.id == 0:
+			kit = player_kit
+		elif actor.zombie:
+			kit = Kit.new(-1, true, Kit.MOSS, -1, actor.id - 4)
+		elif actor.side == 1:
+			kit = Kit.new(1, false, Color("35d8e8"), -1, actor.id)
+		else:
+			kit = Kit.new(-1, false, Kit.ORANGE, -1, actor.id - 4)
 		var rig := Rig.new()
 		add_child(rig)
 		rig.build(actor, kit)
@@ -56,6 +62,18 @@ func build(sim: RefCounted, scarf_index: int) -> void:
 	if Mode.of(sim.mode).has_flags:
 		_build_flag(-1)
 		_build_flag(1)
+	var item_meshes := {}
+	for entry in sim.items:
+		var kind: String = entry.kind
+		if not item_meshes.has(kind):
+			item_meshes[kind] = Kit.item_mesh(kind)
+		var mesh_node := MeshInstance3D.new()
+		mesh_node.mesh = item_meshes[kind]
+		mesh_node.material_override = _armour
+		mesh_node.position = entry.pos
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mesh_node)
+		_item_nodes.append(mesh_node)
 	# Bucket the pickup references once. This keeps update and draw costs
 	# bounded even over a course several kilometres long.
 	for star in sim.stars:
@@ -205,6 +223,24 @@ func _update_flags(camera: Camera3D, first: bool) -> void:
 			flag.global_transform = Transform3D(basis.scaled_local(size), pos)
 
 
+func _update_items(camera: Camera3D) -> void:
+	var lens := camera.global_position
+	for i in _item_nodes.size():
+		var data: Dictionary = _sim.items[i]
+		var node := _item_nodes[i]
+		if data.taken:
+			node.visible = false
+			continue
+		var p: Vector3 = data.pos
+		var d2 := lens.distance_squared_to(p)
+		node.visible = d2 < 160.0 * 160.0
+		if not node.visible:
+			continue
+		var phase := p.z * 0.23 + i * 1.1
+		node.position = p + Vector3(0, 0.22 * sin(_time * 3.1 + phase), 0)
+		node.rotation = Vector3(0.15 * sin(_time * 2.2 + phase), _time * 1.9 + phase, 0)
+
+
 func _update_coins(camera: Camera3D) -> void:
 	var lens := camera.global_position
 	var key := floori(lens.z/CHUNK)
@@ -300,4 +336,5 @@ func update(dt: float, camera: Camera3D, first_person: bool) -> void:
 	_position_hands(dt,camera,first_person)
 	_update_flags(camera,first_person)
 	_update_coins(camera)
+	_update_items(camera)
 	_update_effects(dt)

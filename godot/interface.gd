@@ -6,7 +6,9 @@ const BODY = preload("res://assets/nunito.ttf")
 const HERO = preload("res://assets/hero.webp")
 const LOGO = preload("res://assets/logo.webp")
 const ICONS = preload("res://assets/icons.webp")
+const AVATARS = preload("res://assets/avatars.webp")
 const Mode = preload("mode.gd")
+const Kit = preload("actors/kit.gd")
 const NAVY = Color("061944")
 const OCEAN = Color("113676")
 const BLUE = Color("1663dd")
@@ -36,7 +38,7 @@ func setup(root):
 
 func reset():
 	targets.clear()
-	selected = {"classroom":"speed","pause":"resume","read":"next_part"}.get(g.state,"")
+	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","read":"next_part"}.get(g.state,"")
 	pointed = ""
 	queue_redraw()
 
@@ -135,6 +137,19 @@ func keycap(text,x,y,w):
 	slab(Rect2(x,y,w,30),Color("cbe4ff"),7)
 	txt(text,x,y,w,30,18,NAVY,TITLE,1,false)
 
+func runner_avatar(cx: float, cy: float, sz: float, actor_id: int, jailed: bool) -> void:
+	var r := sz * 0.5
+	var col: int = posmod(int(data.skin), Kit.SKINS.size()) if actor_id == 0 else (5 + clampi(actor_id, 1, 3))
+	var row := 1 if jailed else 0
+	var rim: Color = GOLD if jailed else CYAN
+	if actor_id == 0 and not jailed and int(data.skin) > 0:
+		var skin: Dictionary = Kit.SKINS[posmod(int(data.skin), Kit.SKINS.size())]
+		rim = skin.paint
+	slab(Rect2(cx - r, cy - r, sz, sz), Color("4c2900") if jailed else NAVY, maxi(5, int(sz * 0.20)), rim, 2)
+	var src := Rect2(float(col) * 256.0, float(row) * 256.0, 256.0, 256.0)
+	var inset := 2.0
+	draw_texture_rect_region(AVATARS, Rect2(cx - r + inset, cy - r + inset, sz - inset * 2.0, sz - inset * 2.0), src)
+
 func btn(id:String,title:String,x,y,w,h=58,kind="blue",fs=26):
 	var r = Rect2(x,y,w,h)
 	var active = interact(id,r)
@@ -194,7 +209,7 @@ func lobby():
 	art()
 	var avatar = Rect2(30,26,226,64)
 	slab(avatar,Color("103266"),17,WHITE if interact("locker",avatar) else NAVY,3)
-	sprite(2,26,17,75)
+	runner_avatar(62.0, 58.0, 54.0, 0, false)
 	txt(data.player_name,107,30,87,32,25)
 	txt("LV. "+str(1+int(data.xp/100)),195,33,49,26,18,GOLD)
 	progress((int(data.xp)%100)*0.01,110,66,128,12)
@@ -220,4 +235,5 @@ func lobby():
 	btn("controls","Controls",30,731,155,53,"dark",23)
 	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),202,731,315,53,"dark",23)
 	btn("view","V    "+("First person" if data.first else "Third person"),534,731,206,53,"dark",22)
+	btn("boss_battle","Boss Battle",964,727,220,57,"red",25)
 	btn("classroom","Classroom"+("   +" if data.boosts.values().max()>0 else ""),1200,727,209,57,"purple",26)
