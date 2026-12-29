@@ -49,6 +49,7 @@ var _dragon_root: Node3D
 var _dragon_wings: Array[Node3D] = []
 var _creeper_base_scale := Vector3.ONE
 var _creeper_lit := false
+var _slip_lit := false
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
@@ -419,7 +420,14 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		_creeper_lit = false
 		scale = _creeper_base_scale
 		_last_tier = -1
-	if z and not _creeper_lit and runner.mob_tier != _last_tier:
+	if z and not _creeper_lit and runner.slip_timer > 0.0:
+		_slip_lit = true
+		var slip_sheen := Color("2b6cff").lerp(Color("9d3cff"), 0.5 + 0.5 * sin(t * 14.0)) * 0.85
+		armour.set_shader_parameter("charge", slip_sheen)
+	elif z and _slip_lit:
+		_slip_lit = false
+		_last_tier = -1
+	if z and not _creeper_lit and not _slip_lit and runner.mob_tier != _last_tier:
 		_last_tier = runner.mob_tier
 		var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
 		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
@@ -439,15 +447,27 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			else:
 				armor_overlay.visible = false
 		if held_tool:
-			var tool_kind := "sword" if runner.sword > 0.0 else ("pickaxe" if runner.pickaxe > 0.0 else "")
-			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+			var tool_kind := ""
+			var tool_tier := a_tier
+			if sim.mode == "adventure":
+				var s_tier: int = clampi(int(runner.sword_tier), 0, 4)
+				var pk_tier: int = clampi(int(runner.pickaxe_tier), 0, 4)
+				if s_tier > 0:
+					tool_kind = "sword"
+					tool_tier = s_tier
+				elif pk_tier > 0:
+					tool_kind = "pickaxe"
+					tool_tier = pk_tier
+			else:
+				tool_kind = "sword" if runner.sword > 0.0 else ("pickaxe" if runner.pickaxe > 0.0 else "")
+			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 			if tool_key != _last_tool_key:
 				_last_tool_key = tool_key
 				if tool_kind.is_empty():
 					held_tool.visible = false
 				else:
 					if not _tool_cache.has(tool_key):
-						_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+						_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, tool_tier)
 					held_tool.mesh = _tool_cache[tool_key]
 					held_tool.visible = true
 		if armor_overlay.visible:
@@ -464,6 +484,12 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			var pulse := clampf(float(runner.armor_clad) / 0.9, 0.0, 1.0)
 			armor_glow = armor_glow.lerp(Kit.ARMOR_TIERS[a_tier].trim * 1.35, pulse)
 		var desired_charge := (Color("4ceeff").lerp(Color("ffe85d"), 0.5 + 0.5 * sin(t * 28.0)) * 1.15) if runner.zapped > 0.0 else (Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else armor_glow))
+		if runner.oiled > 0.0:
+			var oil_sheen := Color("38e8ff").lerp(Color("c84dff"), 0.5 + 0.5 * sin(t * 8.0)) * 0.80
+			desired_charge = oil_sheen if desired_charge == Color.BLACK else desired_charge.lerp(oil_sheen, 0.78)
+		elif runner.slow_timer > 0.0:
+			var slow_tint := Color("b07320") * (0.62 + 0.12 * sin(t * 5.0))
+			desired_charge = slow_tint if desired_charge == Color.BLACK else desired_charge.lerp(slow_tint, 0.72)
 		if desired_charge != _last_charge:
 			_last_charge = desired_charge
 			armour.set_shader_parameter("charge", desired_charge)
@@ -476,14 +502,21 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		landing = minf(1.0, -incoming*.08)
 	incoming = runner.vy
 	landing = maxf(0.0, landing - dt*5.45)
+	var slipping: bool = z and runner.slip_timer > 0.0 and not flung_now and not ko
+	var slow_heavy: bool = not z and not ko and runner.slow_timer > 0.0 and runner.oiled <= 0.0
+	var slip_side := 1.0 if who % 2 == 0 else -1.0
 	if flung_now:
 		rotation.x += dt * 7.5
 		rotation.z += dt * 5.2
 	else:
-		rotation.x = 0.0
-		rotation.z = 0.0
 		var turn: float = angle_difference(rotation.y,-runner.heading)
 		rotation.y += turn * (1.0 - exp(-dt*19.0))
+		if slipping:
+			rotation.x = -0.10 * sin(t * 11.0 + who)
+			rotation.z = 0.28 * sin(t * 15.0)
+		else:
+			rotation.x = 0.0
+			rotation.z = 0.0
 	var turn_angle: float = 0.0 if flung_now else angle_difference(rotation.y, -runner.heading)
 	var phase: float = runner.stride
 	var sway := sin(phase) * running
@@ -501,10 +534,17 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		torso.position.y = .91 + bounce
 		torso.rotation = Vector3(-.05 * running, -.06 * sway, -.05 * sway - .14 * tilt)
 		helmet.rotation = Vector3(.04 * breath, .08 * sway + .22 * tilt, .06 * sin(t * 3.8 + who))
+		if slipping:
+			torso.rotation.z += 0.14 * slip_side
+			helmet.rotation.z += 0.22 * sin(t * 18.0 + who)
 	else:
+		var slow_lean := -0.16 if slow_heavy else 0.0
 		torso.position.y = .978 + bounce - .28 * sneaking
-		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking, -.088*sway, -.055*sway - .21*tilt)
+		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking + slow_lean, -.088*sway, -.055*sway - .21*tilt)
 		helmet.rotation = Vector3(-torso.rotation.x*.79 + .026*breath, .09*sway + .28*tilt, .154*sin(t*4.2+who) if z else .027*sway)
+		if slipping:
+			torso.rotation.z += 0.14 * slip_side
+			helmet.rotation.z += 0.22 * sin(t * 18.0 + who)
 	if runner.zapped > 0.0:
 		torso.rotation.z += 0.14 * sin(t * 36.0)
 		helmet.rotation.z += 0.36 * sin(t * 24.0)
@@ -524,14 +564,21 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			cape_fabric.set_shader_parameter("wind", wind)
 			cape_node.visible = fade > .33
 			cape_node.rotation = Vector3(-torso.rotation.x + 0.08, -0.18 * tilt, 0.05 * sin(t * 5.2 + who))
+	var holding_tool: bool = (not z) and ((runner.sword_tier > 0 or runner.pickaxe_tier > 0) if sim.mode == "adventure" else (runner.sword > 0.0 or runner.pickaxe > 0.0))
 	for pair in limbs:
 		var s: int = pair.sign
 		var leg_swing := s*sway
 		var knee := -.088 - maxf(0,-leg_swing)*.88 - landing*.39
 		var jump_leg := 1.35 if s == 1 else -.56
-		pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
-		pair.thigh.rotation.z = .04*s*(leap+running)
-		pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
+		if slipping:
+			var flail := sin(t * 22.0 + float(who) * 1.3) * float(s)
+			pair.thigh.rotation.x = 0.85 * flail - 0.15
+			pair.thigh.rotation.z = 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0))
+			pair.boot.rotation.x = -0.35 - maxf(0.0, -flail) * 0.85
+		else:
+			pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
+			pair.thigh.rotation.z = .04*s*(leap+running)
+			pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
 		var arm_y := .03*s
 		var arm_z := ((.9 if flung_now else .092)+.10*running+.16*leap)*s
@@ -543,10 +590,15 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			arm_swing = -0.35
 			arm_z = 0.55 * s
 			elbow = 0.35
+		elif slipping:
+			arm_swing = 1.15 + 0.95 * sin(t * 20.0 + float(s) * 1.6 + float(who))
+			arm_y = 0.28 * float(s) * cos(t * 16.0)
+			arm_z = (0.72 + 0.34 * sin(t * 18.0 + float(who))) * float(s)
+			elbow = 0.25 + 0.45 * absf(sin(t * 19.0 + float(s)))
 		elif z:
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)
-		elif s == 1 and (runner.sword > 0.0 or runner.pickaxe > 0.0):
+		elif s == 1 and holding_tool:
 			if runner.swing > 0.0:
 				var sp := clampf(1.0 - float(runner.swing) / 0.32, 0.0, 1.0)
 				if sp < 0.25:
@@ -583,7 +635,12 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	if runner.creeper and _creeper_legs.size() == 4:
 		for li in 4:
 			var s_diag := 1.0 if (li == 0 or li == 3) else -1.0
-			_creeper_legs[li].rotation.x = s_diag * sway * 0.78
+			if slipping:
+				_creeper_legs[li].rotation.x = s_diag * sin(t * 24.0 + float(li) * 0.9) * 0.95
+				_creeper_legs[li].rotation.z = (0.28 if li % 2 == 1 else -0.28) * (0.5 + 0.5 * sin(t * 18.0 + float(li)))
+			else:
+				_creeper_legs[li].rotation.x = s_diag * sway * 0.78
+				_creeper_legs[li].rotation.z = 0.0
 	if runner.giant and _piglin_root and _dragon_root:
 		var era: int = sim.giant_era()
 		torso.visible = (era == 0)
@@ -591,15 +648,22 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		_dragon_root.visible = (era == 2)
 		if era == 1:
 			_piglin_torso.position.y = 1.02 + bounce
-			_piglin_torso.rotation = Vector3(-0.08 * running - 0.06, -0.09 * sway, -0.06 * sway - 0.16 * tilt)
+			_piglin_torso.rotation = Vector3(-0.08 * running - 0.06, -0.09 * sway, -0.06 * sway - 0.16 * tilt + (0.14 * slip_side if slipping else 0.0))
 			_piglin_head.rotation = Vector3(0.06 * breath, 0.10 * sway + 0.25 * tilt, 0.06 * sin(t * 3.8))
 			for pair in _piglin_limbs:
 				var s_p: int = pair.sign
-				var l_sw := float(s_p) * sway
-				pair.thigh.rotation.x = 0.05 + 0.85 * l_sw
-				pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
-				pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
-				pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
+				if slipping:
+					var p_flail := sin(t * 20.0 + float(who) * 1.1) * float(s_p)
+					pair.thigh.rotation.x = 0.85 * p_flail - 0.12
+					pair.boot.rotation.x = -0.30 - maxf(0.0, -p_flail) * 0.8
+					pair.arm.rotation = Vector3(1.05 + 0.85 * sin(t * 20.0 + float(s_p) * 1.5), 0.22 * float(s_p), 0.65 * float(s_p))
+					pair.glove.rotation.x = 0.28 + 0.35 * absf(sin(t * 20.0 + float(s_p)))
+				else:
+					var l_sw := float(s_p) * sway
+					pair.thigh.rotation.x = 0.05 + 0.85 * l_sw
+					pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
+					pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
+					pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
 		elif era == 2:
 			_dragon_root.position.y = 1.65 + 0.34 * sin(t * 2.8)
 			_dragon_root.rotation = Vector3(-0.14 + 0.06 * sin(t * 1.9), 0.0, -0.25 * tilt)

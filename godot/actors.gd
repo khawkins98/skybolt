@@ -25,6 +25,15 @@ var _coins: MultiMesh
 var _sparkles: MultiMesh
 var _bolts: MultiMesh
 var _item_nodes: Array[Node3D] = []
+var _npc_nodes: Array[Dictionary] = []
+var _npc_mesh_cache: Dictionary = {}
+var _chest_nodes: Array[Dictionary] = []
+var _chest_closed_mesh: ArrayMesh
+var _chest_open_mesh: ArrayMesh
+var _chest_sparkle_mesh: BoxMesh
+var _chest_sparkle_mat: StandardMaterial3D
+var _oil_disc_mesh: CylinderMesh
+var _oil_pool: Array[Dictionary] = []
 var _bins := {}
 var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
@@ -75,7 +84,7 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 	for entry in sim.items:
 		var kind: String = entry.kind
 		if not item_meshes.has(kind):
-			item_meshes[kind] = Kit.item_mesh(kind)
+			item_meshes[kind] = Kit.oil_flask_mesh() if kind in ["oil", "oil_flask"] else Kit.item_mesh(kind)
 		var mesh_node := MeshInstance3D.new()
 		mesh_node.mesh = item_meshes[kind]
 		mesh_node.material_override = _armour
@@ -104,6 +113,8 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
 	for i in SPARK_LIMIT:
 		_sparks.append(Spark.new())
+	_sync_npcs()
+	_sync_chests()
 
 
 func _make_batch(mesh: Mesh, surface: Material, amount: int, colour: bool) -> MultiMesh:
@@ -154,15 +165,27 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		_gauntlets.set_shader_parameter("armor_mix", 0.0 if a_tier == 0 else (0.94 if a_tier == 4 else 0.86))
 		_gauntlets.set_shader_parameter("armor_metal", float(t_spec.metal))
 	if _fp_tool:
-		var tool_kind := "sword" if p.sword > 0.0 else ("pickaxe" if p.pickaxe > 0.0 else "")
-		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+		var tool_kind := ""
+		var tool_tier := a_tier
+		if _sim.mode == "adventure":
+			var s_tier: int = clampi(int(p.sword_tier), 0, 4)
+			var pk_tier: int = clampi(int(p.pickaxe_tier), 0, 4)
+			if s_tier > 0:
+				tool_kind = "sword"
+				tool_tier = s_tier
+			elif pk_tier > 0:
+				tool_kind = "pickaxe"
+				tool_tier = pk_tier
+		else:
+			tool_kind = "sword" if p.sword > 0.0 else ("pickaxe" if p.pickaxe > 0.0 else "")
+		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 		if tool_key != _fp_tool_key:
 			_fp_tool_key = tool_key
 			if tool_kind.is_empty():
 				_fp_tool.visible = false
 			else:
 				if not _fp_tool_cache.has(tool_key):
-					_fp_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+					_fp_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, tool_tier)
 				_fp_tool.mesh = _fp_tool_cache[tool_key]
 				_fp_tool.visible = true
 	var energized := Color.BLACK
@@ -188,6 +211,13 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		energized = Kit.ARMOR_TIERS[a_tier].trim * (1.25 * clampf(float(p.armor_clad) / 0.9, 0.0, 1.0))
 	elif a_tier > 0:
 		energized = Kit.ARMOR_TIERS[a_tier].glow * (0.75 if a_tier == 4 else 0.35)
+	var has_active_buff: bool = p.cloak > 0.0 or p.hidden or _sim.shield(p) or (_sim.boosts.jump > 0 and p.air > .04) or _sim.boosts.speed > 0 or p.rush > 0 or (a_tier > 0 and p.armor_clad > 0.0)
+	if p.oiled > 0.0:
+		var oil_sheen := Color("38e8ff").lerp(Color("c84dff"), 0.5 + 0.5 * sin(_time * 8.0)) * 0.75
+		energized = energized.lerp(oil_sheen, 0.70) if has_active_buff else oil_sheen
+	elif p.slow_timer > 0.0:
+		var slow_tint := Color("9c6a1e") * 0.55
+		energized = energized.lerp(slow_tint, 0.70) if has_active_buff else slow_tint
 	_gauntlets.set_shader_parameter("charge", energized * (.72 + .18*sin(_time*7.0)))
 	var viewport := camera.get_viewport().get_visible_rect().size
 	var aspect := clampf(viewport.aspect(),1.15,2.4)
@@ -328,6 +358,221 @@ func _update_items(camera: Camera3D) -> void:
 		node.rotation = Vector3(0.15 * sin(_time * 2.2 + phase), _time * 1.9 + phase, 0)
 
 
+func _sync_npcs() -> void:
+	var track_ref: Variant = _sim.track
+	var npcs_val: Variant = track_ref.get("npcs") if track_ref != null else null
+	var npcs: Array = npcs_val if npcs_val is Array else []
+	if npcs.size() == _npc_nodes.size():
+		return
+	while _npc_nodes.size() > npcs.size():
+		var extra: Dictionary = _npc_nodes.pop_back()
+		var extra_node: MeshInstance3D = extra.node
+		if is_instance_valid(extra_node):
+			extra_node.queue_free()
+	for i in range(_npc_nodes.size(), npcs.size()):
+		var npc: Dictionary = npcs[i]
+		var kind: String = str(npc.get("kind", "villager"))
+		if not _npc_mesh_cache.has(kind):
+			_npc_mesh_cache[kind] = Kit.npc_mesh(kind)
+		var base_pos: Vector3 = npc.get("pos", Vector3.ZERO)
+		var default_yaw := atan2(base_pos.x, -3.5) if absf(base_pos.x) > 1.0 else PI
+		var base_yaw: float = float(npc.get("yaw", default_yaw))
+		var mesh_node := MeshInstance3D.new()
+		mesh_node.mesh = _npc_mesh_cache[kind]
+		mesh_node.material_override = _armour
+		mesh_node.position = base_pos
+		mesh_node.rotation.y = base_yaw
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mesh_node)
+		_npc_nodes.append({"node": mesh_node, "base_pos": base_pos, "base_yaw": base_yaw, "phase": base_pos.z * 0.19 + float(i) * 1.37})
+
+
+func _update_npcs(dt: float, camera: Camera3D) -> void:
+	_sync_npcs()
+	if _npc_nodes.is_empty():
+		return
+	var lens := camera.global_position
+	var p_pos: Vector3 = _sim.player.pos
+	var turn_blend := 1.0 - exp(-dt * 6.5)
+	for entry in _npc_nodes:
+		var node: MeshInstance3D = entry.node
+		var base_pos: Vector3 = entry.base_pos
+		node.visible = lens.distance_squared_to(base_pos) < 190.0 * 190.0
+		if not node.visible:
+			continue
+		var breath := sin(_time * 2.6 + float(entry.phase))
+		node.position = Vector3(base_pos.x, base_pos.y + 0.045 * (0.5 + 0.5 * breath), base_pos.z)
+		node.scale = Vector3(1.0 - 0.014 * breath, 1.0 + 0.024 * breath, 1.0 - 0.014 * breath)
+		var dx := p_pos.x - base_pos.x
+		var dz := p_pos.z - base_pos.z
+		var dist_sq := dx * dx + dz * dz
+		var target_yaw: float = float(entry.base_yaw)
+		if p_pos.distance_squared_to(base_pos) <= 16.0 * 16.0 and dist_sq > 0.01:
+			target_yaw = atan2(-dx, -dz)
+		node.rotation.y += angle_difference(node.rotation.y, target_yaw) * turn_blend
+
+
+func _ensure_chest_assets() -> void:
+	if _chest_closed_mesh == null:
+		_chest_closed_mesh = Kit.chest_mesh(false)
+	if _chest_open_mesh == null:
+		_chest_open_mesh = Kit.chest_mesh(true)
+	if _chest_sparkle_mesh == null:
+		_chest_sparkle_mesh = BoxMesh.new()
+		_chest_sparkle_mesh.size = Vector3(0.22, 0.22, 0.22)
+	if _chest_sparkle_mat == null:
+		_chest_sparkle_mat = StandardMaterial3D.new()
+		_chest_sparkle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_chest_sparkle_mat.albedo_color = Kit.GOLD
+
+
+func _sync_chests() -> void:
+	var chests_val: Variant = _sim.get("chests")
+	var chests: Array = chests_val if chests_val is Array else []
+	if chests.size() == _chest_nodes.size():
+		return
+	while _chest_nodes.size() > chests.size():
+		var extra: Dictionary = _chest_nodes.pop_back()
+		var extra_node: MeshInstance3D = extra.node
+		if is_instance_valid(extra_node):
+			extra_node.queue_free()
+	if chests.is_empty():
+		return
+	_ensure_chest_assets()
+	for i in range(_chest_nodes.size(), chests.size()):
+		var data: Dictionary = chests[i]
+		var cpos: Vector3 = data.get("pos", Vector3.ZERO)
+		var is_open: bool = bool(data.get("opened", false))
+		var node := MeshInstance3D.new()
+		node.mesh = _chest_open_mesh if is_open else _chest_closed_mesh
+		node.material_override = _armour
+		node.position = cpos
+		node.rotation.y = float(data.get("yaw", 0.0))
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(node)
+		var sparkle := MeshInstance3D.new()
+		sparkle.mesh = _chest_sparkle_mesh
+		sparkle.material_override = _chest_sparkle_mat
+		sparkle.position = Vector3(0.0, 1.30, 0.0)
+		sparkle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sparkle.visible = not is_open
+		node.add_child(sparkle)
+		_chest_nodes.append({"node": node, "sparkle": sparkle, "opened": is_open, "pos": cpos, "phase": cpos.z * 0.27 + float(i) * 1.13, "spark_cd": _random.randf() * 0.28})
+
+
+func _update_chests(dt: float, camera: Camera3D) -> void:
+	_sync_chests()
+	if _chest_nodes.is_empty():
+		return
+	var chests_val: Variant = _sim.get("chests")
+	var chests: Array = chests_val if chests_val is Array else []
+	var lens := camera.global_position
+	var p_pos: Vector3 = _sim.player.pos
+	for i in mini(chests.size(), _chest_nodes.size()):
+		var data: Dictionary = chests[i]
+		var rec: Dictionary = _chest_nodes[i]
+		var cpos: Vector3 = data.get("pos", rec.pos)
+		var now_open: bool = bool(data.get("opened", false))
+		var was_open: bool = bool(rec.opened)
+		var node: MeshInstance3D = rec.node
+		var sparkle: MeshInstance3D = rec.sparkle
+		if now_open != was_open:
+			rec.opened = now_open
+			node.mesh = _chest_open_mesh if now_open else _chest_closed_mesh
+			if now_open and not was_open:
+				burst_at(cpos + Vector3.UP * 0.7, 28, Kit.GOLD)
+		node.position = cpos
+		node.visible = lens.distance_squared_to(cpos) < 180.0 * 180.0
+		var p_d2 := p_pos.distance_squared_to(cpos)
+		var show_sparkle: bool = node.visible and not now_open and p_d2 < 36.0 * 36.0
+		sparkle.visible = show_sparkle
+		if show_sparkle:
+			var phase: float = float(rec.phase)
+			var pulse := 0.78 + 0.30 * sin(_time * 4.6 + phase)
+			sparkle.position = Vector3(0.0, 1.30 + 0.14 * sin(_time * 2.9 + phase), 0.0)
+			sparkle.rotation = Vector3(_time * 1.4 + phase, _time * 2.4 + phase, PI * 0.25)
+			sparkle.scale = Vector3.ONE * pulse
+			rec.spark_cd = float(rec.spark_cd) - dt
+			if p_d2 < 24.0 * 24.0 and float(rec.spark_cd) <= 0.0:
+				rec.spark_cd = 0.28 + _random.randf() * 0.18
+				var mote_pos := cpos + Vector3(_random.randf_range(-0.42, 0.42), 0.58 + _random.randf() * 0.30, _random.randf_range(-0.32, 0.32))
+				var mote_vel := Vector3(_random.randf_range(-0.35, 0.35), 1.35 + _random.randf() * 0.85, _random.randf_range(-0.35, 0.35))
+				_spawn(mote_pos, mote_vel, 0.52, 0.075, Kit.GOLD if _random.randf() > 0.35 else Kit.LEMON, 0.8)
+
+
+func _ensure_oil_mesh() -> void:
+	if _oil_disc_mesh == null:
+		_oil_disc_mesh = CylinderMesh.new()
+		_oil_disc_mesh.top_radius = 1.0
+		_oil_disc_mesh.bottom_radius = 1.0
+		_oil_disc_mesh.height = 0.06
+		_oil_disc_mesh.radial_segments = 24
+		_oil_disc_mesh.rings = 1
+
+
+func _update_oil_slicks(camera: Camera3D) -> void:
+	var slicks_val: Variant = _sim.get("oil_slicks")
+	var slicks: Array = slicks_val if slicks_val is Array else []
+	var lens := camera.global_position
+	var used := 0
+	for s in slicks:
+		if not (s is Dictionary):
+			continue
+		var life: float = float(s.get("life", 0.0))
+		var sr: float = float(s.get("r", 0.0))
+		if life <= 0.0 or sr <= 0.01:
+			continue
+		var max_life: float = maxf(0.001, float(s.get("max_life", 1.0)))
+		var pos := Vector3(float(s.get("x", 0.0)), float(s.get("y", 0.0)), float(s.get("z", 0.0)))
+		if s.has("pos") and s.pos is Vector3 and not s.has("x"):
+			pos = s.pos
+		if used >= _oil_pool.size():
+			_ensure_oil_mesh()
+			var new_mat := StandardMaterial3D.new()
+			new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			new_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var new_node := MeshInstance3D.new()
+			new_node.mesh = _oil_disc_mesh
+			new_node.material_override = new_mat
+			new_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			new_node.visible = false
+			add_child(new_node)
+			_oil_pool.append({"node": new_node, "mat": new_mat})
+		var entry: Dictionary = _oil_pool[used]
+		var node: MeshInstance3D = entry.node
+		var mat: StandardMaterial3D = entry.mat
+		used += 1
+		node.visible = lens.distance_squared_to(pos) < 180.0 * 180.0
+		if not node.visible:
+			continue
+		var slope := 0.0
+		if _sim.track != null:
+			var f: float = _sim.track.height_at(pos.x, pos.z - 0.6)
+			var b: float = _sim.track.height_at(pos.x, pos.z + 0.6)
+			if f > -80.0 and b > -80.0 and absf(f - b) < 0.75:
+				slope = atan((f - b) / 1.2)
+		node.position = Vector3(pos.x, pos.y + 0.05, pos.z)
+		node.rotation = Vector3(slope, 0.0, 0.0)
+		var rx := sr * (1.0 + 0.025 * sin(_time * 3.2 + float(used)))
+		var rz := sr * (1.0 + 0.025 * cos(_time * 2.8 + float(used)))
+		node.scale = Vector3(rx, 1.0, rz)
+		var frac := clampf(life / max_life, 0.0, 1.0)
+		var fade := smoothstep(0.0, 0.45, frac) * lerpf(0.45, 0.86, frac)
+		var w1 := 0.5 + 0.5 * sin(_time * 4.2 + pos.x * 0.7 + pos.z * 0.5)
+		var w2 := 0.5 + 0.5 * cos(_time * 2.9 - pos.z * 0.4)
+		var col := Color("160e26").lerp(Color("4e1f7a"), w1 * 0.72).lerp(Color("168a9c"), w2 * 0.48)
+		mat.albedo_color = Color(col.r, col.g, col.b, fade)
+	for i in range(used, _oil_pool.size()):
+		var unused_node: MeshInstance3D = _oil_pool[i].node
+		unused_node.visible = false
+	while _oil_pool.size() > maxi(used, 16):
+		var dead: Dictionary = _oil_pool.pop_back()
+		var dead_node: MeshInstance3D = dead.node
+		if is_instance_valid(dead_node):
+			dead_node.queue_free()
+
+
 func _update_coins(camera: Camera3D) -> void:
 	var lens := camera.global_position
 	var key := floori(lens.z/CHUNK)
@@ -371,6 +616,19 @@ func burst_at(pos: Vector3, count: int, tint: Color) -> void:
 		var push := Vector3(cos(angle) * spread, 2.0 + _random.randf() * 7.2, sin(angle) * spread)
 		var col := Kit.GOLD if i % 3 == 0 else tint
 		_spawn(pos, push, 0.38 + _random.randf() * 0.34, 0.095 + _random.randf() * 0.09, col, 18.0)
+
+
+func oil_burst(pos: Vector3) -> void:
+	if _sparks.is_empty():
+		return
+	var palette: Array[Color] = [Color("2b124c"), Color("6c2bd9"), Color("22d3ee"), Kit.GOLD]
+	for i in mini(26, SPARK_LIMIT):
+		var angle := _random.randf() * TAU
+		var spread := 1.6 + _random.randf() * 5.8
+		var push := Vector3(cos(angle) * spread, 1.8 + _random.randf() * 6.4, sin(angle) * spread)
+		var col: Color = palette[i % palette.size()]
+		var spawn_pos := pos + Vector3(cos(angle) * 0.35, 0.25 + _random.randf() * 0.35, sin(angle) * 0.35)
+		_spawn(spawn_pos, push, 0.42 + _random.randf() * 0.34, 0.09 + _random.randf() * 0.09, col, 17.5)
 
 
 func slash_arc(actor) -> void:
@@ -573,5 +831,8 @@ func update(dt: float, camera: Camera3D, first_person: bool) -> void:
 	_update_flags(camera,first_person)
 	_update_coins(camera)
 	_update_items(camera)
+	_update_npcs(dt, camera)
+	_update_chests(dt, camera)
+	_update_oil_slicks(camera)
 	_update_bolts()
 	_update_effects(dt)
