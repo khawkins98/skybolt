@@ -14,8 +14,7 @@ static func render(u):
 	var track = game.track
 	var area = track.zone_at(position.z)
 	var carrier = m.carrier(1)
-	var opponent = m.carrier(-1)
-	var target = Vector3(0,0,-track.base_z)
+	var target = Vector3(0,0,-track.flag_z)
 	var goal = "Take the red flag"
 	if game.exploring:
 		var next = mini(game.active_zone+1,track.zones.size()-1)
@@ -28,15 +27,27 @@ static func render(u):
 	else:
 		match game.mode:
 			"flag":
-				if p.carry:
-					goal = "Return to blue base!"
-					target.z = track.base_z
+				if p.held_flag == -1:
+					goal = "Return red flag to blue base!"
+					target.z = track.flag_z
+				elif p.held_flag == 1:
+					goal = "Return our blue flag home!"
+					target.z = track.flag_z
+				elif m.flags[1].state == "dropped":
+					goal = "Grab our dropped blue flag!"
+					target = m.flag_world_pos(1)
+				elif m.flags[-1].state == "dropped":
+					goal = "Grab the dropped red flag!"
+					target = m.flag_world_pos(-1)
+				elif m.flags[1].state == "carried" and m.flags[1].owner != null and m.flags[1].owner.side == -1:
+					goal = "Stop " + m.flags[1].owner.name + "! Save our flag!"
+					target = m.flags[1].owner.pos
+				elif m.flags[-1].state == "carried" and m.flags[-1].owner != null and m.flags[-1].owner.side == -1:
+					goal = "Chase " + m.flags[-1].owner.name + "! Snatch red flag!"
+					target = m.flags[-1].owner.pos
 				elif carrier:
-					goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -track.base_z * 0.35 else ("Guard "+carrier.name+"!")
+					goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -track.flag_z * 0.35 else ("Guard "+carrier.name+"!")
 					target = carrier.pos
-				elif opponent and p.pos.distance_to(opponent.pos)<110:
-					goal = "Tag "+opponent.name+" to save our flag!"
-					target = opponent.pos
 				u.slab(Rect2(541,24,358,64),INK,20)
 				u.slab(Rect2(545,27,146,56),HUD_BLUE,16)
 				u.slab(Rect2(749,27,146,56),u.RED,16)
@@ -119,24 +130,45 @@ static func render(u):
 			if valid_pip:
 				u.draw_arc(Vector2(px, 178.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
 	if not game.exploring and game.mode == "flag":
+		var max_hp := maxi(1, int(p.max_hp))
+		var cur_hp := clampi(int(p.hp), 0, max_hp)
+		var hp_col: Color = u.GREEN if cur_hp >= 3 else (u.GOLD if cur_hp == 2 else u.RED)
+		var low_pulse := 0.68 + 0.32 * sin(game.timer * 10.0) if cur_hp == 1 else 1.0
+		var hp_border := Color(hp_col.r, hp_col.g, hp_col.b, low_pulse)
+		u.slab(Rect2(26, 154, 292, 44), Color("4a1020eb") if cur_hp == 1 else INK, 16, hp_border, 2)
+		var hcx := 48.0
+		var hcy := 176.0
+		u.draw_rect(Rect2(hcx - 8.0, hcy - 3.0, 16.0, 6.0), hp_border)
+		u.draw_rect(Rect2(hcx - 3.0, hcy - 8.0, 6.0, 16.0), hp_border)
+		u.txt("HP %d/%d" % [cur_hp, max_hp], 62, 154, 88, 44, 18, hp_border, u.TITLE, 0)
+		var seg_gap := 6.0
+		var total_w := 152.0
+		var seg_w := (total_w - seg_gap * float(max_hp - 1)) / float(max_hp)
+		for hi in max_hp:
+			var sx := 154.0 + float(hi) * (seg_w + seg_gap)
+			var filled := hi < cur_hp
+			u.slab(Rect2(sx, 167, seg_w, 18), hp_border if filled else Color("ffffff20"), 6, Color("001039aa"), 1)
 		var on_blue: bool = position.z >= 0.0
-		u.slab(Rect2(26,154,292,38),INK if on_blue else Color("561224eb"),16,u.CYAN if on_blue else u.RED,2)
-		u.txt("Blue Turf  •  Safe" if on_blue else "Red Turf  •  Danger!",36,154,272,38,19,u.CYAN if on_blue else Color("ff8096"))
+		u.slab(Rect2(26, 204, 292, 38), INK if on_blue else Color("561224eb"), 16, u.CYAN if on_blue else u.RED, 2)
+		u.txt("Blue Turf  •  Safe" if on_blue else "Red Turf  •  Danger!", 36, 204, 272, 38, 19, u.CYAN if on_blue else Color("ff8096"))
 		if p.cloak > 0.0:
-			u.slab(Rect2(26,200,292,42),Color("35176eeb"),16,u.CYAN,2)
-			u.txt("CLOAKED  •  %ds" % ceili(p.cloak),36,200,272,42,20,u.CYAN)
+			u.slab(Rect2(26, 248, 292, 42), Color("35176eeb"), 16, u.CYAN, 2)
+			u.txt("CLOAKED  •  %ds" % ceili(p.cloak), 36, 248, 272, 42, 20, u.CYAN)
 		elif p.spotted > 0.0:
-			u.slab(Rect2(26,200,292,42),Color("691326eb"),16,u.GOLD,2)
-			u.txt("SPOTTED!  Hide or blast!",36,200,272,42,19,u.GOLD)
+			u.slab(Rect2(26, 248, 292, 42), Color("691326eb"), 16, u.GOLD, 2)
+			u.txt("SPOTTED!  Hide or blast!", 36, 248, 272, 42, 19, u.GOLD)
 		elif p.hidden:
-			u.slab(Rect2(26,200,292,42),Color("0d523deb"),16,u.GREEN,2)
-			u.txt("HIDDEN IN BUSH",36,200,272,42,20,u.GREEN)
+			u.slab(Rect2(26, 248, 292, 42), Color("0d523deb"), 16, u.GREEN, 2)
+			u.txt("HIDDEN IN BUSH", 36, 248, 272, 42, 20, u.GREEN)
 		elif p.crouch:
-			u.slab(Rect2(26,200,292,42),Color("0d474feb"),16,u.CYAN,2)
-			u.txt("SNEAKING",36,200,272,42,20,u.PALE)
+			u.slab(Rect2(26, 248, 292, 42), Color("0d474feb"), 16, u.CYAN, 2)
+			u.txt("SNEAKING", 36, 248, 272, 42, 20, u.PALE)
 	if game.exploring or spec.has_minimap:
 		minimap(u)
+	if not game.exploring and game.mode == "flag":
+		flag_glow(u)
 	nameplates(u)
+	item_labels(u)
 	if game.prefs.first:
 		u.draw_circle(Vector2(720,405),4,INK)
 		u.draw_circle(Vector2(720,405),2.5,u.WHITE)
@@ -154,6 +186,25 @@ static func render(u):
 	if p.knocked_out:
 		u.slab(Rect2(400,262,640,56),Color("633800eb"),18,u.GOLD,3)
 		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!",416,262,608,56,24,u.GOLD)
+	elif not game.exploring and game.mode == "flag" and p.zapped > 0.0:
+		var pulse_z := 0.65 + 0.35 * sin(game.timer * 24.0)
+		var zap_col := Color(0.30, 0.92, 1.0, 0.20 * pulse_z)
+		u.draw_rect(Rect2(-u.margin, u.size), zap_col)
+		var sc := Vector2(720.0, 318.0)
+		for ring_i in 2:
+			var pts := PackedVector2Array()
+			var base_a: float = game.timer * 7.0 + float(ring_i) * PI
+			for k in 28:
+				var frac := float(k) / 27.0
+				var ang := base_a + frac * TAU * 1.65
+				var rad := 8.0 + frac * 42.0
+				pts.append(sc + Vector2(cos(ang), sin(ang)) * rad)
+			u.draw_polyline(pts, u.CYAN if ring_i == 0 else u.GOLD, 4.5, true)
+		u.slab(Rect2(560, 212, 320, 48), Color("0a2e5ceb"), 18, u.CYAN, 3)
+		u.txt("ZAPPED!  %.1fs" % p.zapped, 560, 212, 320, 48, 24, u.GOLD)
+	elif not game.exploring and game.mode == "flag" and p.stun > 0.0:
+		u.slab(Rect2(580, 212, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
+		u.txt("STUNNED!  %.1fs" % p.stun, 580, 212, 280, 44, 22, u.GOLD)
 	elif not game.exploring and game.mode == "run" and p.armor_clad > 0.0 and p.armor_tier > 0:
 		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
 		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
@@ -184,14 +235,25 @@ static func render(u):
 			var tx: float = 38.0 + float(jailed_ids.size()) * 50.0 + 6.0
 			u.txt("Sky Jail: %s" % ", ".join(jailed_list), tx, 659, 496.0 - tx, 24, 18, u.GOLD, u.TITLE, 0)
 			u.txt("Grab a Book, Key, or press E to free!", tx, 685, 496.0 - tx, 22, 15, u.WHITE, u.BODY, 0)
+	var sh_left: float = maxf(float(m.boosts.shield), float(p.safe) if float(p.safe) >= 1.2 else 0.0)
+	if sh_left > 0.0 and game.started:
+		var sh_max: float = 35.0 if float(m.boosts.shield) > 0.0 else 6.0
+		var sh_frac: float = clampf(sh_left / sh_max, 0.0, 1.0)
+		var fading: bool = sh_left <= 5.0
+		var flick: float = 0.65 + 0.35 * sin(game.timer * 14.0) if fading else 1.0
+		var sh_col: Color = Color(1.0, 0.75, 0.18, flick) if fading else u.CYAN
+		u.slab(Rect2(540, 668, 360, 44), Color("4a2e00eb") if fading else INK, 16, sh_col, 2)
+		u.txt(("SHIELD FADING!  %ds" if fading else "SHIELD  %ds") % ceili(sh_left), 554, 668, 178, 44, 18, sh_col, u.TITLE, 0)
+		u.progress(sh_frac, 738, 682, 144, 16, sh_col)
 	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.NAVY,3)
 	u.keycap("E",41,739,41)
 	u.txt("Classroom",92,731,149,45,25)
 	var x := 270
 	for k in game.journal.POWERS:
 		if m.boosts[k]>0:
-			u.slab(Rect2(x,732,155,44),INK,15)
-			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.POWER_COLORS[k])
+			var warn_sh: bool = k == "shield" and float(m.boosts[k]) <= 5.0
+			u.slab(Rect2(x,732,155,44),INK,15,u.GOLD if warn_sh else u.NAVY,2 if warn_sh else 0)
+			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.GOLD if warn_sh else u.POWER_COLORS[k])
 			x+=160
 	if p.sword > 0:
 		var sw_col: Color = Color("ff8c42") if int(p.armor_tier) == 4 else u.CYAN
@@ -256,10 +318,28 @@ static func nameplates(u):
 		var y = screen.y-30
 		u.slab(Rect2(x,y,80,30),HUD_BLUE if a.side==1 else u.RED,10,AHEAD if a.carry else INK,2)
 		u.txt(a.name,x+3,y,74,30,18)
+		if game.mode == "flag" and not game.exploring:
+			var m_hp := maxi(1, int(a.max_hp))
+			var c_hp := clampi(int(a.hp), 0, m_hp)
+			var bar_col: Color = u.GREEN if c_hp >= 3 else (u.GOLD if c_hp == 2 else u.RED)
+			var bw := (76.0 - float(m_hp - 1) * 3.0) / float(m_hp)
+			u.slab(Rect2(x, y + 31, 80, 9), INK, 4)
+			for hi in m_hp:
+				u.draw_rect(Rect2(x + 2.0 + float(hi) * (bw + 3.0), y + 33.0, bw, 5.0), bar_col if hi < c_hp else Color("ffffff25"))
 		if a.side == -1:
 			if a.stun > 0.0:
-				u.slab(Rect2(x + 8, y - 28, 64, 24), Color("5e4000eb"), 9, u.GOLD, 2)
-				u.txt("STUN", x + 8, y - 28, 64, 24, 15, u.GOLD)
+				var sc_n := Vector2(screen.x, y - 42.0)
+				for ring_j in 2:
+					var spts := PackedVector2Array()
+					var ang0: float = game.timer * 8.5 + float(ring_j) * PI
+					for sk in 14:
+						var frac := float(sk) / 13.0
+						var ang := ang0 + frac * TAU * 1.3
+						spts.append(sc_n + Vector2(cos(ang), sin(ang)) * (3.0 + frac * 11.0))
+					u.draw_polyline(spts, u.CYAN if ring_j == 0 else u.GOLD, 2.2, true)
+				var is_zapped: bool = a.zapped > 0.0
+				u.slab(Rect2(x - 6, y - 28, 92, 24), Color("0a3466eb") if is_zapped else Color("5e4000eb"), 9, u.CYAN if is_zapped else u.GOLD, 2)
+				u.txt("ZAPPED!" if is_zapped else "STUN", x - 6, y - 28, 92, 24, 14, u.CYAN if is_zapped else u.GOLD)
 			elif a.alert >= 0.9:
 				u.draw_circle(Vector2(screen.x, y - 16), 13, u.RED)
 				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
@@ -269,67 +349,209 @@ static func nameplates(u):
 				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
 				u.txt("?", screen.x - 10, y - 29, 20, 26, 20, u.GOLD)
 
+static func item_labels(u) -> void:
+	var game = u.g
+	var labels := {
+		"shockwave": ["BLAST WAVE", u.GOLD],
+		"cloak": ["STEALTH CLOAK", Color("a26bff")],
+		"turbo": ["TURBO", Color("ff9f15")],
+		"sword": ["SWORD", u.CYAN],
+		"pickaxe": ["PICKAXE", u.GOLD],
+		"forge": ["ARMOR FORGE", Color("ff6b2b")],
+		"aegis": ["BLAST SHIELD", u.CYAN],
+		"magnet": ["TEAM CORE", u.GREEN],
+		"key": ["SKY KEY", u.GOLD],
+	}
+	for entry in game.sim.items:
+		if entry.taken:
+			continue
+		var ipos: Vector3 = entry.pos + Vector3.UP * 1.15
+		var dist: float = game.camera.global_position.distance_to(ipos)
+		if dist < 2.5 or dist > 28.0 or game.camera.is_position_behind(ipos):
+			continue
+		var sp: Vector2 = game.camera.unproject_position(ipos) - u.margin
+		if sp.x < 70.0 or sp.x > 1370.0 or sp.y < 140.0 or sp.y > 670.0:
+			continue
+		var spec: Array = labels.get(str(entry.kind), [str(entry.kind).to_upper(), u.WHITE])
+		var ltxt: String = str(spec[0])
+		var lcol: Color = spec[1]
+		var lw: float = clampf(float(ltxt.length()) * 9.5 + 24.0, 74.0, 148.0)
+		u.slab(Rect2(sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0), INK, 10, lcol, 2)
+		u.txt(ltxt, sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0, 13, lcol)
+
+static func _draw_red_head(u, cx: float, cy: float, sz: float, highlight: bool) -> void:
+	var r := sz * 0.5
+	u.slab(Rect2(cx - r - 2.0, cy - r - 2.0, sz + 4.0, sz + 4.0), u.GOLD if highlight else Color.WHITE, maxi(6, int(sz * 0.28)), u.GOLD if highlight else u.NAVY, 2)
+	u.slab(Rect2(cx - r, cy - r, sz, sz), Color("dd234b"), maxi(5, int(sz * 0.22)))
+	u.slab(Rect2(cx - r + 3.0, cy - r + sz * 0.28, sz - 6.0, sz * 0.44), u.NAVY, 4)
+	var eye_y := cy + sz * 0.005
+	u.draw_rect(Rect2(cx - sz * 0.20, eye_y - sz * 0.10, sz * 0.13, sz * 0.20), u.GOLD)
+	u.draw_rect(Rect2(cx + sz * 0.07, eye_y - sz * 0.10, sz * 0.13, sz * 0.20), u.GOLD)
+
+static func _draw_mini_flag(u, cx: float, cy: float, fside: int, pulsing: bool) -> void:
+	var col: Color = HUD_BLUE if fside == 1 else u.RED
+	var rim: Color = u.GOLD if pulsing else Color.WHITE
+	u.draw_line(Vector2(cx - 5.0, cy + 9.0), Vector2(cx - 5.0, cy - 9.0), rim, 2.5)
+	var tri := PackedVector2Array([Vector2(cx - 4.0, cy - 9.0), Vector2(cx + 8.0, cy - 4.0), Vector2(cx - 4.0, cy + 1.0)])
+	u.draw_colored_polygon(tri, col)
+	u.draw_polyline(tri + PackedVector2Array([tri[0]]), rim, 1.5, true)
+
+static func _project_overview(cam: Camera3D, vp_size: Vector2, inner: Rect2, world_pos: Vector3, clamp_edge: bool) -> Vector2:
+	if cam.is_position_behind(world_pos):
+		if not clamp_edge:
+			return Vector2(-9999.0, -9999.0)
+		var sx_b := clampf(inner.position.x + inner.size.x * 0.5 + (world_pos.x - cam.global_position.x) * 1.4, inner.position.x + 14.0, inner.end.x - 14.0)
+		return Vector2(sx_b, inner.end.y - 14.0)
+	var raw := cam.unproject_position(world_pos)
+	var mapped := Vector2(inner.position.x + raw.x / vp_size.x * inner.size.x, inner.position.y + raw.y / vp_size.y * inner.size.y)
+	if clamp_edge:
+		return Vector2(clampf(mapped.x, inner.position.x + 14.0, inner.end.x - 14.0), clampf(mapped.y, inner.position.y + 14.0, inner.end.y - 14.0))
+	if not inner.grow(-6.0).has_point(mapped):
+		return Vector2(-9999.0, -9999.0)
+	return mapped
+
+static func flag_glow(u) -> void:
+	var game = u.g
+	var m = game.sim
+	var p = m.player
+	var track = game.track
+	var pulse := 0.66 + 0.34 * sin(game.timer * 5.8)
+	var alerts: Array[Dictionary] = []
+	for fside in [1, -1]:
+		var f: Dictionary = m.flags[fside]
+		if f.state == "home":
+			continue
+		if p.held_flag == fside:
+			alerts.append({
+				"target": Vector3(0.0, 0.0, track.flag_z),
+				"color": Color("38e8ff") if fside == -1 else u.GOLD,
+				"label": "SCORE!  %d m" if fside == -1 else "RETURN!  %d m",
+				"fside": fside,
+			})
+		elif fside == 1:
+			alerts.append({
+				"target": m.flag_world_pos(1),
+				"color": Color("ff3054"),
+				"label": "OUR FLAG!  %d m",
+				"fside": 1,
+			})
+		else:
+			var by_red: bool = f.state == "carried" and f.owner != null and f.owner.side == -1
+			alerts.append({
+				"target": m.flag_world_pos(-1),
+				"color": Color("ffcf2b"),
+				"label": "STEAL BACK!  %d m" if by_red else "RED FLAG!  %d m",
+				"fside": -1,
+			})
+	for al in alerts:
+		var target: Vector3 = al.target
+		var col: Color = al.color
+		var dx: float = target.x - p.pos.x
+		var dz: float = target.z - p.pos.z
+		var dist := roundi(Vector2(dx, dz).length())
+		var label: String = str(al.label) % dist
+		var rel := wrapf(atan2(dx, -dz) - game.view, -PI, PI)
+		var left_side: float = -u.margin.x
+		var top_side: float = -u.margin.y
+		var sw: float = u.size.x
+		var sh: float = u.size.y
+		var band_depths := [22.0, 42.0, 66.0, 90.0, 116.0]
+		var band_alphas := [0.26, 0.16, 0.10, 0.055, 0.025]
+		var edge_pos := Vector2(720.0, 180.0)
+		var arrow_ang := 0.0
+		if absf(rel) > 2.2:
+			for bi in 5:
+				var d: float = band_depths[bi]
+				u.draw_rect(Rect2(left_side, top_side + sh - d, sw, d), Color(col.r, col.g, col.b, band_alphas[bi] * pulse))
+			edge_pos = Vector2(720.0, 686.0)
+			arrow_ang = PI
+		elif rel < -0.45:
+			for bi in 5:
+				var d: float = band_depths[bi]
+				u.draw_rect(Rect2(left_side, top_side, d, sh), Color(col.r, col.g, col.b, band_alphas[bi] * pulse))
+			edge_pos = Vector2(82.0, 405.0)
+			arrow_ang = -PI * 0.5
+		elif rel > 0.45:
+			for bi in 5:
+				var d: float = band_depths[bi]
+				u.draw_rect(Rect2(left_side + sw - d, top_side, d, sh), Color(col.r, col.g, col.b, band_alphas[bi] * pulse))
+			edge_pos = Vector2(1358.0, 405.0)
+			arrow_ang = PI * 0.5
+		else:
+			for bi in 5:
+				var d: float = band_depths[bi] * 0.72
+				u.draw_rect(Rect2(left_side, top_side, sw, d), Color(col.r, col.g, col.b, band_alphas[bi] * pulse))
+			edge_pos = Vector2(720.0 + clampf(rel * 480.0, -340.0, 340.0), 192.0)
+			arrow_ang = rel
+		var badge_w := 184.0
+		var bx := clampf(edge_pos.x - badge_w * 0.5, 22.0, 1418.0 - badge_w)
+		var by := clampf(edge_pos.y - 20.0, 174.0, 692.0)
+		u.slab(Rect2(bx, by, badge_w, 40.0), Color(0.03, 0.10, 0.27, 0.90), 16, Color(col.r, col.g, col.b, 0.95), 3)
+		_draw_mini_flag(u, bx + 20.0, by + 20.0, int(al.fside), true)
+		u.txt(label, bx + 32.0, by, badge_w - 40.0, 40.0, 16, col, u.TITLE, 1)
+		var ap := PackedVector2Array()
+		var tip := Vector2(bx + badge_w * 0.5, by - 14.0 if absf(rel) <= 2.2 else by + 54.0)
+		for v in [Vector2(0, -10), Vector2(9, 7), Vector2(0, 3), Vector2(-9, 7)]:
+			ap.append(tip + v.rotated(arrow_ang))
+		u.draw_colored_polygon(ap, Color(col.r, col.g, col.b, 0.95))
+		var marker_world := target + Vector3.UP * 4.6
+		if not game.camera.is_position_behind(marker_world):
+			var sp: Vector2 = game.camera.unproject_position(marker_world) - u.margin
+			if sp.x > 40.0 and sp.x < 1400.0 and sp.y > 90.0 and sp.y < 710.0:
+				var dia := PackedVector2Array([sp + Vector2(0, -16), sp + Vector2(13, 0), sp + Vector2(0, 16), sp + Vector2(-13, 0)])
+				u.draw_colored_polygon(dia, Color(col.r, col.g, col.b, 0.35 * pulse))
+				u.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(col.r, col.g, col.b, 0.95), 2.5, true)
+				_draw_mini_flag(u, sp.x + 1.0, sp.y, int(al.fside), true)
+
 static func minimap(u):
 	var game = u.g
 	var p = game.sim.player
-	var track = game.track
-	var center = Vector2(1310,126)
-	var box = Rect2(center-Vector2(91,91),Vector2(182,182))
-	u.slab(box.grow(9),INK,16)
-	for surface in track.surfaces:
-		if abs(surface.z-p.pos.z)>170: continue
-		var size = Vector2(surface.w,surface.d)*1.45
-		var origin = center + (Vector2(surface.x,surface.z)-p.flat())*1.45
-		var rect = Rect2(origin-size/2,size).intersection(box)
-		if rect.has_area():
-			u.draw_rect(rect,Color("d4a36a") if surface.kind=="bridge" else Color("347d7b"))
-	var mid_y: float = center.y + (0.0 - p.pos.z) * 1.45
-	if game.mode == "flag" and mid_y >= box.position.y and mid_y <= box.end.y:
-		u.draw_line(Vector2(box.position.x, mid_y), Vector2(box.end.x, mid_y), Color("ffffff90"), 2.0)
-	var start_bin := floori((p.pos.z - 80.0) / 8.0)
-	var end_bin := floori((p.pos.z + 80.0) / 8.0)
-	for bin in range(start_bin, end_bin + 1):
-		for b in track.around(bin * 8.0):
-			if maxi(start_bin, floori((float(b.z) - float(b.d) * 0.5 - 0.5) / 8.0)) != bin:
+	var frame := Rect2(1174, 18, 244, 212)
+	var inner := Rect2(1178, 22, 236, 204)
+	u.slab(frame, INK, 14, u.CYAN, 2)
+	u.draw_rect(Rect2(1178, 18, 236, 4), u.RED)
+	u.draw_rect(Rect2(1178, 226, 236, 4), HUD_BLUE)
+	if game.map_view and game.map_camera:
+		u.draw_texture_rect(game.map_view.get_texture(), inner, false)
+		var vp_size := Vector2(game.map_view.size)
+		var cam: Camera3D = game.map_camera
+		# Project home/dropped flags first so runner heads stay clear on top.
+		for fside in [1, -1]:
+			var f: Dictionary = game.sim.flags[fside]
+			if f.state == "carried":
 				continue
-			if absf(b.z-p.pos.z)>80: continue
-			var dim = Vector2(b.w,b.d)*1.45
-			var mid = center+(Vector2(b.x,b.z)-p.flat())*1.45
-			var r = Rect2(mid-dim/2,dim).intersection(box)
-			if r.has_area(): u.draw_rect(r,Color("234357") if b.h>2 else Color("dcb86a"))
-		for pad in track.pads_near(bin * 8.0):
-			if maxi(start_bin, floori((float(pad.z) - track.PAD_RADIUS) / 8.0)) != bin:
+			var fpos := _project_overview(cam, vp_size, inner, game.sim.flag_world_pos(fside) + Vector3.UP * 2.0, true)
+			if fpos.x > -1000.0:
+				var ring_c: Color = u.GOLD if f.state == "dropped" else (u.CYAN if fside == 1 else Color("ff8096"))
+				u.draw_circle(fpos, 11.0 if f.state == "dropped" else 9.0, Color(ring_c.r, ring_c.g, ring_c.b, 0.42 if f.state == "dropped" else 0.25))
+				_draw_mini_flag(u, fpos.x + 1.0, fpos.y, fside, f.state == "dropped")
+		# Red rivals first, then Blue teammates, then Lucian on top.
+		for a in game.sim.runners:
+			if a.side != -1 or a.cloak > 0.0 or (a.hidden and not a.carry):
 				continue
-			var pt = center+(Vector2(pad.x,pad.z)-p.flat())*1.45
-			if box.has_point(pt):
-				u.draw_circle(pt,4,u.GOLD if pad.kind=="speed" else u.GREEN if pad.kind=="jump" else Color("b085ff"))
-		for bush in track.bushes_near(bin * 8.0):
-			if maxi(start_bin, floori((float(bush.z) - float(bush.r) - 1.0) / 8.0)) != bin:
+			var rp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.6, a.held_flag != 0)
+			if rp.x > -1000.0:
+				_draw_red_head(u, rp.x, rp.y, 24.0, a.held_flag != 0)
+				if a.held_flag != 0:
+					_draw_mini_flag(u, rp.x + 14.0, rp.y - 10.0, a.held_flag, true)
+		for a in game.sim.runners:
+			if a.side != 1 or a.id == 0:
 				continue
-			var bp = center+(Vector2(float(bush.x),float(bush.z))-p.flat())*1.45
-			if box.has_point(bp):
-				u.draw_circle(bp,3.5,Color("2df09c"))
-	for item_entry in game.sim.items:
-		if item_entry.taken:
-			continue
-		var ipos: Vector3 = item_entry.pos
-		if absf(ipos.z - p.pos.z) > 80.0:
-			continue
-		var ip = center + (Vector2(ipos.x, ipos.z) - p.flat()) * 1.45
-		if box.has_point(ip):
-			var col: Color = Color("a26bff") if item_entry.kind == "cloak" else (u.GOLD if item_entry.kind == "shockwave" else Color("ff9f15"))
-			u.draw_circle(ip, 3.8, col)
-	for a in game.sim.runners:
-		if a.id==0: continue
-		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and not a.carry)):
-			continue
-		var spot = center+(a.flat()-p.flat())*1.45
-		if box.has_point(spot):
-			u.draw_circle(spot,7,AHEAD if a.carry else INK)
-			u.draw_circle(spot,5,u.CYAN if a.side==1 else Color("ff6278"))
-	var pts = PackedVector2Array()
-	for v in [Vector2(0,-12),Vector2(8,9),Vector2(0,6),Vector2(-8,9)]:
-		pts.append(center+v.rotated(game.view))
-	u.draw_colored_polygon(pts,AHEAD)
-	u.slab(Rect2(1238,206,144,36),INK,15)
-	u.txt("Map    M",1238,206,144,36,19)
+			var bp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.6, a.held_flag != 0)
+			if bp.x > -1000.0:
+				u.draw_circle(bp, 14.5, u.GOLD if a.held_flag != 0 else u.CYAN)
+				u.runner_avatar(bp.x, bp.y, 25.0, a.id, false)
+				if a.held_flag != 0:
+					_draw_mini_flag(u, bp.x + 14.0, bp.y - 10.0, a.held_flag, true)
+		var pp := _project_overview(cam, vp_size, inner, p.pos + Vector3.UP * 1.6, true)
+		if pp.x > -1000.0:
+			var wedge := PackedVector2Array()
+			for v in [Vector2(0, -24), Vector2(8, -12), Vector2(-8, -12)]:
+				wedge.append(pp + v.rotated(game.view))
+			u.draw_colored_polygon(wedge, AHEAD)
+			u.draw_circle(pp, 19.0, AHEAD)
+			u.runner_avatar(pp.x, pp.y, 32.0, 0, false)
+			if p.held_flag != 0:
+				_draw_mini_flag(u, pp.x + 17.0, pp.y - 13.0, p.held_flag, true)
+	u.slab(Rect2(1218, 226, 156, 32), INK, 14)
+	u.txt("Overview  ·  M", 1218, 226, 156, 32, 17)

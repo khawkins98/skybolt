@@ -6,9 +6,9 @@ const SPECS := {
 	"flag": {
 		"id": "flag",
 		"title": "Capture the Flag",
-		"subtitle": "4v4    •    800 m tactical arena",
-		"map_caption": "800 m tactical arena",
-		"controls_goal": "Bring the red flag home twice! Blast rivals with Left-click or F, dash-tackle with Shift or Right-click, and hide in glowing bushes or behind cover (C to sneak).",
+		"subtitle": "4v4    •    520 m tactical arena",
+		"map_caption": "520 m tactical arena",
+		"controls_goal": "Bring the red flag home twice! Blast rivals with Left-click or F to stun and drop flags, dash-tackle with Shift or Right-click to snatch flags back, and hide in glowing bushes or behind cover (C to sneak).",
 		"controls_pairs": [
 			["W A S D", "Run"], ["Mouse", "Look around"],
 			["Space", "Jump"], ["L-click / F", "Bolt Blaster"],
@@ -17,7 +17,7 @@ const SPECS := {
 			["1  2  3", "Choose answer"], ["Esc", "Pause or close"],
 		],
 		"intro_hint": "Blast or dash-tackle rivals, hide in glowing bushes, and capture two flags!",
-		"districts": 4,
+		"districts": 3,
 		"player_pace": 14.6,
 		"has_flags": true,
 		"has_rear_view": false,
@@ -50,9 +50,6 @@ const SPECS := {
 		"checkpoint_rescue": true,
 	},
 }
-
-static func is_valid(id: String) -> bool:
-	return SPECS.has(id)
 
 static func of(id: String) -> Dictionary:
 	if SPECS.has(id):

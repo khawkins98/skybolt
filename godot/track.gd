@@ -3,7 +3,8 @@ extends RefCounted
 ## Metres, with up along y. The renderer and simulation consume the same geometry.
 const Mode = preload("mode.gd")
 const VOID := -100.0
-const SIDE_LANE := 52.0
+const SIDE_LANE := 38.0
+const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
 const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
@@ -18,7 +19,9 @@ const THEMES := {
 	"snow": ["Snowcap Ridge", "Glacier Pass", "Frost Summit"]
 }
 
-var base_z := 400.0
+var base_z := 260.0
+var flag_z := 236.0
+var respawn_z := 266.0
 var race_length := 3600.0
 var checkpoint_spacing := 200.0
 var mode: String
@@ -30,7 +33,6 @@ var pads: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
 var items: Array[Dictionary] = []
 var bushes: Array[Dictionary] = []
-var classroom := Vector3.INF
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
 var _bins: Dictionary = {}
@@ -68,7 +70,7 @@ func _zones() -> void:
 	var count: int = Mode.of(mode).districts
 	var start_z := _start_z()
 	for i in range(count):
-		var z := start_z - 100.0 - i * checkpoint_spacing
+		var z := float(1 - i) * FLAG_SPACING if mode == "flag" else (start_z - 100.0 - i * checkpoint_spacing)
 		var kind: String
 		if mode == "flag" and (i == 0 or i == count - 1):
 			kind = "castle"
@@ -93,6 +95,8 @@ func _zones() -> void:
 		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
 
 func zone_index(z: float) -> int:
+	if mode == "flag":
+		return 0 if z > 85.0 else (2 if z < -85.0 else 1)
 	var distance := _start_z() - z
 	return clampi(floori(distance / checkpoint_spacing), 0, zones.size()-1)
 
@@ -116,16 +120,16 @@ func height_at(x: float, z: float) -> float:
 			var section := floori(-z / 40.0)
 			return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
 		"flag":
-			if ax > 72 or absf(z) > base_z + 16:
+			if ax > 54.0 or absf(z) > base_z + 16.0:
 				return VOID
-			var i := zone_index(z)
-			var offset := z - float(zones[i].z)
-			if absf(offset) <= 70 or absf(z) >= base_z - 30:
-				return _elevations[i]
-			if ax > 6 and absf(ax - SIDE_LANE) > 4.5:
+			if absf(z) >= 110.0:
+				return _elevations[0 if z > 0.0 else 2]
+			if absf(z) <= 60.0:
+				return _elevations[1]
+			if ax > 6.0 and absf(ax - SIDE_LANE) > 4.5:
 				return VOID
-			var adjacent := i - 1 if offset > 0 else i + 1
-			return lerpf(_elevations[i], _elevations[adjacent], (absf(offset) - 70.0) / 60.0)
+			var end_i := 0 if z > 0.0 else 2
+			return lerpf(_elevations[1], _elevations[end_i], (absf(z) - 60.0) / 50.0)
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 			return VOID
@@ -209,8 +213,6 @@ func _pad(x: float, z: float, kind: String) -> void:
 	var p := {"x": x, "y": height_at(x, z), "z": z, "kind": kind}
 	pads.append(p)
 	_index(_pad_bins, z, PAD_RADIUS, p)
-	if kind == "classroom" and classroom == Vector3.INF:
-		classroom = ground(x,z)
 
 func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15) -> void:
 	var p := {"pos": ground(x,z) + Vector3.UP * lift, "bonus": bonus, "taken": false, "id": pickups.size()}
@@ -226,81 +228,85 @@ func _build_islands() -> void:
 		var z: float = zones[i].z
 		var home := i == 0 or i == count - 1
 		var side := signf(z)
-		_surface(0,z + (23*side if home else 0),144,186 if home else 140,"turf")
+		_surface(0, side * 193.0 if home else 0.0, 108.0, 166.0 if home else 120.0, "turf")
 		if i < count - 1:
-			for lane in [0,-52,52]:
-				_surface(lane,z-100,12 if lane == 0 else 9,60,"bridge")
+			for lane in [0, -SIDE_LANE, SIDE_LANE]:
+				_surface(lane, z - 85.0, 12.0 if lane == 0 else 9.0, 50.0, "bridge")
 		if home:
-			for f in [-1,1]:
-				_block(f*10,side*(base_z + 12.0),8,8,20,"tower")
-				_block(f*56,side*(base_z + 12.0),8,8,20,"tower")
-				_block(f*7,side*(base_z - 42.0),3,3,17,"tower")
-				_block(f*14,side*(base_z - 42.0),12,2,7,"bastion")
+			for f in [-1, 1]:
+				_block(f * 10, side * (base_z + 12.0), 8, 8, 20, "tower")
+				_block(f * 46, side * (base_z + 12.0), 8, 8, 20, "tower")
+				_block(f * 7, side * (base_z - 38.0), 3, 3, 17, "tower")
+				_block(f * 14, side * (base_z - 38.0), 12, 2, 7, "bastion")
 				for tree in [
-					Vector2(11, base_z - 14.0), Vector2(14, base_z - 16.0), Vector2(21, base_z - 15.0),
-					Vector2(11, base_z - 30.0), Vector2(21, base_z - 28.0), Vector2(23, base_z - 32.0)
+					Vector2(10, base_z - 14.0), Vector2(14, base_z - 16.0), Vector2(20, base_z - 15.0),
+					Vector2(10, base_z - 28.0), Vector2(19, base_z - 26.0), Vector2(22, base_z - 30.0)
 				]:
-					_block(f*tree.x,side*tree.y,1.5,1.5,8+int(tree.x)%5,"tree")
-				_block(f*27,side*(base_z - 20.0),8,8,13,"tower")
-				_block(f*43,side*(base_z - 14.0),7,5,1.3,"hedge")
-				_block(f*16,side*(base_z - 27.0),4,3,1.5,"crate")
-				for x in [9,18,27,36,45]:
-					_star(f*x,side*(base_z - 4.0))
-				_pad(f*52,side*(base_z - 10.0),"speed")
-			for x in [-52,0,52]:
-				_star(x,side*(base_z - 20.0))
-				_star(x,side*(base_z - 30.0))
-		_pad(-8,z+5,"classroom")
+					_block(f * tree.x, side * tree.y, 1.5, 1.5, 8 + int(tree.x) % 5, "tree")
+				_block(f * 26, side * (base_z - 20.0), 7, 7, 13, "tower")
+				_block(f * 31, side * (base_z - 14.0), 5, 4, 1.3, "hedge")
+				_block(f * 15, side * (base_z - 26.0), 4, 3, 1.5, "crate")
+				for x in [9, 17, 25, 33]:
+					_star(f * x, side * (base_z - 4.0))
+				_pad(f * SIDE_LANE, side * (base_z - 10.0), "speed")
+			for x in [-SIDE_LANE, 0, SIDE_LANE]:
+				_star(x, side * (base_z - 20.0))
+				_star(x, side * (base_z - 30.0))
+		_pad(-8, z + 5, "classroom")
 		# Open transverse streets give players and bots room to switch bridges.
-		for f in [-1,1]:
-			for x in [10,20,30,40]:
-				_star(f*x,z)
-			_pad(52*f,z,"speed")
-			_build_poi(32*f,z,40,120,zones[i].kind)
-			for offset in [-54,-26,0,26,54]:
-				_block(f*_rng.randf_range(61,68),z+offset,1.6,1.6,9,"tree")
-			for offset in [-40,40]:
-				_star(f*60,z+offset,true)
-		var opening := _rng.randi_range(-1,1)
-		for f in [-1,1]:
-			_block(opening*2.6*f,z+34*f,7.6,1.8,1.32,"hurdle")
-			_star(0,z+34*f,true,2.5)
-			_pad(0,z+58*f,"speed")
-			_pad(52*f,z+60*f,"jump")
-		# Strings of coins mark both edges of the long bridges.
-		for x in [-52,0,52]:
-			for offset in [-66,-48,-22,-11,11,22,48,66]:
-				_star(x,z+offset)
+		for f in [-1, 1]:
+			for x in [10, 18, 26, 34]:
+				_star(f * x, z)
+			_pad(SIDE_LANE * f, z, "speed")
+			_build_poi(22.0 * f, z, 24.0, 76.0 if home else 88.0, zones[i].kind)
+			for offset in [-44, -22, 0, 22, 44]:
+				_block(f * _rng.randf_range(47.0, 51.0), z + offset, 1.6, 1.6, 9, "tree")
+			for offset in [-32, 32]:
+				_star(f * 44.0, z + offset, true)
+		var opening := _rng.randi_range(-1, 1)
+		for f in [-1, 1]:
+			_block(opening * 2.6 * f, z + 28 * f, 7.6, 1.8, 1.32, "hurdle")
+			_star(0, z + 28 * f, true, 2.5)
+			_pad(0, z + 48 * f, "speed")
+			_pad(SIDE_LANE * f, z + 48 * f, "jump")
+		# Strings of coins mark both edges of the bridges.
+		for x in [-SIDE_LANE, 0, SIDE_LANE]:
+			for offset in [-50, -36, -18, -9, 9, 18, 36, 50]:
+				_star(x, z + offset)
 			if i < count - 1:
-				for offset in [78,89,100,111,122]:
-					_star(x,z-offset,offset == 100 and x != 0)
+				for offset in [68, 76, 85, 94, 102]:
+					_star(x, z - offset, offset == 85 and x != 0)
 	# CTF tactical gadgets on open cross-streets and bridges.
 	for i in range(count):
 		var z: float = zones[i].z
-		_item(-18.0, z, "shockwave" if i % 2 == 0 else "cloak")
-		_item(18.0, z, "cloak" if i % 2 == 0 else "turbo")
+		_item(-14.0, z, "shockwave" if i % 2 == 0 else "cloak")
+		_item(14.0, z, "cloak" if i % 2 == 0 else "turbo")
 		if i < count - 1:
-			var bz_mid: float = z - 100.0
-			_item(0.0, bz_mid, "shockwave" if is_zero_approx(bz_mid) else "turbo")
-			_item(-52.0, bz_mid, "cloak")
-			_item(52.0, bz_mid, "cloak" if is_zero_approx(bz_mid) else "turbo")
+			var bz_mid: float = z - 85.0
+			_item(0.0, bz_mid, "shockwave" if i == 0 else "turbo")
+			_item(-SIDE_LANE, bz_mid, "cloak")
+			_item(SIDE_LANE, bz_mid, "cloak" if i == 1 else "turbo")
 	# Glowing walkthrough stealth bushes placed after solid blocks and pads.
 	for i in range(count):
 		var z: float = zones[i].z
 		var home := i == 0 or i == count - 1
 		var side := signf(z)
 		for f in [-1, 1]:
-			_bush(f * 10.5, z + 22.0)
-			_bush(f * 10.5, z - 22.0)
-			_bush(f * 11.0, z + 52.0)
-			_bush(f * 11.0, z - 52.0)
-			_bush(f * 24.0, z + 7.5)
-			_bush(f * 41.0, z - 7.5)
-			_bush(f * 44.0, z + 34.0)
-			_bush(f * 44.0, z - 34.0)
+			_bush(f * 9.5, z + 16.0)
+			_bush(f * 9.5, z - 16.0)
+			_bush(f * 9.5, z + 38.0)
+			_bush(f * 9.5, z - 38.0)
+			_bush(f * 9.5, z + 50.0)
+			_bush(f * 9.5, z - 50.0)
+			_bush(f * 34.0, z + 16.0)
+			_bush(f * 34.0, z - 16.0)
+			_bush(f * 34.0, z + 36.0)
+			_bush(f * 34.0, z - 36.0)
+			_bush(f * 22.0, z + 6.5)
+			_bush(f * 22.0, z - 6.5)
 			if home:
-				_bush(f * 11.5, side * (base_z - 19.0))
-				_bush(f * 26.0, side * (base_z - 34.0))
+				_bush(f * 10.5, side * (base_z - 19.0))
+				_bush(f * 22.0, side * (base_z - 33.0))
 
 func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, kind: String) -> void:
 	var race := false
@@ -312,14 +318,15 @@ func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, ki
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 	var f := signf(centre_x)
-	var extent := 7.0 if race else 14.0
+	var extent := 7.0 if race else (6.0 if width <= 28.0 else 14.0)
 	if kind == "maze":
 		# Four recursive quadrants surrounding the open cross street.
 		for s in [-1,1]:
 			_divide(centre_x,centre_z + s*depth*0.25,width-4,depth*0.5-12)
 		return
+	var rows := 2 if (not race and depth <= 90.0) else 3
 	for sign_z in [-1,1]:
-		for row in range(3):
+		for row in range(rows):
 			var z: float = centre_z+sign_z*(14+row*17+_rng.randf_range(-2,2))
 			for j in [-1,1]:
 				var x: float = centre_x + j*(extent - _rng.randf_range(0,2))

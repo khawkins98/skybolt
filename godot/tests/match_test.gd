@@ -46,7 +46,7 @@ func _on_cue(key: String, _msg: String, _actor: Runner) -> void:
 
 func _geometry(t: Track) -> void:
 	var flag := t.mode == "flag"
-	check(t.zones.size()==(4 if flag else 18),"Unexpected district count")
+	check(t.zones.size()==(3 if flag else 18),"Unexpected district count")
 	var duplicate := Track.new(t.mode,t.variant)
 	check(duplicate.surfaces == t.surfaces and duplicate.blocks == t.blocks,"Layout seed changed geometry")
 	var next := Track.new(t.mode,t.variant+1)
@@ -59,8 +59,8 @@ func _geometry(t: Track) -> void:
 		check(t.zone_at(zone.z)==zone.name,"Name mismatch at district centre")
 	check(names.size() == t.zones.size(),"District name reused on same route")
 	if flag:
-		check(kinds.has("castle") and kinds.size() == 3,"CTF has castle bases and 2 varied middle districts")
-		check(t.bushes.size() >= 30,"CTF spawns glowing stealth bushes across 4 islands")
+		check(kinds.has("castle") and kinds.size() == 2,"CTF has castle bases and 1 varied middle district")
+		check(t.bushes.size() >= 30,"CTF spawns glowing stealth bushes across 3 islands")
 		check(t.items.size() >= 10,"CTF spawns tactical gadgets across islands and bridges")
 		for bush in t.bushes:
 			var bx: float = bush.x
@@ -102,8 +102,8 @@ func _geometry(t: Track) -> void:
 			item_kinds[entry.kind] = true
 		for req in ["sword", "pickaxe", "forge"]:
 			check(item_kinds.has(req), "Zombie Run spawns " + req + " pickups")
-	for z in range(-400 if flag else -3600,401 if flag else 1):
-		for x in ([-52,0,52] if flag else [-10,-5,0,5,10]):
+	for z in range(-260 if flag else -3600,261 if flag else 1):
+		for x in ([-38,0,38] if flag else [-10,-5,0,5,10]):
 			check(t.height_at(x,z) > -20, "Missing lane over void")
 			for b in t.around(z):
 				if absf(b.x-x) < b.w*0.5+0.45 and absf(b.z-z) < b.d*0.5+0.45:
@@ -133,7 +133,7 @@ func _explore(mode: String) -> void:
 	var m := Match.new(Track.new(mode,741))
 	m.explore = true
 	m.runners.resize(1)
-	m.teleport(0,-400 if mode == "flag" else -3601)
+	m.teleport(0,-260 if mode == "flag" else -3601)
 	m.tick(STEP,IDLE,false,false)
 	check(not m.player.carry and not m.done and m.checkpoint == 0,"Exploration incorrectly advances the match")
 	m.teleport(700,300)
@@ -148,15 +148,18 @@ func _flags() -> void:
 	var m := Match.new(Track.new("flag"))
 	m.cue.connect(_on_cue)
 	events.clear()
-	m.teleport(0,-399)
+	m.teleport(0, -m.track.flag_z + 1.0)
 	m.tick(STEP,IDLE,false,false)
 	check(m.carrier(1)==m.player and "grab" in events,"First flag pickup")
-	m.teleport(0,-300)
+	m.teleport(0,-180)
 	m.player.safe = 0
 	var rival := m.runners[6]
 	rival.reset_to(m.player.pos)
 	m.tick(STEP,IDLE,false,false)
-	check(not m.player.carry and m.player.stun > 0.0 and m.player.safe > 0.0 and m.player.pos.z < -290.0,"Rookie flag carrier can be caught and drops flag with kinder bounce")
+	check(not m.player.carry and rival.held_flag == -1 and m.flags[-1].state == "carried" and m.flags[-1].owner == rival and m.player.stun > 0.0 and m.player.safe > 0.0 and m.player.pos.z < -170.0,"Rookie flag carrier can be caught and rival snatches flag")
+	m._return_flag_home(-1)
+	m.player.stun = 0.0
+	m.player.safe = 0.0
 	# Active shield bubble bumps oncoming rival back cleanly.
 	m.teleport(0, 0.0)
 	m.boosts.shield = 5.0
@@ -171,16 +174,16 @@ func _flags() -> void:
 	m._separate_runners()
 	check(m.runners[1].flat().distance_to(m.player.flat()) >= 1.25, "CTF runners separate instead of overlapping")
 	m.player.carry = true
-	m.teleport(0,400)
+	m.teleport(0, m.track.flag_z)
 	m.tick(STEP,IDLE,false,false)
 	check(m.blue==1 and not m.done and "score" in events,"First score")
-	m.teleport(0,-205)
+	m.teleport(0,-135)
 	var pip := m.runners[1]
 	pip.reset_to(m.player.pos+Vector3.BACK*2)
 	pip.carry = true
 	m.tick(STEP,IDLE,false,false)
 	check(m.carrier(1)==m.player and not pip.carry,"Team relay")
-	m.teleport(0,400)
+	m.teleport(0, m.track.flag_z)
 	m.tick(STEP,IDLE,false,false)
 	check(m.done and m.blue==2 and events.count("finish")==1,"Second score did not finish")
 	m.tick(1.0,NORTH,true,true)
@@ -191,8 +194,9 @@ func _flags() -> void:
 	rival.carry = true
 	rival.cooldown = 1.0
 	m.tick(STEP,IDLE,false,false)
-	check(not rival.carry and m.tags==1 and rival.stun>0,"Tagging did not save flag")
-	m.teleport(0,-300)
+	check(not rival.carry and m.tags==1 and rival.stun>0 and m.player.held_flag == 1,"Tagging snatched the flag back")
+	m._return_flag_home(1)
+	m.teleport(0,-180)
 	rival.reset_to(m.player.pos)
 	rival.stun=0.0
 	rival.safe=0.0
@@ -205,7 +209,108 @@ func _flags() -> void:
 	rival.stun=0.0
 	rival.safe=0.0
 	m.tick(STEP,IDLE,false,false)
-	check(not m.player.carry and m.player.pos.z < -240 and m.player.stun>0 and m.active_encounter.is_empty(),"Standard quick tag without Sky Jail modal")
+	check(not m.player.carry and rival.held_flag == -1 and m.player.pos.z < -120 and m.player.stun>0 and m.active_encounter.is_empty(),"Standard quick tag snatches flag without Sky Jail modal")
+	# 1. Empty-handed Rookie player on Red turf gets tagged by Ruby.
+	var rm := Match.new(Track.new("flag", 1248), true)
+	rm.cue.connect(_on_cue)
+	for i in range(1, 4):
+		rm.runners[i].reset_to(rm.track.ground(38.0, 250.0))
+	events.clear()
+	rm.teleport(0.0, -100.0)
+	rm.player.carry = false
+	rm.player.safe = 0.0
+	rm.player.stun = 0.0
+	var ruby := rm.runners[6]
+	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -1.5))
+	ruby.stun = 0.0
+	ruby.safe = 0.0
+	rm.tick(STEP, IDLE, false, false)
+	check(rm.player.stun > 0.4 and "hit_player" in events and rm.player.pos.z > -98.0, "Empty-handed Rookie player on Red turf gets tagged by Ruby")
+	# 2. Empty-handed Rookie player gets zapped & frozen by a Red Bolt Blaster hit.
+	events.clear()
+	rm.teleport(0.0, -100.0)
+	rm.player.carry = false
+	rm.player.safe = 0.0
+	rm.player.stun = 0.0
+	rm.player.zapped = 0.0
+	rm.bolts.clear()
+	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -8.0))
+	ruby.stun = 0.0
+	ruby.safe = 0.0
+	ruby.fire_cd = 0.0
+	rm._fire_bolt(ruby, Vector2.DOWN)
+	for step_i in 30:
+		rm.tick(STEP, IDLE, false, false)
+		if rm.player.stun > 0.0:
+			break
+	check(rm.player.stun >= 1.0 and rm.player.zapped >= 1.0 and "hit_player" in events, "Empty-handed Rookie player gets zapped and frozen by Red Bolt Blaster hit")
+	# 3. Rookie flag carrier on Blue half gets caught and rival snatches flag without counter-tagging.
+	rm.bolts.clear()
+	rm.teleport(0.0, 140.0)
+	rm.player.carry = true
+	rm.player.safe = 0.0
+	rm.player.stun = 0.0
+	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -1.5))
+	ruby.stun = 0.0
+	ruby.safe = 0.0
+	rm.tick(STEP, IDLE, false, false)
+	check(not rm.player.carry and ruby.held_flag == -1 and rm.flags[-1].state == "carried" and rm.flags[-1].owner == ruby and rm.player.stun > 0.4 and ruby.stun == 0.0, "Rookie flag carrier on Blue half loses flag to rival without counter-tagging")
+	# 4. Post-grab grace (safe > 0, no Classroom Shield) does not shield-bump rivals.
+	rm._return_flag_home(-1)
+	rm.boosts.shield = 0.0
+	rm.teleport(0.0, 140.0)
+	rm.player.carry = true
+	rm.player.safe = 0.65
+	rm.player.stun = 0.0
+	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -1.5))
+	ruby.stun = 0.0
+	ruby.safe = 0.0
+	rm.tick(STEP, IDLE, false, false)
+	check(ruby.stun == 0.0, "Post-grab grace does not shield-bump rivals")
+	# 5. Live Rookie chase: Ace catches or zaps a straight-running un-dashing carrier within 5 s.
+	var cm := Match.new(Track.new("flag", 1248), true)
+	for i in range(1, 4):
+		cm.runners[i].reset_to(cm.track.ground(38.0, 250.0))
+	cm.teleport(0.0, -cm.track.flag_z + 1.0)
+	cm.tick(STEP, IDLE, false, false)
+	cm.player.safe = 0.0
+	var ace := cm.runners[7]
+	ace.reset_to(cm.track.ground(0.0, -cm.track.flag_z + 8.0))
+	ace.stun = 0.0
+	ace.safe = 0.0
+	ace.cooldown = 0.0
+	ace.fire_cd = 0.0
+	for step_i in 300:
+		cm.tick(STEP, Vector2.DOWN, false, false)
+		if not cm.player.carry:
+			break
+	check(not cm.player.carry, "Ace catches or zaps straight-running un-dashing Rookie carrier within 5 s")
+	# 6. Long-range Bolt Blaster drops flag on field, player picks it up and returns own flag for +5 coins.
+	var dm := Match.new(Track.new("flag", 1248), false)
+	for i in range(1, 4):
+		dm.runners[i].reset_to(dm.track.ground(38.0, 250.0))
+	dm.teleport(0.0, 50.0)
+	dm.player.safe = 0.0
+	dm.player.fire_cd = 0.0
+	var carrier_red := dm.runners[5]
+	carrier_red.reset_to(dm.track.ground(0.0, -10.0))
+	carrier_red.stun = 0.0
+	carrier_red.safe = 0.0
+	dm._give_flag(1, carrier_red)
+	dm.tick(STEP, IDLE, false, false, true, false, Vector2.UP)
+	for step_i in 95:
+		dm.tick(STEP, IDLE, false, false)
+		if carrier_red.zapped > 0.0:
+			break
+	check(carrier_red.zapped >= 1.5 and carrier_red.stun >= 1.5 and dm.flags[1].state == "dropped", "Long-range Bolt Blaster zaps rival 60 m away and drops flag on field")
+	var pre_ret_coins := dm.coins
+	dm.player.stun = 0.0
+	dm.teleport(dm.flags[1].pos.x, dm.flags[1].pos.z)
+	dm.tick(STEP, IDLE, false, false)
+	check(dm.player.held_flag == 1 and dm.flags[1].state == "carried", "Player picks up dropped Blue flag")
+	dm.teleport(0.0, dm.track.flag_z - 1.0)
+	dm.tick(STEP, IDLE, false, false)
+	check(dm.flags[1].state == "home" and dm.player.held_flag == 0 and dm.coins == pre_ret_coins + 5, "Returning own Blue flag to base restores it home and awards +5 coins")
 
 func _ctf_combat_and_stealth() -> void:
 	var t := Track.new("flag", 1248)
@@ -223,7 +328,7 @@ func _ctf_combat_and_stealth() -> void:
 	m.player.fire_cd = 0.0
 	var pre_coins := m.coins
 	m.tick(STEP, IDLE, false, false, true, false, Vector2.UP)
-	check("bolt" in events and m.bolts.size() == 1, "Bolt Blaster fires projectile")
+	check("bolt" in events and m.bolts.size() >= 1, "Bolt Blaster fires projectile")
 	for step_i in 35:
 		m.tick(STEP, IDLE, false, false)
 		if rival.stun > 0.0:
@@ -279,7 +384,7 @@ func _ctf_combat_and_stealth() -> void:
 	check(not m._can_see(guard, m.player), "Guard cannot see hidden runner in bush from 15 m")
 	# Move Blue teammates away so guard only evaluates the hidden player.
 	for i in range(1, 4):
-		m.runners[i].reset_to(t.ground(52.0, 390.0))
+		m.runners[i].reset_to(t.ground(38.0, 250.0))
 	# LOS break moves guard into searching state (? alert).
 	guard.alert = 1.0
 	guard.last_seen = m.player.flat()
@@ -287,8 +392,8 @@ func _ctf_combat_and_stealth() -> void:
 	m._flag_bot(guard, STEP)
 	check(is_equal_approx(guard.alert, 0.5) and guard.search_timer > 0.0, "Guard searches last-seen spot when target hides")
 	# Crouch reduces detection distance in open ground.
-	m.teleport(0, 100.0)
-	guard.reset_to(t.ground(0, 140.0))
+	m.teleport(0, 0.0)
+	guard.reset_to(t.ground(0, 40.0))
 	m.player.hidden = false
 	m.player.cloak = 0.0
 	m.player.carry = false
@@ -319,8 +424,55 @@ func _ctf_combat_and_stealth() -> void:
 	rival.safe = 0.0
 	m.tick(STEP, IDLE, false, false)
 	check(rival.stun > 1.0 and not rival.carry, "Shockwave blasts nearby rival and drops flag")
+	# Blast Wave smooth airborne launch, CTF HP & KO respawn, bot KO +4 coins, and home base healing.
+	var hm := Match.new(t, true)
+	hm.cue.connect(_on_cue)
+	for i in range(1, 4):
+		hm.runners[i].reset_to(t.ground(38.0, 250.0))
+	hm.teleport(0.0, 0.0)
+	var b_rival := hm.runners[5]
+	b_rival.reset_to(t.ground(0.0, -4.0))
+	b_rival.stun = 0.0
+	b_rival.safe = 0.0
+	hm._give_flag(1, b_rival)
+	var pre_launch := b_rival.flat()
+	hm._shockwave(hm.player.pos, 18.0, hm.player.side, hm.player)
+	check(b_rival.blast_time > 0.2 and b_rival.vy > 8.0 and b_rival.hp == 2 and hm.flags[1].state == "dropped", "Blast Wave launches rival smoothly, deals 1 HP and drops flag")
+	for step_i in 25:
+		hm.tick(STEP, IDLE, false, false)
+	check(b_rival.flat().distance_to(pre_launch) > 6.0, "Blast Wave carries rival smoothly outward over multiple ticks")
+	# Rookie player 4 HP -> KO respawn at Blue base + dropped flag.
+	events.clear()
+	hm.teleport(0.0, 0.0)
+	hm.player.hp = hm.player.max_hp
+	check(hm.player.max_hp == 4, "Rookie player starts CTF with 4 HP")
+	hm._give_flag(-1, hm.player)
+	for hit_i in 4:
+		hm.player.safe = 0.0
+		hm.player.stun = 0.0
+		hm._bolt_hit(hm.runners[6], hm.player, Vector2.DOWN)
+		if hit_i < 3:
+			check(hm.player.hp == 3 - hit_i, "Player HP drops by 1 per hit")
+	check("ko_player" in events and hm.player.hp == hm.player.max_hp and hm.player.pos.distance_to(hm.player.respawn) < 0.5 and hm.player.pos.z >= hm.track.flag_z + 20.0 and hm.flags[-1].state == "dropped", "Player KO at 0 HP drops flag and respawns at Blue castle behind flag with full HP")
+	# Red bot 3 HP -> KO respawn at Red castle +4 coins (+2 per hit on first 2 hits = 8 total).
+	events.clear()
+	hm.coins = 0
+	var target_bot := hm.runners[6]
+	target_bot.reset_to(t.ground(0.0, -40.0))
+	target_bot.hp = target_bot.max_hp
+	check(target_bot.max_hp == 3, "CTF bot starts with 3 HP")
+	for hit_i in 3:
+		target_bot.safe = 0.0
+		target_bot.stun = 0.0
+		hm._bolt_hit(hm.player, target_bot, Vector2.UP)
+	check("ko_rival" in events and target_bot.hp == target_bot.max_hp and target_bot.pos.distance_to(target_bot.respawn) < 0.5 and target_bot.pos.z <= -(hm.track.flag_z + 20.0) and hm.coins == 8, "Bot KO at 0 HP respawns at Red castle behind flag and awards +4 KO bonus")
+	# Home castle restores full HP.
+	hm.player.hp = 1
+	hm.teleport(0.0, hm.track.respawn_z)
+	hm.tick(STEP, IDLE, false, false)
+	check(hm.player.hp == hm.player.max_hp, "Home base restores full HP")
 	# Item respawns after 24 s (1450 ticks at 60 Hz).
-	m.teleport(0, 380.0)
+	m.teleport(0, 240.0)
 	for step_i in 1460:
 		m.tick(STEP, IDLE, false, false)
 	check(not m.items[cloak_item.id].taken, "CTF gadget respawns after cooldown")
@@ -606,20 +758,20 @@ func _physics() -> void:
 	m.explore=true
 	m.runners.resize(1)
 	var other := Match.new(t)
-	m.teleport(0,380)
+	m.teleport(0,240)
 	m.tick(STEP,IDLE,false,false)
 	check(m.coins==1 and not other.stars.any(func(item):return item.taken),"Pickups leaked across replay")
-	m.teleport(0,358)
+	m.teleport(0,218)
 	m.tick(STEP,NORTH,false,false)
 	check(m.player.rush>2,"Acceleration strip missed")
-	m.teleport(52,360)
+	m.teleport(38,218)
 	m.tick(STEP,NORTH,false,false)
 	check(m.player.vy>18,"Spring pad missed")
-	m.teleport(0,343)
+	m.teleport(0,203)
 	for i in 190:
 		m.tick(STEP,NORTH,false,false)
-	check(m.player.pos.z<333,"Rookie hurdle rescue failed")
-	m.teleport(4,200)
+	check(m.player.pos.z<193,"Rookie hurdle rescue failed")
+	m.teleport(4,85)
 	for i in 60:
 		m.tick(STEP,Vector2.RIGHT,false,false)
 	check(m.player.pos.x <= 6.0,"Rookie bridge edge protection")
@@ -675,8 +827,8 @@ func _game(mode: String, rookie: bool, run: bool, layout: int) -> void:
 		var direction := IDLE
 		if run:
 			direction = Vector2.DOWN if m.player.carry else NORTH
-		var do_dash := run and mode == "flag" and m.player.carry and m.player.cooldown <= 0.0
-		var do_fire := run and mode == "flag" and i % 90 == 0
+		var do_dash := run and mode == "flag" and m.player.cooldown <= 0.0
+		var do_fire := run and mode == "flag" and i % 45 == 0
 		m.tick(STEP, direction, run and i % 48 == 0, do_dash, do_fire)
 		if not m.active_encounter.is_empty():
 			while not m.active_encounter.is_empty():

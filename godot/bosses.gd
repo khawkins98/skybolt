@@ -5,7 +5,6 @@ extends Node3D
 const ShapeBuilder = preload("actors/geometry.gd")
 const Track = preload("track.gd")
 const PAINT = preload("actors/paint.gdshader")
-const BUBBLE = preload("actors/bubble.gdshader")
 
 var _time := 0.0
 var _barriers: Dictionary = {}

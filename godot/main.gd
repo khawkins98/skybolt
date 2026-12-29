@@ -25,6 +25,8 @@ var bosses
 var camera: Camera3D
 var rear_view: SubViewport
 var rear_camera: Camera3D
+var map_view: SubViewport
+var map_camera: Camera3D
 var stage: Node3D
 var started := false
 var travel_seen: Array = []
@@ -45,7 +47,6 @@ var accumulator := 0.0
 var on_pad := false
 var announcement := ""
 var announce_left := 0.0
-var modal_timer := 0.0
 var active_zone := -1
 var reward := 0
 var record := false
@@ -147,7 +148,6 @@ func change(page: String) -> void:
 	jump = false
 	fire = false
 	state = page
-	modal_timer = 0
 	store_dragging = false
 	if store_preview:
 		store_preview.set_active(page == "store")
@@ -167,6 +167,8 @@ func _dispose():
 	stage = null
 	rear_view = null
 	rear_camera = null
+	map_view = null
+	map_camera = null
 	party = null
 	bosses = null
 	arena = null
@@ -227,6 +229,16 @@ func launch():
 		rear_camera.far = 110
 		rear_camera.fov = 43
 		rear_camera.current = true
+	if exploring or Mode.of(mode).has_minimap:
+		map_view = SubViewport.new()
+		map_view.size = Vector2i(360, 360)
+		map_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		stage.add_child(map_view)
+		map_camera = Camera3D.new()
+		map_camera.fov = 52.0
+		map_camera.far = 380.0
+		map_view.add_child(map_camera)
+		map_camera.current = true
 	if rush_start:
 		sim.boss_rush = true
 		sim.player.armor_tier = 3
@@ -306,10 +318,23 @@ func event(key: String, message: String, actor):
 	elif key == "blast":
 		audio.fx("tag")
 	elif key == "hit_player":
-		audio.fx("retry")
+		audio.fx("hit")
 		danger_flash = maxf(danger_flash, 0.78)
 		shake = maxf(shake, 0.42)
-	elif key in ["ko", "jailed", "jailbreak"]:
+	elif key == "ko_player":
+		audio.fx("ko")
+		danger_flash = 0.92
+		shake = 0.55
+		if party and actor:
+			party.burst(actor, 40)
+		if prefs.turn:
+			yaw = 0.0
+	elif key == "ko_rival":
+		audio.fx("ko")
+		shake = maxf(shake, 0.26)
+		if party and actor:
+			party.burst(actor, 44)
+	elif key in ["jailed", "jailbreak"]:
 		audio.fx("retry")
 		if key == "jailed":
 			danger_flash = maxf(danger_flash, 0.65)
@@ -323,16 +348,24 @@ func event(key: String, message: String, actor):
 		audio.say(key)
 	elif key=="pad":
 		audio.fx("dash")
+	if key in ["tag", "hit_player", "blast"] and actor and actor.zapped > 0.0:
+		audio.fx("zap")
+		if party:
+			party.zap_burst(actor)
 	if message != "":
 		notify(message)
 	if actor and party:
+		if key == "shock":
+			party.shockwave_ring(actor.pos, 18.0, Kit.GOLD)
+		elif key == "pad" and ((mode == "flag" and message.contains("Turbo")) or (mode == "run" and message.contains("Blast Shield"))):
+			party.shockwave_ring(actor.pos, 10.0 if mode == "flag" else 20.0, Kit.CYAN)
 		if key == "forge":
 			party.clad_burst(actor)
 		elif key in ["slash", "smash"]:
 			party.slash_arc(actor)
-		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","ko","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
+		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
-	if key in ["barrier", "boss", "jailbreak", "rescue", "team_down"]:
+	if key in ["barrier", "boss", "jailbreak", "rescue"]:
 		encounter_banner = message
 		return_page = "play"
 		audio.say("classroom")
@@ -341,7 +374,7 @@ func event(key: String, message: String, actor):
 	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
 		if key == "grab":
 			yaw = PI
-		elif key == "score" or message.begins_with("Tagged!"):
+		elif key == "score":
 			yaw = 0.0
 
 func discover():
@@ -403,7 +436,7 @@ func back() -> void:
 			change(return_page)
 		"classroom","question","success":
 			audio.stop()
-			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "revive"] and sim != null and not sim.active_encounter.is_empty()
+			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
 			_reset_quiz_context()
 			change("encounter" if in_encounter else return_page)
 		"topics","read":
@@ -495,7 +528,7 @@ func _on_encounter_correct(_q, word := "") -> void:
 			notify("Gate unlocked! Zombies blasted away!", 2.5)
 		elif was_kind == "rescue":
 			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
-		elif was_kind in ["jailbreak", "revive"]:
+		elif was_kind == "jailbreak":
 			notify("Broke free from Sky Jail! Zombies blasted away!", 2.8)
 		elif res.boss_defeated == "warden":
 			prefs.tokens += 2
@@ -705,7 +738,7 @@ func action(id: String):
 				reading_index += 1
 		"subjects":
 			audio.stop()
-			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "revive"] and sim != null and not sim.active_encounter.is_empty()
+			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
 			_reset_quiz_context()
 			change("encounter" if in_enc else "classroom")
 		_:
@@ -773,7 +806,7 @@ func store_set_cost(set_idx: int) -> Dictionary:
 	var cost := raw
 	if locked_count >= 2:
 		cost = maxi(1, raw - int(s.discount))
-	return {"cost": cost, "raw": raw, "saved": maxi(0, raw - cost), "locked_count": locked_count}
+	return {"cost": cost, "saved": maxi(0, raw - cost)}
 
 func store_preview_cost() -> Dictionary:
 	var slot_defs := [
@@ -797,14 +830,7 @@ func store_preview_cost() -> Dictionary:
 			if int(s.outfit) == int(store_preview_gear.outfit) and int(s.hat) == int(store_preview_gear.hat) and int(s.cape) == int(store_preview_gear.cape):
 				cost = maxi(1, raw - int(s.discount))
 				break
-	var eq: Dictionary = prefs.squad_gear[store_member]
-	var has_changes: bool = (
-		int(store_preview_gear.outfit) != int(eq.outfit)
-		or int(store_preview_gear.hat) != int(eq.hat)
-		or int(store_preview_gear.cape) != int(eq.cape)
-		or (store_member == 0 and store_preview_skin != int(prefs.skin))
-	)
-	return {"cost": cost, "raw": raw, "saved": maxi(0, raw - cost), "locked": locked, "has_changes": has_changes}
+	return {"cost": cost, "saved": maxi(0, raw - cost), "locked": locked}
 
 func _apply_owned_preview() -> void:
 	prefs.squad_gear[store_member] = store_preview_gear.duplicate()
@@ -982,7 +1008,6 @@ func axis(plus,minus):
 
 func _process(dt):
 	timer += dt
-	modal_timer += dt
 	mouse_settle = maxf(0.0, mouse_settle - dt)
 	danger_flash = maxf(0.0, danger_flash - dt * 1.4)
 	shake = maxf(0.0, shake - dt * 1.8)
@@ -1106,3 +1131,8 @@ func follow(dt: float):
 		var cam_y: float = maxf(front.y + lift, (rear_ground + 3.2) if rear_ground > Track.VOID else front.y + lift)
 		rear_camera.position = Vector3(avg_x, cam_y, rear_z)
 		rear_camera.look_at(front + Vector3(0, 2.75 if tracked_giant else 1.35, 0.5 if tracked_giant else 1.0))
+
+	if map_camera:
+		var is_cave: bool = track.zone_kind(p.pos.z) == "cave"
+		map_camera.position = Vector3(p.pos.x * 0.40, p.pos.y + (24.0 if is_cave else 82.0), p.pos.z + (12.0 if is_cave else 36.0))
+		map_camera.look_at(Vector3(p.pos.x * 0.40, p.pos.y, p.pos.z - 8.0))

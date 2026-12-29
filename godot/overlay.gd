@@ -238,7 +238,7 @@ func quiz():
 	var task = j.task
 	var tiles: bool = j.is_tiles()
 	panel(q.subject+"   /   Year "+str(data.year),1340,762)
-	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "revive"] and g.sim and not g.sim.active_encounter.is_empty():
+	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and g.sim and not g.sim.active_encounter.is_empty():
 		var enc: Dictionary = g.sim.active_encounter
 		slab(Rect2(86, 40, 268, 56), NAVY, 16, Color("ff3af2") if enc.kind == "boss" else CYAN, 2)
 		if enc.kind == "boss":
@@ -266,7 +266,7 @@ func quiz():
 		prize_label = "Unlock Gate"
 	elif g.quiz_context.kind == "rescue":
 		prize_label = "Free Squad!"
-	elif g.quiz_context.kind in ["jailbreak", "revive"]:
+	elif g.quiz_context.kind == "jailbreak":
 		prize_label = "Break Free!"
 	txt(prize_label,1080,134,265,51,28,POWER_COLORS[j.power],TITLE,2)
 	var model = MODELS[q.subject]

@@ -179,36 +179,12 @@ static func _icon(u,kind:String,x:float,y:float) -> void:
 				_pill(u,xx-22,yy-19,44,40,[BLUE,TEAL,PINK][i+1],10)
 				_pill(u,xx-16,yy-12,32,24,INK,8)
 				for s in [-1,1]: _dot(u,xx+7*s,yy,3,AQUA)
-		"shield":
-			for layer in [0,1]:
-				var d:int = layer*8
-				var col:Color=[INK,BLUE][layer]
-				_pill(u,x-41+d,y-42+d,82-2*d,60-2*d,col,10)
-				_triangle(u,x-41+d,y+10-d,x+41-d,y+10-d,x,y+50-d,col)
-			_triangle(u,x-16,y+5,x+6,y-23,x+4,y+5,SUN)
-			_triangle(u,x-3,y-3,x+16,y-3,x-8,y+24,SUN)
-		"bag":
-			u.slab(Rect2(x-18,y-49,36,22),SKY,8,INK,6)
-			_pill(u,x-38,y-37,76,82,BLUE,18)
-			_pill(u,x-38,y-33,76,40,TEAL,12)
-			for f in [-1,1]: _pill(u,x+f*20-5,y-35,10,53,SUN,4)
-			_pill(u,x-24,y+22,48,13,SKY,5)
-		"boat":
-			_line(u,x,y-49,x,y+19,INK,5)
-			_triangle(u,x-5,y-45,x-5,y+7,x-46,y+7,PINK)
-			_triangle(u,x+6,y-34,x+6,y+7,x+44,y+7,SUN)
-			_pill(u,x-54,y+15,108,27,BLUE,12)
-			for i in [-2,-1,0,1,2]: _dot(u,x+19*i,y+42,11,AQUA)
-		"island","tent":
+		"island":
 			_pill(u,x-61,y+23,122,22,TEAL,11)
-			if kind=="tent":
-				_triangle(u,x,y-42,x+53,y+24,x-53,y+24,ORANGE)
-				_triangle(u,x,y-21,x+21,y+24,x-21,y+24,INK)
-			else:
-				_line(u,x-6,y+26,x-17,y-29,BROWN,10)
-				for i in [-1,0,1]: _dot(u,x-17+i*21,y-20-12*(1-abs(i)),20,GREEN)
-				_dot(u,x+39,y-32,14,SUN)
-		"boot","run","jump":
+			_line(u,x-6,y+26,x-17,y-29,BROWN,10)
+			for i in [-1,0,1]: _dot(u,x-17+i*21,y-20-12*(1-abs(i)),20,GREEN)
+			_dot(u,x+39,y-32,14,SUN)
+		"run","jump":
 			var offset := 17 if kind=="jump" else 0
 			for i in [-1,1]:
 				var xx:float=x+i*21
@@ -239,56 +215,20 @@ static func _icon(u,kind:String,x:float,y:float) -> void:
 		"gap":
 			_dot(u,x,y,38,INK)
 			_text(u,"?",x-40,y-39,80,77,50,SUN,true)
-		"keys":
-			for i in [-1,1]:
-				var xx:float=x+26*i
-				_dot(u,xx,y-22,21,ORANGE)
-				_dot(u,xx,y-22,10,LEMON)
-				_pill(u,xx-6,y-9,12,56,ORANGE,3)
-				_pill(u,xx,y+27,21,11,ORANGE,3)
 		"mud","rain":
 			_pill(u,x-55,y+17,110,24,BROWN if kind=="mud" else BLUE,12)
 			_pill(u,x-30,y+32,77,17,BROWN if kind=="mud" else BLUE,7)
 			for i in [-1,0,1]:
 				_dot(u,x+i*23,y-26,17,AQUA)
 				_line(u,x+i*23,y-2,x+i*23-4,y+9,BLUE,5)
-		"bell":
-			_dot(u,x,y-35,11,ORANGE)
-			_dot(u,x,y+34,13,ORANGE)
-			_pill(u,x-33,y-35,66,68,SUN,31)
-			_pill(u,x-45,y+20,90,16,ORANGE,8)
-			for i in [-1,1]: _line(u,x+i*45,y-12,x+i*56,y-21,INK,4)
 		"button":
 			_pill(u,x-53,y+4,106,38,INK,11)
 			_pill(u,x-40,y-18,80,35,PINK,12)
 			_pill(u,x-24,y-13,48,6,PAPER,3)
-		"badge":
-			for i in [-1,1]: _line(u,x,y+3,x+i*21,y+45,PINK,21)
-			_dot(u,x,y-9,37,ORANGE)
-			_dot(u,x,y-9,31,SUN)
-			_text(u,"1",x-20,y-37,40,55,41,INK,true)
-		"map":
-			_pill(u,x-50,y-38,100,76,INK,9)
-			_pill(u,x-45,y-33,90,66,LEMON,6)
-			for i in 7: _dot(u,x-36+i*9,y+20-i*5+sin(i)*5,3,TEAL)
-			for i in [-1,1]: _line(u,x+19,y-22-i*10,x+37,y-22+i*10,PINK,5)
-		"glider","bird":
-			var col:Color=INK if kind=="bird" else BLUE
-			_triangle(u,x-62,y-22,x+62,y-22,x,y+26,col)
+		"glider":
+			_triangle(u,x-62,y-22,x+62,y-22,x,y+26,BLUE)
 			_triangle(u,x-39,y-22,x+39,y-22,x,y-6,SKY)
 			_line(u,x,y-19,x,y+27,TEAL,9)
-			if kind=="bird": _triangle(u,x-6,y+26,x+6,y+26,x,y+39,ORANGE)
-		"owl":
-			_pill(u,x-37,y-37,74,86,BROWN,35)
-			for i in [-1,1]:
-				_dot(u,x+16*i,y-10,17,LEMON)
-				_dot(u,x+16*i,y-10,9,INK)
-			_triangle(u,x-9,y+8,x+9,y+8,x,y+20,ORANGE)
-		"flat","battery":
-			_pill(u,x+40,y-13,18,26,INK,4)
-			_pill(u,x-56,y-29,106,58,INK,10)
-			_pill(u,x-49,y-22,92,44,PAPER,6)
-			_pill(u,x-44,y-17,8 if kind=="flat" else 67,34,PINK if kind=="flat" else TEAL,3)
 		"rope","pier","bridge","plank":
 			_pill(u,x-61,y+25,122,17,AQUA,7)
 			for i in [-1,1]: _pill(u,x+44*i-6,y-28,12,68,BROWN,4)
@@ -298,10 +238,6 @@ static func _icon(u,kind:String,x:float,y:float) -> void:
 				for i in range(-3,4):
 					var dy := -14 if kind=="plank" and i==1 else 0
 					_pill(u,x+15*i-7,y+dy,14,18,ORANGE,3)
-		"cap":
-			_pill(u,x-39,y-30,78,56,BLUE,28)
-			_pill(u,x-42,y+10,99,16,INK,8)
-			_dot(u,x+14,y-6,9,SUN)
 		"sign","fork","bend":
 			if kind=="sign":
 				_line(u,x-12,y+49,x-5,y+11,BROWN,11)

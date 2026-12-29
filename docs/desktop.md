@@ -33,11 +33,12 @@ Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Fl
 
 ### Capture the Flag
 
-Four blue runners face four red runners across a compact four-island arena (800 m between bases). Bring the red flag home to blue base twice to win. Quick tags flash red and knock you back cleanly, with no Sky Jail interruptions.
+Four blue runners face four red runners across a compact three-island arena (520 m between bases). Bring the red flag home to blue base twice to win. Catching a flag carrier lets your team snatch the flag and run it back to base, while blasting them drops the flag on the ground with a sky beam so either team can grab it. Glowing screen edges point toward active flags, and the live overhead camera in the top right highlights every player head and flag. Quick tags flash red and knock you back cleanly, with no Sky Jail interruptions.
 
-- Combat: Fire the Bolt Blaster (Left-click or F) to stun rivals from range and knock stolen flags loose. Dash-tackle (Shift or Right-click) into rivals anywhere on the map. Both hits award +2 bonus coins.
+- Combat: Fire the long-range Bolt Blaster (Left-click or F) to freeze rivals with a dizzy spiral stun (~100 m range) and make them drop a carried flag on the field. Dash-tackle (Shift or Right-click) into rivals anywhere on the map to knock them back and snatch their flag. Both hits award +2 bonus coins.
 - Stealth: Duck behind walls, towers and maze corners to break line-of-sight, step into glowing Stealth Bushes (no extra key needed), or hold C to sneak. Red guards switch between patrol, spotted (!) and searching your last-seen spot (?).
-- Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Shockwave Orbs (18 m knockback blast, +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges.
+- Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
+- Health and shields: Every runner has a health bar (4 HP for Rookie Lucian, 3 HP for Standard Lucian and bots). Zaps, tackles, tags and Blast Waves take 1 HP; reaching 0 HP respawns you back at your castle behind the forward flag pedestal with full HP. Standing near your castle heals you immediately, and calm time out of combat heals +1 HP. Active shields show a countdown bar and start to fade and flicker during the final 5 seconds.
 
 Gold strips boost speed, green pads launch you, and classroom books pause everyone while you solve a puzzle for Blue Team.
 

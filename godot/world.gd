@@ -15,7 +15,6 @@ const TIMBER = 0x875238
 const STONE = [0x9aacca, 0xbbcde4, 0xd8e3f0, 0xe9eff5, 0xc5d6e8]
 const ROCK = [0x535375, 0x6a7194, 0x545e80, 0x47496b]
 const OAK = [0xd68744, 0xf19f4f, 0xeea355, 0xe0934c, 0xf6ab5a]
-const PAVERS = [0xf8c580, 0xffd790, 0xffd694, 0xf5c78b, 0xe3ac6f]
 const PINES = [0x279c52, 0x289656, 0x2aae60, 0x5fce59, 0x8cdf54]
 const LEAVES = [0x24994d, 0x3eaf25, 0x61cb27, 0x8ee536, 0xb7ec35]
 const MAPLE = [0xc62460, 0xff5249, 0xff8334, 0xffad33, 0xffce42]
@@ -139,7 +138,7 @@ func _build_zone(chunk: Dictionary,immediate: bool) -> void:
 		_work.append(_stealth_bush.bind(bush))
 	if _race:
 		_work.append(_gate.bind(_origin-100, _origin == -3500.0))
-	elif absf(_origin) == float(_track.base_z) - 100.0:
+	elif is_equal_approx(absf(_origin), absf(float(_track.zones[0].z))):
 		_work.append(_base.bind(signf(_origin)))
 	_work.append(_landmarks)
 	_work.append(_flush)
@@ -310,13 +309,13 @@ func _surface(s: Dictionary) -> void:
 		if x==0:
 			_course(y,z,d,slope)
 	else:
-		for lane in [-52.0,0.0,52.0]:
+		for lane in [-38.0, 0.0, 38.0]:
 			_road(lane,y,z,10.3 if lane==0.0 else 7.3,d,slope,land[1])
 	if absf(z-_origin)<d*0.5+0.02 and (_race==false or w>=28):
 		var length := clampf(d*0.5+z-_origin+2.7,0.0,5.4)
 		if length > 0.0:
 			var new_z := clampf(_origin,z-d*0.5+length*0.5,z+d*0.5-length*0.5)
-			_box(x,y+0.028+slope*(new_z-z),new_z,w if _race else 111.0,0.016,length,
+			_box(x,y+0.028+slope*(new_z-z),new_z,w if _race else 84.0,0.016,length,
 				land[1],Layer.PAVE,0,slope)
 
 func _ground_details(s: Dictionary,count: int) -> void:
@@ -336,7 +335,7 @@ func _ground_details(s: Dictionary,count: int) -> void:
 		var width := _rng.randf_range(0.4,2.4)
 		var tint := _color(land[0]).darkened(_rng.randf_range(0.015,0.08)).to_rgba32()
 		_box(px,py-0.06,z+dz,width,0.065+_rng.randf()*0.008,0.66*width,tint>>8,Layer.GROUND,0,slope)
-		if absf(dx)>path_width*0.5+0.45 and absf(absf(px)-52.0)>6.0 and absf(z+dz-_origin)>3.4:
+		if absf(dx)>path_width*0.5+0.45 and absf(absf(px)-38.0)>6.0 and absf(z+dz-_origin)>3.4:
 			_meadow(px,py,z+dz)
 
 func _road(x: float,y: float,z: float,w: float,d: float,slope: float,col: int) -> void:
@@ -486,7 +485,7 @@ func _solid(b: Dictionary) -> void:
 		"tower": _tower(x,y,z,w,h,BLUE if z>0 else RED,drop)
 		"bastion": _bastion(x,y,z,w,h,d)
 		"house": _house(x,y,z,w,h,d,drop)
-		"wall","stone": _wall(x,y,z,w,h,d,drop)
+		"wall": _wall(x,y,z,w,h,d,drop)
 		"crate":
 			if drop > 0.0:
 				_box(x,y-drop,z,w,drop,d,0x7d4528)
@@ -686,16 +685,28 @@ func _arch(z: float,y: float,w: float,h: float,c: int,stone: bool) -> void:
 func _base(side: float) -> void:
 	var color := BLUE if side>0.0 else RED
 	var bz: float = _track.base_z
+	var fz: float = _track.flag_z * side
+	var rz: float = _track.respawn_z * side
 	_arch((bz + 12.0)*side,0,14.4,11.1,color,true)
-	_arch((bz - 42.0)*side,0,12.3,13.2,color,true)
+	_arch((bz - 38.0)*side,0,12.3,13.2,color,true)
 	_add_ceiling(-8.0, 8.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 8.0)
 	_add_ceiling(-55.0, -8.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 7.0)
 	_add_ceiling(8.0, 55.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 7.0)
-	_add_ceiling(-8.0, 8.0, side*(bz - 42.0)-2.1, side*(bz - 42.0)+2.1, 10.0)
+	_add_ceiling(-8.0, 8.0, side*(bz - 38.0)-2.1, side*(bz - 38.0)+2.1, 10.0)
+	# Forward flag pedestal in the castle courtyard.
 	for j in 4:
 		var size := 7.5-j*0.85
-		_box(0,0.03+0.04*j,bz*side,size,0.05,size,[NAVY,color,WHITE,color][j],Layer.GROUND)
-	_box(0,0.007,(bz - 4.0)*side,109.0,0.031,5.2,0xffdb94,Layer.PAVE)
+		_box(0,0.03+0.04*j,fz,size,0.05,size,[NAVY,color,WHITE,color][j],Layer.GROUND)
+	# Castle respawn pad tucked back inside the keep arch (30 m behind the flag).
+	_box(0,0.02,rz,9.2,0.05,6.8,NAVY,Layer.GROUND)
+	_box(0,0.06,rz,8.4,0.03,6.0,STONE[2],Layer.GROUND)
+	for sx in SIDES:
+		_box(sx * 4.3, 0.08, rz, 0.36, 0.04, 6.2, color, Layer.GLOW)
+	for sz in SIDES:
+		_box(0, 0.08, rz + sz * 3.1, 8.9, 0.04, 0.36, color, Layer.GLOW)
+	for j in 3:
+		_box((j - 1) * 1.6, 0.09, rz - side * 1.9, 0.85, 0.03, 0.65, WHITE, Layer.GLOW)
+	_box(0,0.007,(bz - 4.0)*side,84.0,0.031,5.2,0xffdb94,Layer.PAVE)
 	# Out beyond the playable terrace, the skyline rises like a theatre backdrop.
 	for s in SIDES:
 		for i in 8:
@@ -953,7 +964,7 @@ func _canyon_bridge() -> void:
 func _cavern() -> void:
 	# Leave the bridge entrances sunlit. The vault leaves room for the highest
 	# launch jump and spans the central approach and both gem galleries.
-	var radius := 44.0 if _race else 75.0
+	var radius := 44.0 if _race else 56.0
 	_add_ceiling(-INF, INF, _origin-61.0, _origin+61.0, 19.2, true)
 	for i in 14:
 		var z := _origin-52+8*i
@@ -993,7 +1004,7 @@ func _cavern() -> void:
 				_box(s*(radius+6+2.5*j),y-6,z+side*2.7*j,13,
 					_rng.randf_range(40,47)-6.4*j,11,_pick([0x3a3568,0x383066,0x292051]))
 	for lane in [-1,0,1]:
-		var x: float = lane*(28 if _race else 52)
+		var x: float = lane * (28 if _race else 38)
 		for s in SIDES:
 			var z := _origin+s*37
 			if _track.height_at(x,z) < -50: continue
@@ -1011,7 +1022,7 @@ func _cavern() -> void:
 func _landmarks() -> void:
 	var land: Array = LAND[_kind]
 	var y: float = _track.height_at(0,_origin)
-	var edge := 42 if _race else 72
+	var edge := 42 if _race else 54
 	if _race and _origin==-100.0:
 		for side in SIDES:
 			var start_color := BLUE if side<0 else RED
@@ -1059,14 +1070,14 @@ func _landmarks() -> void:
 						0.28,0.032,0.52,color,Layer.GROUND)
 		# High ribbons link the four corner keeps; leave broad open approaches.
 		for s in SIDES:
-			_box(s*33,12.5,(bz + 12.0)*side,42.0,1.1,3.6,STONE[3])
-			_box(s*33,12.18,(bz + 12.0)*side,42.0,0.46,3.9,color)
-			for i in 16:
+			_box(s*28.0,12.5,(bz + 12.0)*side,32.0,1.1,3.6,STONE[3])
+			_box(s*28.0,12.18,(bz + 12.0)*side,32.0,0.46,3.9,color)
+			for i in 12:
 				_box((13.0+i*2.6)*s,13.58,(bz + 12.0)*side,1.29,1.07,2.5,STONE[1])
-			for i in 5:
-				_box(s*(19.0+i*7.6),7.52,(bz + 12.0)*side,2.37,5.16,0.37,color)
+			for i in 4:
+				_box(s*(17.0+i*7.2),7.52,(bz + 12.0)*side,2.37,5.16,0.37,color)
 				for face in SIDES:
-					_bolt(s*(19.0+i*7.6),10.18,(bz + 12.0)*side+face*0.23,1.65)
+					_bolt(s*(17.0+i*7.2),10.18,(bz + 12.0)*side+face*0.23,1.65)
 	for s in SIDES:
 		for j in 7:
 			var z := _origin+(j-3)*26.0 + _rng.randf_range(-6,6)
@@ -1110,11 +1121,11 @@ func _landmarks() -> void:
 			_balloon(s*34,_rng.randf_range(19,31),_origin+_rng.randf_range(-55,20),1.9,
 				RED if s<0 else BLUE)
 		# Mid-altitude islands beside bridges, clear of the actual crossing.
-		var gap := _origin-100
-		var gx := (31 if _race else 25)*s
-		if (_race and gap>-3600.0) or (not _race and gap>-float(_track.base_z)):
+		var gap := _origin - (100.0 if _race else 85.0)
+		var gx := (31 if _race else 19) * s
+		if (_race and gap>-3600.0) or (not _race and gap > -float(_track.base_z) + 100.0):
 			var py := y+_rng.randf_range(-3,6)
-			_island(gx,py,gap,16,19,land[0],true)
+			_island(gx,py,gap,16 if _race else 11,19 if _race else 14,land[0],true)
 			_tree(gx+3.4,py,gap,1.7,8.9,_forest_palette(),true)
 			_tree(gx-2.4,py,gap-2.1,1.9,10.9,_forest_palette(),true)
-			_waterfall(gx-0.7,py,gap+9.4,4.2)
+			_waterfall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)

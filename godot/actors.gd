@@ -30,6 +30,7 @@ var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
 var _random := RandomNumberGenerator.new()
 var _sparks: Array[Spark] = []
+var _waves: Array[Dictionary] = []
 var _next := 0
 var _run := 0.0
 var _boost_tick := 0.0
@@ -170,7 +171,15 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 	elif p.hidden:
 		energized = Color("28e8a8")
 	elif _sim.shield(p):
-		energized = Kit.CYAN
+		var sh_left := maxf(float(_sim.boosts.shield), float(p.safe))
+		if p.dash > 0.0 and sh_left <= 0.0:
+			sh_left = 10.0
+		if sh_left < 5.0:
+			var frac := clampf(sh_left / 5.0, 0.0, 1.0)
+			var flick := 0.45 + 0.55 * sin(_time * (26.0 if sh_left < 2.2 else 13.0))
+			energized = Kit.CYAN.lerp(Color("ffbe2e"), clampf((3.0 - sh_left) / 3.0, 0.0, 0.72)) * lerpf(0.25, 1.0, frac) * flick
+		else:
+			energized = Kit.CYAN
 	elif _sim.boosts.jump > 0 and p.air > .04:
 		energized = Color("7aff8d")
 	elif _sim.boosts.speed > 0 or p.rush > 0:
@@ -235,39 +244,70 @@ func _build_flag(side: int) -> void:
 	cloth.position = Vector3(1.18,3.116,0)
 	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	flag.add_child(cloth)
-	_flags.append({"node":flag,"fabric":fabric,"side":side})
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.28
+	cyl.bottom_radius = 0.44
+	cyl.height = 40.0
+	beam.mesh = cyl
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.albedo_color = Color(0.18, 0.68, 1.0, 0.28) if side == 1 else Color(1.0, 0.20, 0.32, 0.32)
+	beam.material_override = bmat
+	beam.position = Vector3(0.0, 22.0, 0.0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.visible = false
+	flag.add_child(beam)
+	_flags.append({"node":flag,"fabric":fabric,"beam":beam,"side":side})
 
 
 func _update_flags(camera: Camera3D, first: bool) -> void:
 	for data in _flags:
 		var flag: Node3D = data.node
+		var beam: MeshInstance3D = data.beam
 		data.fabric.set_shader_parameter("time",_time)
-		var owner = _sim.carrier(-data.side)
-		if owner == null:
-			var p := Vector3(0,0,_sim.track.base_z * data.side)
+		var f: Dictionary = _sim.flags[data.side]
+		var f_state: String = f.state
+		beam.visible = (f_state != "home")
+		if beam.visible:
+			var bp := 1.0 + 0.22 * sin(_time * 6.0)
+			beam.scale = Vector3(bp, 1.0, bp)
+		if f_state == "home":
+			var p := Vector3(0,0,_sim.track.flag_z * data.side)
 			var dx: Vector3 = p - _sim.player.pos
 			var out := camera.global_basis.z
 			var behind := out.dot(dx)
 			var dist: float = camera.global_position.distance_to(_sim.player.pos)
 			flag.visible = first or behind < 0 or behind > dist or (dx - out*behind).length() > 2.85
 			flag.global_transform = Transform3D(Basis(Vector3.UP, PI if data.side == 1 else 0.0),p)
-		elif owner.id == 0 and first:
-			# The held baton sits just outside the clear central view. Its
-			# trailing pennant uses the team colour and lightning emblem.
-			var hand := _fists[1]
-			var grip := hand.global_transform * Vector3(0,-.303,-.028)
-			var height := tan(deg_to_rad(camera.fov)*.5)
-			var basis := camera.global_basis.rotated(camera.global_basis.z,-.113)
-			var size := Vector3(.052,.071,.061) * height
+		elif f_state == "dropped":
 			flag.visible = true
-			flag.global_transform = Transform3D(basis.scaled_local(size),grip - basis.y*size.y*.65)
+			var dp: Vector3 = f.pos + Vector3(0.0, 0.28 + 0.16 * sin(_time * 4.2), 0.0)
+			flag.global_transform = Transform3D(Basis(Vector3.UP, _time * 1.6), dp)
 		else:
-			var rig := _rigs[owner.id]
-			flag.visible = rig.visible
-			var basis := rig.global_basis.rotated(rig.global_basis.z,-.143).rotated(rig.global_basis.x,-.063)
-			var size := Vector3.ONE * .665
-			var pos := rig.grip.global_position - basis.y * size.y * .65
-			flag.global_transform = Transform3D(basis.scaled_local(size), pos)
+			var owner = f.owner
+			if owner != null and owner.id == 0 and first:
+				# The held baton sits just outside the clear central view. Its
+				# trailing pennant uses the team colour and lightning emblem.
+				var hand := _fists[1]
+				var grip := hand.global_transform * Vector3(0,-.303,-.028)
+				var height := tan(deg_to_rad(camera.fov)*.5)
+				var basis := camera.global_basis.orthonormalized().rotated(camera.global_basis.z.normalized(),-.113)
+				var size := Vector3(.052,.071,.061) * height
+				flag.visible = true
+				flag.global_transform = Transform3D(basis.scaled_local(size),grip - basis.y*size.y*.65)
+			elif owner != null:
+				var rig := _rigs[owner.id]
+				flag.visible = rig.visible
+				var b_norm := rig.global_basis.orthonormalized()
+				var basis := b_norm.rotated(b_norm.z,-.143).rotated(b_norm.x,-.063)
+				var size := Vector3.ONE * .665
+				var pos := rig.grip.global_position - basis.y * size.y * .65
+				flag.global_transform = Transform3D(basis.scaled_local(size), pos)
+			else:
+				flag.visible = false
 
 
 func _update_items(camera: Camera3D) -> void:
@@ -363,6 +403,62 @@ func clad_burst(actor) -> void:
 		_spawn(pos, radial * (1.6 + _random.randf() * 2.0) + Vector3.UP * (2.6 + u * 3.2), 0.56 + _random.randf() * 0.25, 0.125, c1 if i % 2 == 0 else c2, 5.5)
 
 
+func zap_burst(actor) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	for i in 34:
+		var u := float(i) / 33.0
+		var angle := u * TAU * 3.5
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var pos: Vector3 = actor.pos + radial * (0.85 + 0.35 * sin(u * PI)) + Vector3.UP * (0.4 + u * 2.2)
+		var col: Color = Kit.CYAN if i % 2 == 0 else Kit.LEMON
+		_spawn(pos, radial * (2.0 + _random.randf() * 2.6) + Vector3.UP * (1.8 + _random.randf() * 2.6), 0.48 + _random.randf() * 0.28, 0.12, col, 4.0)
+
+
+func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+	var root_w := Node3D.new()
+	root_w.position = origin + Vector3.UP * 0.45
+	add_child(root_w)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.80
+	torus.outer_radius = 1.00
+	torus.rings = 28
+	torus.ring_segments = 10
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.92)
+	var ring_mesh := MeshInstance3D.new()
+	ring_mesh.mesh = torus
+	ring_mesh.material_override = ring_mat
+	ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_w.add_child(ring_mesh)
+	var dome := SphereMesh.new()
+	dome.radius = 0.92
+	dome.height = 1.15
+	dome.radial_segments = 24
+	dome.rings = 10
+	var dome_mat := StandardMaterial3D.new()
+	dome_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dome_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dome_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dome_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dome_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.36)
+	var dome_mesh := MeshInstance3D.new()
+	dome_mesh.mesh = dome
+	dome_mesh.material_override = dome_mat
+	dome_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_w.add_child(dome_mesh)
+	_waves.append({"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": max_radius, "tint": tint})
+	for i in 56:
+		var ang := TAU * float(i) / 56.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var col: Color = Kit.GOLD if i % 3 == 0 else (Kit.ICE if i % 3 == 1 else tint)
+		_spawn(origin + Vector3.UP * 0.55 + radial * 0.9, radial * (18.0 + _random.randf() * 14.0) + Vector3.UP * (1.2 + _random.randf() * 2.8), 0.45 + _random.randf() * 0.24, 0.14, col, 6.0)
+
+
 func burst(actor, count: int) -> void:
 	if actor == null or _sparks.is_empty():
 		return
@@ -416,6 +512,21 @@ func _update_effects(dt: float) -> void:
 		_sparkles.set_instance_color(n,spark.colour)
 		n += 1
 	_sparkles.visible_instance_count = n
+	for wi in range(_waves.size() - 1, -1, -1):
+		var w: Dictionary = _waves[wi]
+		w.t = float(w.t) + dt
+		var u := clampf(float(w.t) / float(w.dur), 0.0, 1.0)
+		var wn: Node3D = w.node
+		if u >= 1.0:
+			wn.queue_free()
+			_waves.remove_at(wi)
+			continue
+		var r := lerpf(1.0, float(w.max_r), 1.0 - pow(1.0 - u, 2.4))
+		wn.scale = Vector3(r, lerpf(1.0, 2.4, u), r)
+		var fade := pow(1.0 - u, 2.0)
+		var tc: Color = w.tint
+		w.ring_mat.albedo_color = Color(tc.r, tc.g, tc.b, 0.92 * fade)
+		w.dome_mat.albedo_color = Color(tc.r, tc.g, tc.b, 0.36 * fade)
 
 
 func _update_bolts() -> void:

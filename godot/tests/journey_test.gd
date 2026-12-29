@@ -52,7 +52,8 @@ func exercise():
 	key(KEY_W)
 	for i in 12:
 		app._process(0.1)
-	check(app.sim.player.pos.z < 380,"Physical W advances the player")
+	check(app.sim.player.pos.z < app.track.respawn_z - 15.0,"Physical W advances the player")
+	check(app.map_view != null and app.map_camera != null,"Overview 3D camera active in CTF")
 	key(KEY_F)
 	app._process(0.02)
 	check(app.sim.bolts.size() >= 1,"F fires a Bolt Blaster shot in CTF")
@@ -126,7 +127,7 @@ func exercise():
 	check(app.sim.boosts.speed < 45 and app.sim.boosts.speed>44,"Boost starts counting down")
 	key(KEY_V)
 	check(not app.prefs.first and app.camera.position.distance_to(app.sim.player.pos)>3,"Follow camera")
-	app.sim.teleport(0,-399)
+	app.sim.teleport(0, -app.track.flag_z + 1.0)
 	app._process(0.04)
 	check(app.sim.player.carry and is_equal_approx(app.yaw,PI),"Auto-turn at capture")
 	key(KEY_M)

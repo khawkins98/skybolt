@@ -22,6 +22,7 @@ var outfit_node: MeshInstance3D
 var hat_node: MeshInstance3D
 var cape_node: MeshInstance3D
 var cape_clasp_node: MeshInstance3D
+var stun_spiral: Node3D
 var armour := ShaderMaterial.new()
 var fabric := ShaderMaterial.new()
 var cape_fabric := ShaderMaterial.new()
@@ -34,13 +35,11 @@ var landing := 0.0
 var incoming := 0.0
 var wind := 0.0
 var _opacity := 1.0
-var _bubble_ko := false
 var _last_tier := -1
 var _last_charge := Color(-1, -1, -1)
 var _last_armor_tier := 0
 var _last_tool_key := ""
 var _cape_cloth := false
-var _gear := {"outfit": 0, "hat": 0, "cape": 0}
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
@@ -131,6 +130,39 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 	shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shield.visible = false
 	add_child(shield)
+	stun_spiral = Node3D.new()
+	stun_spiral.position = Vector3(0.0, 2.32, 0.0)
+	stun_spiral.visible = false
+	add_child(stun_spiral)
+	var swirl_ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.52
+	torus.outer_radius = 0.60
+	torus.rings = 16
+	torus.ring_segments = 8
+	swirl_ring.mesh = torus
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.albedo_color = Color(1.0, 0.91, 0.36, 0.85)
+	swirl_ring.material_override = ring_mat
+	swirl_ring.rotation = Vector3(0.24, 0.0, -0.18)
+	swirl_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stun_spiral.add_child(swirl_ring)
+	for si in 4:
+		var star := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.20, 0.20, 0.20)
+		star.mesh = box
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_color = Color("ffdb27") if si % 2 == 0 else Color("57faff")
+		star.material_override = smat
+		var ang := float(si) * PI * 0.5
+		star.position = Vector3(cos(ang) * 0.58, 0.08 * (1.0 if si % 2 == 0 else -1.0), sin(ang) * 0.58)
+		star.rotation = Vector3(0.6, ang, 0.5)
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stun_spiral.add_child(star)
 
 
 func _scarf(tint: Color) -> void:
@@ -167,7 +199,6 @@ func apply_gear(gear: Dictionary) -> void:
 	var o_idx := clampi(int(gear.get("outfit", 0)), 0, Kit.OUTFITS.size() - 1)
 	var h_idx := clampi(int(gear.get("hat", 0)), 0, Kit.HATS.size() - 1)
 	var c_idx := clampi(int(gear.get("cape", 0)), 0, Kit.CAPES.size() - 1)
-	_gear = {"outfit": o_idx, "hat": h_idx, "cape": c_idx}
 	if outfit_node:
 		if o_idx > 0:
 			if not _outfit_cache.has(o_idx):
@@ -345,7 +376,7 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		if a_tier > 0 and runner.armor_clad > 0.0:
 			var pulse := clampf(float(runner.armor_clad) / 0.9, 0.0, 1.0)
 			armor_glow = armor_glow.lerp(Kit.ARMOR_TIERS[a_tier].trim * 1.35, pulse)
-		var desired_charge := Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else armor_glow)
+		var desired_charge := (Color("4ceeff").lerp(Color("ffe85d"), 0.5 + 0.5 * sin(t * 28.0)) * 1.15) if runner.zapped > 0.0 else (Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else armor_glow))
 		if desired_charge != _last_charge:
 			_last_charge = desired_charge
 			armour.set_shader_parameter("charge", desired_charge)
@@ -383,7 +414,10 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		torso.position.y = .978 + bounce - .28 * sneaking
 		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking, -.088*sway, -.055*sway - .21*tilt)
 		helmet.rotation = Vector3(-torso.rotation.x*.79 + .026*breath, .09*sway + .28*tilt, .154*sin(t*4.2+who) if z else .027*sway)
-	if runner.stun > 0:
+	if runner.zapped > 0.0:
+		torso.rotation.z += 0.14 * sin(t * 36.0)
+		helmet.rotation.z += 0.36 * sin(t * 24.0)
+	elif runner.stun > 0:
 		helmet.rotation.z += .22 * sin(t*22.0)
 	if not z:
 		var blink := absf(fposmod(t+who,3.8)-1.9)
@@ -414,6 +448,10 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		if flung_now:
 			arm_swing = -1.6 + 0.5 * s
 			elbow = 0.2
+		elif runner.zapped > 0.0:
+			arm_swing = -0.35
+			arm_z = 0.55 * s
+			elbow = 0.35
 		elif z:
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)
@@ -457,11 +495,27 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		_contact(sim.track,p)
 	shield.visible = (not flung_now) and (ko or sim.shield(runner)) and fade > .75
 	if shield.visible:
-		if ko != _bubble_ko:
-			_bubble_ko = ko
-			layer.set_shader_parameter("tint", Color("ffca38") if ko else (Color("6cfaff") if runner.side == 1 else Color("ffc169")))
+		var base_tint := Color("ffca38") if ko else (Color("6cfaff") if runner.side == 1 else Color("ffc169"))
+		var sh_strength := 1.0
+		var sh_tint := base_tint
+		if not ko:
+			var left := maxf(float(sim.boosts.shield) if runner.side == 1 else 0.0, float(runner.safe))
+			if runner.dash > 0.0 and left <= 0.0:
+				left = 10.0
+			if left < 5.0:
+				var frac := clampf(left / 5.0, 0.0, 1.0)
+				var flick := 0.52 + 0.48 * sin(t * (26.0 if left < 2.2 else 13.0))
+				sh_strength = clampf(lerpf(0.18, 1.0, frac) * flick, 0.08, 1.0)
+				sh_tint = base_tint.lerp(Color("ffbe2e"), clampf((3.0 - left) / 3.0, 0.0, 0.72))
+		layer.set_shader_parameter("tint", sh_tint)
+		layer.set_shader_parameter("strength", sh_strength)
 		layer.set_shader_parameter("time", t * (2.6 if ko else 1.0))
 		shield.scale = Vector3.ONE * (1.0 + (.08 if ko else .018) * sin(t * (6.0 if ko else 8.0) + who))
+	if stun_spiral:
+		stun_spiral.visible = (not flung_now and not ko and runner.stun > 0.0)
+		if stun_spiral.visible:
+			stun_spiral.rotation = Vector3(0.22 * sin(t * 7.0), t * 9.5, 0.0)
+			stun_spiral.position.y = 2.32 + 0.09 * sin(t * 10.0)
 
 
 func pose_preview(t: float, yaw: float) -> void:
@@ -472,6 +526,8 @@ func pose_preview(t: float, yaw: float) -> void:
 		shadow.visible = false
 	if shield:
 		shield.visible = false
+	if stun_spiral:
+		stun_spiral.visible = false
 	if armor_overlay:
 		armor_overlay.visible = false
 	if held_tool:

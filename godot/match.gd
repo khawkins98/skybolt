@@ -17,9 +17,9 @@ const SUPER_SPEED := 17.6
 const CAPTURE_DISTANCE := 3.2
 const DASH_COOLDOWN := 2.4
 const BOLT_COOLDOWN := 0.55
-const BOLT_SPEED := 46.0
-const BOLT_LIFE := 0.85
-const BOLT_RADIUS := 1.45
+const BOLT_SPEED := 68.0
+const BOLT_LIFE := 1.45
+const BOLT_RADIUS := 1.75
 const ITEM_RESPAWN := 24.0
 const FORGE_COST := 15
 const BUFF_KEYS := ["speed", "shield", "jump"]
@@ -32,10 +32,10 @@ var explore := false
 var easy := true
 var runners: Array[Runner] = []
 var player: Runner
-var pad: Vector3
 var stars: Array[Dictionary]
 var items: Array[Dictionary]
 var bolts: Array[Dictionary] = []
+var flags: Dictionary = {}
 var boosts := {"speed": 0.0, "shield": 0.0, "jump": 0.0}
 var unlocked_gates: Dictionary = {}
 var defeated_bosses: Dictionary = {}
@@ -62,7 +62,6 @@ func _init(course: Track, rookie: bool = true) -> void:
 	mode = track.mode
 	spec = Mode.of(mode)
 	easy = rookie
-	pad = track.classroom
 	# Multiple replays may share the same procedural geometry, never pickup state.
 	stars = track.pickups.duplicate(true)
 	items = track.items.duplicate(true)
@@ -79,18 +78,38 @@ func _init(course: Track, rookie: bool = true) -> void:
 		actor.reset_to(actor.spawn)
 		runners.append(actor)
 	player = runners[0]
+	if mode == "flag":
+		player.max_hp = 4 if easy else 3
+		player.hp = player.max_hp
+		for i in range(1, runners.size()):
+			runners[i].max_hp = 3
+			runners[i].hp = 3
+	for fside in [1, -1]:
+		flags[fside] = {
+			"state": "home",
+			"owner": null,
+			"pos": Vector3(0.0, 0.0, float(fside) * track.flag_z),
+			"drop_timer": 0.0,
+			"lock_id": -1,
+			"lock_timer": 0.0,
+		}
 
 func _place_flag_runner(a: Runner) -> void:
 	var mirror := 1.0 if track.variant % 2 == 0 else -1.0
-	var bz: float = track.base_z
+	var rz: float = track.respawn_z
 	var roles := ["player","courier","scout","guard","scout","courier","patrol","guard"]
-	var lanes := [0.0,-52.0,52.0,0.0,0.0,52.0,0.0,0.0]
+	var lanes := [0.0,-Track.SIDE_LANE,Track.SIDE_LANE,0.0,0.0,Track.SIDE_LANE,0.0,0.0]
+	var respawns := [
+		Vector2(0.0, rz), Vector2(-3.5, rz - 1.5), Vector2(3.5, rz - 1.5), Vector2(0.0, rz - 3.5),
+		Vector2(0.0, -rz), Vector2(-3.5, -(rz - 1.5)), Vector2(3.5, -(rz - 1.5)), Vector2(0.0, -(rz - 3.5))
+	]
 	var starts := [
-		Vector2(0, bz - 7.0), Vector2(-4, bz - 6.0), Vector2(4, bz - 6.0), Vector2(2.4, bz - 11.0),
-		Vector2(0, 95.0), Vector2(4, -(bz - 6.0)), Vector2(0, -100.0), Vector2(-2, -(bz - 11.0))
+		Vector2(0.0, rz - 2.0), Vector2(-3.5, rz - 3.5), Vector2(3.5, rz - 3.5), Vector2(0.0, rz - 5.5),
+		Vector2(0.0, 45.0), Vector2(-3.5, -(rz - 3.5)), Vector2(0.0, -45.0), Vector2(0.0, -(rz - 5.5))
 	]
 	a.role = roles[a.id]
 	a.lane = lanes[a.id] * mirror
+	a.respawn = track.ground(respawns[a.id].x * mirror, respawns[a.id].y)
 	var start: Vector2 = starts[a.id]
 	a.spawn = track.ground(start.x * mirror, start.y)
 
@@ -130,14 +149,131 @@ func giant_zombie() -> Runner:
 		return runners[8]
 	return null
 
+func flag_world_pos(flag_side: int) -> Vector3:
+	if not flags.has(flag_side):
+		return Vector3(0.0, 0.0, float(flag_side) * track.flag_z)
+	var f: Dictionary = flags[flag_side]
+	if f.state == "carried" and f.owner != null:
+		return f.owner.pos
+	if f.state == "dropped":
+		return f.pos
+	return Vector3(0.0, 0.0, float(flag_side) * track.flag_z)
+
 func carrier(side: int) -> Runner:
+	if flags.has(-side):
+		var owner: Runner = flags[-side].owner
+		if owner != null and owner.side == side:
+			return owner
 	for a in runners:
-		if a.side == side and a.carry:
+		if a.side == side and a.carry and (a.held_flag == 0 or a.held_flag == -side):
 			return a
 	return null
 
+func _sync_flag_compat() -> void:
+	for a in runners:
+		if a.held_flag != 0 and not a.carry:
+			_return_flag_home(a.held_flag)
+		elif a.carry and a.held_flag == 0:
+			var fside := -a.side
+			if flags.has(fside) and flags[fside].owner == null:
+				_give_flag(fside, a)
+
+func _give_flag(flag_side: int, a: Runner) -> void:
+	if not flags.has(flag_side):
+		return
+	var f: Dictionary = flags[flag_side]
+	var prev: Runner = f.owner
+	if prev != null and prev != a:
+		prev.held_flag = 0
+		prev.carry = false
+	f.state = "carried"
+	f.owner = a
+	f.pos = a.pos
+	f.drop_timer = 0.0
+	f.lock_id = -1
+	f.lock_timer = 0.0
+	a.held_flag = flag_side
+	a.carry = true
+
+func _drop_flag(a: Runner, transfer_to: Runner = null) -> int:
+	var fside := a.held_flag if a.held_flag != 0 else (-a.side if a.carry else 0)
+	if fside == 0 or not flags.has(fside):
+		return 0
+	a.held_flag = 0
+	a.carry = false
+	if transfer_to != null and transfer_to.held_flag == 0 and not transfer_to.carry and transfer_to.stun <= 0.0 and transfer_to.away_from_ground <= 0.0:
+		_give_flag(fside, transfer_to)
+		return fside
+	var f: Dictionary = flags[fside]
+	f.state = "dropped"
+	f.owner = null
+	f.pos = track.ground(a.pos.x, a.pos.z)
+	f.drop_timer = 22.0
+	f.lock_id = a.id
+	f.lock_timer = 1.25
+	return fside
+
+func _return_flag_home(flag_side: int) -> void:
+	if not flags.has(flag_side):
+		return
+	var f: Dictionary = flags[flag_side]
+	var prev: Runner = f.owner
+	if prev != null:
+		prev.held_flag = 0
+		prev.carry = false
+	f.state = "home"
+	f.owner = null
+	f.pos = Vector3(0.0, 0.0, float(flag_side) * track.flag_z)
+	f.drop_timer = 0.0
+	f.lock_id = -1
+	f.lock_timer = 0.0
+
 func shield(a: Runner) -> bool:
 	return a.safe > 0 or a.dash > 0 or (a.side == 1 and boosts.shield > 0)
+
+func shield_bubble(a: Runner) -> bool:
+	return a.side == 1 and boosts.shield > 0.0
+
+func _ctf_heal_tick() -> void:
+	for a in runners:
+		if a.hp < a.max_hp:
+			if a.pos.z * float(a.side) >= track.flag_z + 10.0:
+				a.hp = a.max_hp
+				a.regen_wait = 0.0
+			elif a.regen_wait <= 0.0:
+				a.hp = mini(a.max_hp, a.hp + 1)
+				a.regen_wait = 5.0
+
+func _ctf_respawn_ko(victim: Runner, attacker: Runner, transfer_flag: bool) -> void:
+	var snatched := _drop_flag(victim, attacker if transfer_flag else null)
+	if snatched != 0 and attacker != null and attacker.held_flag == snatched:
+		attacker.safe = maxf(attacker.safe, 0.8)
+	victim.reset_to(victim.respawn)
+	victim.hp = victim.max_hp
+	victim.regen_wait = 0.0
+	victim.stun = 0.0
+	victim.zapped = 0.0
+	victim.safe = 2.5
+	victim.heading = 0.0 if victim.side == 1 else PI
+	var att_name := attacker.name if attacker != null else "a rival"
+	if victim == player:
+		cue.emit("ko_player", "Knocked out by %s! Back at Blue base!" % att_name, victim)
+	elif attacker == player:
+		tags += 1
+		coins += 4
+		cue.emit("ko_rival", "Knocked %s back to Red base! +4 coins!" % victim.name, victim)
+	else:
+		cue.emit("notice", "%s sent %s back to base!" % [att_name, victim.name], victim)
+
+func _damage_ctf(victim: Runner, amount: int, attacker: Runner, transfer_flag: bool) -> bool:
+	if mode != "flag":
+		return false
+	victim.hp = maxi(0, victim.hp - amount)
+	victim.regen_wait = 9.0
+	if victim.hp <= 0:
+		_ctf_respawn_ko(victim, attacker, transfer_flag)
+		return true
+	return false
 
 func teleport(x: float,z: float) -> void:
 	var open := track.height_at(x,z) > Track.VOID
@@ -176,7 +312,7 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 			_manual_swing(player)
 		if player.knocked_out:
 			_move(player, Vector2.ZERO, false, false, 0.0, step)
-			if not explore and mode == "run" and player.ko_timer >= 3.0 and active_encounter.get("kind", "") in ["jailbreak", "revive"]:
+			if not explore and mode == "run" and player.ko_timer >= 3.0 and active_encounter.get("kind", "") == "jailbreak":
 				encounter_correct()
 		else:
 			_move(player,move,jump,dash,float(spec.player_pace),step)
@@ -200,8 +336,9 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 						push_error("Unknown Skybolt mode: " + mode)
 			match mode:
 				"flag":
-					_flags()
+					_flags(step)
 					_separate_runners()
+					_ctf_heal_tick()
 				"run":
 					_separate_runners()
 					_race()
@@ -418,7 +555,7 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 			cue.emit("cloak", "Stealth Cloak! Invisible for 8s!" if is_p else ("%s grabbed Stealth Cloak!" % actor.name), actor)
 		"shockwave":
 			var hit := _shockwave(actor.pos, 18.0, actor.side, actor)
-			cue.emit("shock", ("Shockwave! Blasted %d rivals!" % hit if hit > 0 else "Shockwave pulse!") if is_p else ("%s triggered Shockwave!" % actor.name), actor)
+			cue.emit("shock", ("BLAST WAVE! Blasted %d rivals away!" % hit if hit > 0 else "BLAST WAVE! Pushes rivals back 18 m!") if is_p else ("%s triggered Blast Wave!" % actor.name), actor)
 		"aegis":
 			actor.safe = maxf(actor.safe, 6.0)
 			var blasted := blast_zombies(actor.pos, 22.0)
@@ -629,6 +766,8 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		pace *= 1.58
 	if a == player and mode == "run" and a.armor_tier > 0:
 		pace *= float(Kit.ARMOR_TIERS[clampi(a.armor_tier, 0, 4)].pace)
+	if a == player and mode == "flag" and a.carry:
+		pace *= 0.94
 	if a.crouch and a.dash <= 0:
 		pace *= 0.62
 	pace = minf(31.0, pace)
@@ -636,7 +775,9 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		pace = minf(38.0, pace * 2.1)
 		direction = Vector2(sin(a.heading),-cos(a.heading))
 	var speed_change := 175.0 if a.air == 0 else 112.0
-	if a.dash > 0 or a != player:
+	if a.blast_time > 0.0:
+		a.velocity = a.blast_vel * clampf(a.blast_time / 0.42, 0.25, 1.0)
+	elif a.dash > 0 or a != player:
 		a.velocity = direction * pace
 	else:
 		a.velocity = a.velocity.move_toward(direction * pace,speed_change * dt)
@@ -839,17 +980,17 @@ func _fire_bolt(a: Runner, dir: Vector2) -> bool:
 	if a.fire_cd > 0.0 or a.stun > 0.0 or a.knocked_out:
 		return false
 	var aim_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2(sin(a.heading), -cos(a.heading))
-	a.fire_cd = BOLT_COOLDOWN if a == player else (2.6 if (easy and a.side < 0) else 2.3)
+	a.fire_cd = BOLT_COOLDOWN if a == player else (2.2 if (easy and a.side < 0) else 1.9)
 	a.reveal_timer = 0.85
 	if a == player:
-		var best_dot := 0.965
+		var best_dot := 0.94
 		var assisted := aim_dir
 		for rival in runners:
 			if rival.side == a.side or rival.cloak > 0.0 or rival.knocked_out or rival.away_from_ground > 0.0:
 				continue
 			var delta := rival.flat() - a.flat()
 			var dist := delta.length()
-			if dist < 0.5 or dist > 38.0:
+			if dist < 0.5 or dist > 78.0:
 				continue
 			var to_rival := delta / dist
 			var dot := aim_dir.dot(to_rival)
@@ -907,37 +1048,34 @@ func _update_bolts(dt: float) -> void:
 		b.life = life
 
 func _bolt_hit(shooter: Runner, victim: Runner, dir: Vector2) -> void:
-	if easy and victim == player and not victim.carry:
-		victim.vy = 5.5
-		victim.air = 0.08
-		victim.safe = maxf(victim.safe, 2.0)
-		cue.emit("hit_player", "Zapped! Dash or duck into a bush!", victim)
+	if _damage_ctf(victim, 1, shooter, false):
 		return
-	var dropped := victim.carry
-	victim.carry = false
+	var dropped_side := _drop_flag(victim, null)
+	var dropped := dropped_side != 0
 	victim.cloak = 0.0
 	victim.hidden = false
-	victim.stun = (0.55 if easy else 0.85) if victim == player else 1.55
-	victim.safe = maxf(victim.safe, 2.2)
-	victim.vy = 7.2
-	victim.air = 0.12
-	_push_away(victim, dir, 4.5)
+	victim.stun = (1.05 if easy else 1.25) if victim == player else 1.8
+	victim.zapped = victim.stun
+	victim.safe = maxf(victim.safe, 1.5 if (easy and victim == player) else 2.0)
+	victim.vy = 6.2
+	victim.air = 0.10
+	_push_away(victim, dir, 3.8)
 	if dropped:
 		victim.resets += 1
 		if victim != player:
 			if victim.role == "courier" or victim.role == "scout":
-				victim.lane = [0.0, -52.0, 52.0][(victim.resets + victim.id) % 3]
+				victim.lane = [0.0, -Track.SIDE_LANE, Track.SIDE_LANE][(victim.resets + victim.id) % 3]
 			if victim.resets >= 3:
 				victim.safe = maxf(victim.safe, 6.0)
 				victim.rush = maxf(victim.rush, 4.5)
 	if shooter == player:
 		tags += 1
 		coins += 2
-		cue.emit("tag", "Flag saved! +2 coins!" if dropped else "Zapped %s! +2 coins!" % victim.name, victim)
+		cue.emit("tag", "Zapped! Flag dropped on the field! +2 coins!" if dropped else "Zapped %s! +2 coins!" % victim.name, victim)
 	elif victim == player:
-		cue.emit("hit_player", "Zapped by %s! Flag dropped!" % shooter.name if dropped else "Zapped by %s!" % shooter.name, victim)
+		cue.emit("hit_player", "Zapped by %s! Flag dropped!" % shooter.name if dropped else "Zapped by %s! Hide or blast back!" % shooter.name, victim)
 	elif dropped:
-		cue.emit("notice", "%s blasted the %s flag free!" % [shooter.name, "blue" if shooter.side == 1 else "red"], victim)
+		cue.emit("notice", "%s blasted the flag free!" % shooter.name, victim)
 	else:
 		cue.emit("blast", "", victim)
 
@@ -951,16 +1089,20 @@ func _shockwave(origin: Vector3, radius: float, team_side: int, caster: Runner) 
 		if diff.length() > radius:
 			continue
 		var dir := diff.normalized() if diff.length_squared() > 0.01 else Vector2(0.0, float(a.side))
-		if a.carry:
-			a.carry = false
+		if _damage_ctf(a, 1, caster, false):
+			hit += 1
+			continue
+		if _drop_flag(a, null) != 0:
 			a.resets += 1
 		a.cloak = 0.0
 		a.hidden = false
 		a.stun = 1.9
+		a.zapped = maxf(a.zapped, 1.4)
 		a.safe = maxf(a.safe, 2.4)
-		a.vy = 9.5
+		a.blast_vel = dir * 28.0
+		a.blast_time = 0.42
+		a.vy = 11.2
 		a.air = 0.14
-		_push_away(a, dir, 7.5)
 		if caster == player:
 			tags += 1
 			coins += 2
@@ -969,20 +1111,19 @@ func _shockwave(origin: Vector3, radius: float, team_side: int, caster: Runner) 
 	return hit
 
 func _tackle(attacker: Runner, victim: Runner) -> void:
-	if easy and victim == player and not victim.carry:
-		victim.safe = maxf(victim.safe, 2.2)
-		victim.vy = 6.5
-		victim.air = 0.1
-		cue.emit("hit_player", "Quick bounce! Keep running!", victim)
+	if _damage_ctf(victim, 1, attacker, true):
 		return
-	var dropped := victim.carry
+	var snatched := _drop_flag(victim, attacker)
+	var dropped := snatched != 0
+	var gave_to_attacker := dropped and attacker.held_flag == snatched
+	if gave_to_attacker:
+		attacker.safe = maxf(attacker.safe, 0.8)
 	var dir := victim.flat() - attacker.flat()
 	var push_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2(sin(attacker.heading), -cos(attacker.heading))
-	victim.carry = false
 	victim.cloak = 0.0
 	victim.hidden = false
-	victim.stun = (0.55 if easy else 0.75) if victim == player else 1.6
-	victim.safe = maxf(victim.safe, 2.5)
+	victim.stun = (0.60 if easy else 0.80) if victim == player else 1.6
+	victim.safe = maxf(victim.safe, 1.8 if (easy and victim == player) else 2.5)
 	victim.vy = 8.5
 	victim.air = 0.14
 	_push_away(victim, push_dir, 6.0)
@@ -990,26 +1131,26 @@ func _tackle(attacker: Runner, victim: Runner) -> void:
 		victim.resets += 1
 		if victim != player:
 			if victim.role == "courier" or victim.role == "scout":
-				victim.lane = [0.0, -52.0, 52.0][(victim.resets + victim.id) % 3]
+				victim.lane = [0.0, -Track.SIDE_LANE, Track.SIDE_LANE][(victim.resets + victim.id) % 3]
 			if victim.resets >= 3:
 				victim.safe = maxf(victim.safe, 6.0)
 				victim.rush = maxf(victim.rush, 4.5)
 	if attacker == player:
 		tags += 1
 		coins += 2
-		cue.emit("tag", "Dash-tackle! Flag saved! +2 coins!" if dropped else "Dash-tackled %s! +2 coins!" % victim.name, victim)
+		cue.emit("tag", ("Flag snatched! Run it home! +2 coins!" if gave_to_attacker else "Flag knocked loose! +2 coins!") if dropped else "Dash-tackled %s! +2 coins!" % victim.name, victim)
 	elif victim == player:
-		cue.emit("hit_player", "Tagged! %s tackled the flag free!" % attacker.name if dropped else "Tagged! Dash-tackled by %s!" % attacker.name, victim)
+		cue.emit("hit_player", "%s took the flag! Chase them down!" % attacker.name if gave_to_attacker else ("Flag knocked loose by %s!" % attacker.name if dropped else "Tackled by %s! Dash or blast back!" % attacker.name), victim)
 	elif dropped:
-		cue.emit("notice", "%s tackled the %s flag free!" % [attacker.name, "blue" if attacker.side == 1 else "red"], victim)
+		cue.emit("notice", "%s snatched the flag!" % attacker.name if gave_to_attacker else "%s knocked the flag loose!" % attacker.name, victim)
 	else:
 		cue.emit("blast", "", victim)
 
 func _flag_bot(a: Runner, dt: float) -> void:
 	var defending := a.role == "guard" or a.role == "patrol"
 	var mate := carrier(a.side)
-	var bz: float = track.base_z
-	var target := Vector2(0, -a.side * bz)
+	var fz: float = track.flag_z
+	var target := Vector2(0, -a.side * fz)
 	var danger := false
 	var thief: Runner = null
 	var thief_dist := INF
@@ -1022,10 +1163,10 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			continue
 		var distance := a.flat().distance_to(rival.flat())
 		var seen := _can_see(a, rival)
-		var carrier_beacon: bool = rival.carry and rival.cloak <= 0.0 and not rival.hidden and distance <= 120.0
+		var carrier_beacon: bool = rival.carry and rival.cloak <= 0.0 and not rival.hidden and distance <= 180.0
 		if seen and a.pos.z * a.side < 0 and distance < 5.2:
 			danger = true
-		if seen and not shield(rival) and distance >= 5.0 and distance <= 22.0 and distance < opp_dist:
+		if seen and not shield(rival) and distance >= 3.0 and distance <= 34.0 and distance < opp_dist:
 			opp_dist = distance
 			opp_target = rival
 		if defending:
@@ -1033,21 +1174,29 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			if not ((seen and on_guard_turf) or carrier_beacon):
 				continue
 		else:
-			var chase_carrier: bool = rival.carry and distance <= 48.0 and (seen or carrier_beacon)
+			var chase_carrier: bool = (rival.carry or rival.held_flag == a.side) and distance <= 90.0 and (seen or carrier_beacon)
 			var intruding: bool = rival.pos.z * a.side > 0.0 and distance < 18.0 and seen
 			if not (chase_carrier or intruding):
 				continue
 		# Guards predict a carrier's position; couriers stay focused on flags.
-		var priority := distance - (90.0 if rival.carry else 0.0)
+		var priority := distance - (110.0 if rival.held_flag == a.side else (90.0 if rival.carry else 0.0))
 		if priority < best:
 			best = priority
 			thief = rival
 			thief_dist = distance
 	var lane := a.lane
 	var sprint := false
-	if a.carry:
-		target = Vector2(0, a.side * bz)
+	var own_flag: Dictionary = flags[a.side]
+	var opp_flag: Dictionary = flags[-a.side]
+	if a.held_flag != 0:
+		target = Vector2(0, a.side * fz)
 		lane = 0.0
+	elif own_flag.state == "dropped" and (defending or a.flat().distance_to(Vector2(own_flag.pos.x, own_flag.pos.z)) <= 95.0):
+		target = Vector2(own_flag.pos.x, own_flag.pos.z)
+		lane = _lane_of(target.x)
+	elif opp_flag.state == "dropped" and not defending:
+		target = Vector2(opp_flag.pos.x, opp_flag.pos.z)
+		lane = _lane_of(target.x)
 	elif thief != null:
 		a.alert = 1.0
 		a.last_seen = thief.flat()
@@ -1056,11 +1205,13 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			player.spotted = maxf(player.spotted, 0.35)
 		target = thief.flat() + thief.velocity.limit_length(22.0) * 0.17
 		lane = _lane_of(target.x)
-		if thief_dist >= 6.0 and thief_dist <= 28.0 and a.fire_cd <= 0.0 and not shield(thief) and _has_los(a.flat(), thief.flat()):
-			var to_thief := (thief.flat() - a.flat()).normalized()
-			var spread := sin(elapsed * 7.3 + float(a.id) * 2.1) * (0.14 if (easy and a.side < 0) else 0.06)
+		if thief_dist >= 3.0 and thief_dist <= 44.0 and a.fire_cd <= 0.0 and not shield(thief) and _has_los(a.flat(), thief.flat()):
+			var lead_t := clampf(thief_dist / BOLT_SPEED, 0.0, 0.35)
+			var aim_pt := thief.flat() + thief.velocity * (lead_t * (0.55 if (easy and a.side < 0) else 0.75))
+			var to_thief := (aim_pt - a.flat()).normalized()
+			var spread := sin(elapsed * 7.3 + float(a.id) * 2.1) * (0.06 if (easy and a.side < 0) else 0.04)
 			_fire_bolt(a, to_thief.rotated(spread))
-		if thief_dist < 8.5 and a.cooldown <= 0.0 and not shield(thief) and (a.side == 1 or not easy or thief.carry):
+		if thief_dist < 9.0 and a.cooldown <= 0.0 and not shield(thief):
 			sprint = true
 	elif defending and a.search_timer > 0.0:
 		a.alert = 0.5
@@ -1070,20 +1221,22 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			a.search_timer = maxf(0.0, a.search_timer - dt * 2.5)
 	elif defending:
 		a.alert = 0.0
-		var post := 100.0 if a.role == "patrol" else (bz - 62.0)
+		var post := 42.0 if a.role == "patrol" else (fz - 22.0)
 		var sweep_x := 18.0 * sin(elapsed * 0.42 + float(a.id)) if a.role == "patrol" else 6.0 * sin(elapsed * 0.52)
 		target = Vector2(sweep_x, a.side * (post + 18.0 * sin(elapsed * 0.18)))
 		lane = 0.0
 	else:
 		a.alert = 0.0
 		if opp_target != null and a.fire_cd <= 0.0 and _has_los(a.flat(), opp_target.flat()):
-			var to_opp := (opp_target.flat() - a.flat()).normalized()
-			var spread := sin(elapsed * 7.3 + float(a.id) * 2.1) * (0.14 if (easy and a.side < 0) else 0.06)
+			var opp_lead_t := clampf(opp_dist / BOLT_SPEED, 0.0, 0.35)
+			var opp_aim := opp_target.flat() + opp_target.velocity * (opp_lead_t * (0.55 if (easy and a.side < 0) else 0.75))
+			var to_opp := (opp_aim - a.flat()).normalized()
+			var spread := sin(elapsed * 7.3 + float(a.id) * 2.1) * (0.06 if (easy and a.side < 0) else 0.04)
 			_fire_bolt(a, to_opp.rotated(spread))
 		if mate:
 			# Screen the route home. A courier near the carrier peels off to escort.
 			target = Vector2(mate.pos.x + 2.5 * wing, mate.pos.z + 11.0 * a.side)
-			target.y = clampf(target.y, -(bz - 10.0), bz - 10.0)
+			target.y = clampf(target.y, -(fz - 10.0), fz - 10.0)
 			lane = _lane_of(mate.pos.x)
 	var next := _waypoint(a,target,lane)
 	var direction := next-a.flat()
@@ -1099,10 +1252,11 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			if offset.length_squared() < 4.0:
 				direction.x += (signf(offset.x) if absf(offset.x)>0.01 else wing)*0.63
 		direction = direction.normalized()
-	a.target = target
-	var pace := 10.6 if defending else 13.8
+	var pace := 11.4 if defending else 13.8
+	if thief != null and thief == player:
+		pace = 15.2 if thief.carry else 14.2
 	if easy and a.side < 0:
-		pace *= 0.8
+		pace *= 0.92
 	if a.carry:
 		pace *= 1.12
 	var hurdle := a.air == 0 and _approaching_hurdle(a,direction,4.0)
@@ -1124,14 +1278,20 @@ func _waypoint(a: Runner, goal: Vector2, preferred: float) -> Vector2:
 	# All three open lanes meet at each island's transverse street. Keep AI
 	# off the cliff edges and choose a crossing before turning towards a rival.
 	var bz: float = track.base_z
+	var fz: float = track.flag_z
 	var here := a.flat()
 	var lane := _lane_of(here.x)
 	var direction := signf(goal.y - here.y)
 	var street := float(track.zones[track.zone_index(here.y)].z)
-	if absf(here.y) > bz - 14.0:
+	if absf(here.y) > fz - 14.0:
 		street = signf(here.y) * (bz - 4.0)
-	if absf(here.y) > bz - 12.0 and signf(goal.y) == signf(here.y) and absf(goal.y) >= bz - 5.0:
-		return Vector2(goal.x, signf(goal.y) * (bz - 4.0) if absf(here.x) > 2.0 else goal.y)
+	if absf(here.y) > fz - 12.0 and signf(goal.y) == signf(here.y) and absf(goal.y) >= fz - 5.0:
+		if absf(here.x) <= 8.0:
+			return goal
+		var walk_z := signf(goal.y) * (bz - 4.0)
+		if absf(here.y - walk_z) > 3.5:
+			return Vector2(lane, walk_z)
+		return Vector2(goal.x, walk_z)
 	if here.distance_squared_to(goal) < 225.0:
 		return goal
 	if absf(here.y - street) < 2.5 and absf(preferred - here.x) > 0.58:
@@ -1140,37 +1300,68 @@ func _waypoint(a: Runner, goal: Vector2, preferred: float) -> Vector2:
 		return Vector2(lane,street)
 	return Vector2(lane,here.y + direction*12.0)
 
-func _flags() -> void:
+func _flags(step: float) -> void:
+	_sync_flag_compat()
+	for fside in [1, -1]:
+		var f: Dictionary = flags[fside]
+		if float(f.lock_timer) > 0.0:
+			f.lock_timer = maxf(0.0, float(f.lock_timer) - step)
+			if float(f.lock_timer) <= 0.0:
+				f.lock_id = -1
+		if f.state == "dropped":
+			f.drop_timer = maxf(0.0, float(f.drop_timer) - step)
+			if float(f.drop_timer) <= 0.0:
+				_return_flag_home(fside)
+			else:
+				var fpos2 := Vector2(f.pos.x, f.pos.z)
+				for a in runners:
+					if a.held_flag != 0 or a.away_from_ground > 0.0 or a.stun > 0.0:
+						continue
+					if a.id == int(f.lock_id) and float(f.lock_timer) > 0.0:
+						continue
+					if a.flat().distance_to(fpos2) <= 3.0 and absf(a.pos.y - f.pos.y) <= 2.2:
+						_give_flag(fside, a)
+						a.safe = 0.65 if a == player else 1.2
+						var fname := "blue" if fside == 1 else "red"
+						cue.emit("grab" if a == player else "notice", ("Picked up the %s flag! Run to blue base!" % fname) if a == player else ("%s picked up the %s flag!" % [a.name, fname]), a)
+						break
 	# A team-mate who arrived first can relay the stolen flag to the player.
 	# This keeps a slower courier involved without interrupting home defence.
 	var courier := carrier(1)
-	if courier and courier != player and courier.pos.z < -track.base_z * 0.35 and player.stun <= 0:
+	if courier and courier != player and courier.held_flag == -1 and player.held_flag == 0 and courier.pos.z < -track.flag_z * 0.35 and player.stun <= 0:
 		if player.away_from_ground <= 0 and courier.pos.distance_to(player.pos) < 6.0:
-			courier.carry = false
-			player.carry = true
-			player.safe = 3.2
-			player.rush = 4.0
+			_give_flag(-1, player)
+			player.safe = 0.85
 			cue.emit("grab",courier.name+" passed you the flag! Head home!",player)
 	for a in runners:
 		if a.stun > 0 or a.away_from_ground > 0 or absf(a.pos.x) > CAPTURE_DISTANCE:
 			continue
-		if a.carry and a.flat().distance_to(Vector2(0,a.side*track.base_z)) < CAPTURE_DISTANCE:
-			a.carry = false
-			a.score += 1
-			a.resets = 0
-			if a.side == 1:
-				blue += 1
+		if a.held_flag != 0 and a.flat().distance_to(Vector2(0, a.side * track.flag_z)) < CAPTURE_DISTANCE:
+			if a.held_flag == -a.side:
+				_return_flag_home(-a.side)
+				a.score += 1
+				a.resets = 0
+				if a.side == 1:
+					blue += 1
+				else:
+					red += 1
+				done = maxi(blue, red) == 2
+				if done:
+					return
+				cue.emit("score" if a.side == 1 else "notice", a.name + " scores for " + ("Blue!" if a.side == 1 else "Red!"), a)
 			else:
-				red += 1
-			done = maxi(blue,red) == 2
-			if done:
-				return
-			cue.emit("score" if a.side == 1 else "notice",a.name+" scores for "+("Blue!" if a.side == 1 else "Red!"),a)
-		elif not carrier(a.side) and a.flat().distance_to(Vector2(0,-a.side*track.base_z)) < CAPTURE_DISTANCE:
-			a.carry = true
-			a.safe = 1.8
-			a.rush = 4.0
-			cue.emit("grab" if a == player else "notice","Flag secured! Head home!" if a == player else a.name+" took the "+("red" if a.side == 1 else "blue")+" flag!",a)
+				_return_flag_home(a.side)
+				if a == player:
+					coins += 5
+					cue.emit("score", "Blue flag returned! +5 coins!", a)
+				else:
+					cue.emit("notice", "%s returned the %s flag!" % [a.name, "blue" if a.side == 1 else "red"], a)
+		elif flags[-a.side].state == "home" and a.held_flag == 0 and a.flat().distance_to(Vector2(0, -a.side * track.flag_z)) < CAPTURE_DISTANCE:
+			_give_flag(-a.side, a)
+			a.safe = 0.65 if a == player else 1.5
+			if a != player:
+				a.rush = 2.5
+			cue.emit("grab" if a == player else "notice", "Flag secured! Head home!" if a == player else a.name + " took the " + ("red" if a.side == 1 else "blue") + " flag!", a)
 	for a in runners:
 		if a.stun > 0 or a.away_from_ground > 0:
 			continue
@@ -1180,20 +1371,19 @@ func _flags() -> void:
 			if absf(a.pos.y - rival.pos.y) > 1.8:
 				continue
 			var contact_dist := a.flat().distance_to(rival.flat())
-			if a.dash > 0.0 and contact_dist <= (2.3 if a == player else 1.7):
+			if a.dash > 0.0 and contact_dist <= (2.35 if a == player else 2.1):
 				_tackle(a, rival)
 				continue
-			if shield(a) and contact_dist <= 2.25:
+			if shield_bubble(a) and contact_dist <= 2.25:
 				_shield_bump(a, rival)
 				continue
-			if absf(a.pos.y-rival.pos.y) > 1.7 or contact_dist > (1.95 if a == player else 1.4):
+			if a.carry:
 				continue
-			if rival.pos.z*a.side <= 0 and not (a == player and rival.carry):
+			if absf(a.pos.y - rival.pos.y) > 1.7 or contact_dist > (2.05 if a == player else 1.85):
 				continue
-			# Rookie protects empty-handed players on quick tags, while flag carriers can still be caught.
-			if easy and rival == player and not rival.carry:
+			if rival.pos.z * a.side <= 0 and not rival.carry:
 				continue
-			_tag(a,rival)
+			_tag(a, rival)
 
 func _shield_bump(owner: Runner, rival: Runner) -> void:
 	var diff := rival.flat() - owner.flat()
@@ -1205,27 +1395,35 @@ func _shield_bump(owner: Runner, rival: Runner) -> void:
 	cue.emit("shield_bump", "Shield bump!" if owner == player else "", rival)
 
 func _tag(a: Runner, rival: Runner) -> void:
+	if _damage_ctf(rival, 1, a, true):
+		return
+	var snatched := _drop_flag(rival, a)
+	var dropped := snatched != 0
+	var gave_to_tagger := dropped and a.held_flag == snatched
+	if gave_to_tagger:
+		a.safe = maxf(a.safe, 0.8)
 	if a == player:
 		tags += 1
-		cue.emit("tag","Blue flag saved!" if rival.carry else "Tagged "+rival.name+"!",a)
+		if gave_to_tagger:
+			cue.emit("tag", "Blue flag recovered! Carry it to blue base!" if snatched == 1 else "Flag snatched! Run it home!", a)
+		else:
+			cue.emit("tag", "Flag knocked loose!" if dropped else "Tagged " + rival.name + "!", a)
 	elif rival == player:
-		cue.emit("hit_player", "Caught by %s! Red flag returned!" % a.name if rival.carry else "Tagged! Try a bush or blast with Left-click / F!", rival)
-	elif rival.carry:
-		cue.emit("notice",a.name+" saved the "+("blue" if a.side == 1 else "red")+" flag!",a)
+		cue.emit("hit_player", "%s took the flag! Chase them down!" % a.name if gave_to_tagger else ("Flag dropped! Chase %s!" % a.name if dropped else "Tagged by %s! Hide in a bush or blast back!" % a.name), rival)
+	elif dropped:
+		cue.emit("notice", "%s snatched the flag!" % a.name if gave_to_tagger else "%s knocked the flag loose!" % a.name, a)
 	rival.resets += 1
 	if rival == player and easy:
 		var push_diff := rival.flat() - a.flat()
 		var push_dir := push_diff.normalized() if push_diff.length_squared() > 0.001 else Vector2(0.0, float(rival.side))
-		rival.carry = false
 		rival.cloak = 0.0
 		rival.hidden = false
-		_push_away(rival, push_dir, 5.5)
-		rival.safe = 2.5
-		rival.stun = 0.55
-		rival.vy = 7.0
-		rival.air = 0.1
+		_push_away(rival, push_dir, 7.5)
+		rival.safe = 1.8
+		rival.stun = 0.65
+		rival.vy = 7.5
+		rival.air = 0.12
 		return
-	rival.carry = false
 	rival.cloak = 0.0
 	rival.hidden = false
 	rival.stun = 0.65
@@ -1243,8 +1441,8 @@ func _tag(a: Runner, rival: Runner) -> void:
 	else:
 		var lane := _lane_of(rival.pos.x)
 		if rival.role == "courier" or rival.role == "scout":
-			rival.lane = [0.0,-52.0,52.0][(rival.resets+rival.id)%3]
-		rival.reset_to(track.ground(lane,z))
+			rival.lane = [0.0, -Track.SIDE_LANE, Track.SIDE_LANE][(rival.resets + rival.id) % 3]
+		rival.reset_to(track.ground(lane, z))
 
 func _zombie_pace(a: Runner) -> float:
 	# Slow shamblers climb gently across districts and never match player boosts.
@@ -1504,7 +1702,7 @@ func _separate_runners() -> void:
 				b.pos.z += dir.y * total
 
 func encounter_correct() -> Dictionary:
-	var res := {"cleared": false, "revived_name": "", "boss_defeated": "", "bonus_coins": 0}
+	var res := {"revived_name": "", "boss_defeated": "", "bonus_coins": 0}
 	if active_encounter.is_empty():
 		return res
 	var kind: String = active_encounter.kind
@@ -1515,7 +1713,6 @@ func encounter_correct() -> Dictionary:
 		res.revived_name = free_jailed_mate()
 		blast_zombies(player.pos, 26.0)
 		return res
-	res.cleared = true
 	match kind:
 		"barrier":
 			unlocked_gates[gate] = true
@@ -1539,7 +1736,7 @@ func encounter_correct() -> Dictionary:
 			_revive_all_mates()
 			player.safe = maxf(player.safe, 3.5)
 			blast_zombies(player.pos, 26.0)
-		"jailbreak", "revive":
+		"jailbreak":
 			player.revive()
 			player.safe = maxf(player.safe, 5.0)
 			_revive_all_mates()

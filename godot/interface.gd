@@ -256,7 +256,7 @@ func lobby():
 	draw_set_transform(margin)
 	var flag_spec: Dictionary = Mode.of("flag")
 	var run_spec: Dictionary = Mode.of("run")
-	lobby_card("play_flag", flag_spec.title, "Explore  •  800 m arena" if g.exploring else flag_spec.subtitle, 364.0, Color("136de4"), CYAN, 0)
+	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, 364.0, Color("136de4"), CYAN, 0)
 	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, 478.0, Color("104e9e"), GREEN, 1)
 	lobby_card("store", "Outfit Store", "Try on outfits, hats & wings", 592.0, Color("0a7a78"), GOLD, 2)
 	btn("controls","Controls",30,728,175,56,"dark",23)

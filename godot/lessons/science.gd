@@ -289,67 +289,6 @@ func portrait(kind:String,x:float,y:float) -> void:
 				line(x,y-22,x,y+34,INK)
 				for d in [-1,1]:
 					dot(x+d*13,y,6,SUN)
-		"Grasshopper":
-			line(x-31,y+27,x-11,y-22,INK,6)
-			line(x-11,y-22,x+9,y+19,INK,6)
-			line(x+10,y+5,x+23,y+29,SEA,6)
-			oval(x,y,39,14,SEA)
-			dot(x+27,y-10,15,LEAF)
-			line(x+28,y-20,x+38,y-37,INK,3)
-			dot(x+32,y-15,4,INK)
-		"Snake":
-			u.draw_arc(Vector2(x-12,y+7),26,0,PI*1.45,26,SEA,15,true)
-			line(x+14,y+7,x+14,y-11,SEA,15)
-			oval(x+20,y-12,20,16,SEA)
-			dot(x+24,y-18,5,WHITE)
-			dot(x+25,y-18,3,INK)
-			line(x+35,y-10,x+50,y-10,PINK,3)
-		"Tadpole":
-			tri(x-40,y-20,x-34,y+19,x+4,y,BLUE)
-			oval(x+14,y,29,21,SEA)
-			dot(x+29,y-6,5,WHITE)
-			dot(x+29,y-6,3,INK)
-		"Bat":
-			for d in [-1,1]:
-				tri(x+d*12,y-8,x+d*65,y-36,x+d*35,y+19,INK)
-				tri(x+d*12,y-8,x+d*35,y+19,x+d*5,y+9,INK)
-				tri(x+d*8,y,x+d*9,y-38,x+d*25,y-7,INK)
-			dot(x,y,23,INK)
-			for d in [-1,1]: dot(x+d*9,y,4,WHITE)
-		"Hawk","Eagle","Robin","Bird":
-			var bird := kind in ["Robin","Bird"]
-			oval(x,y+5,35,32,ORANGE if bird else WOOD)
-			if kind=="Eagle":
-				for d in [-1,1]:
-					for i in 4:
-						line(x+d*18,y,x+d*(70-i*8),y-36+i*16,WOOD,11)
-			else:
-				oval(x-21,y+7,23,14,WOOD if bird else INK)
-			dot(x+18,y-18,23,WOOD if bird else WHITE)
-			tri(x+34,y-23,x+54,y-13,x+34,y-10,SUN)
-			dot(x+24,y-24,4,INK)
-		_:
-			var face: Color = {"Fox":ORANGE,"Mouse":GREY,"Frog":LEAF,"Owl":WOOD}.get(kind,Color("eed4ad"))
-			for d in [-1,1]:
-				if kind=="Rabbit":
-					oval(x+18*d,y-37,12,30,face)
-					oval(x+18*d,y-38,5,19,PINK)
-				elif kind in ["Fox","Owl"]:
-					tri(x+d*9,y-18,x+d*38,y-46,x+d*38,y,face)
-				else:
-					dot(x+d*24,y-19,19,face)
-					if kind=="Mouse": dot(x+d*24,y-19,11,PINK)
-			oval(x,y+4,39,33,face)
-			for d in [-1,1]:
-				if kind in ["Frog","Owl"]: dot(x+d*18,y-(22 if kind=="Frog" else 6),13,WHITE)
-				dot(x+d*18,y-(22 if kind=="Frog" else 6),5,INK)
-			if kind=="Frog":
-				line(x-14,y+7,x+14,y+7,INK,3)
-			elif kind=="Owl":
-				tri(x-7,y+6,x+7,y+6,x,y+19,SUN)
-			else:
-				oval(x,y+14,21,14,WHITE)
-				oval(x,y+9,8,5,INK)
 
 func food(chain:bool) -> void:
 	var all_chains := [["Grass","Rabbit","Fox"],["Seeds","Mouse","Owl"],["Grass","Grasshopper","Frog","Snake"]]

@@ -10,7 +10,6 @@ var slot := 0
 var effects := {}
 var clips := {}
 var reader := ""
-var quiet := false
 var prompt_texts: Dictionary = {}
 var prompt_clip: AudioStream
 var blend_clip: AudioStream
@@ -42,10 +41,10 @@ func setup(profile: Dictionary):
 		s.volume_db = -4.5
 		add_child(s)
 		mixer.append(s)
-	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"bolt":[1420,380,0.13],"shock":[240,58,0.36],"slash":[2100,360,0.18],"smash":[340,58,0.26]}
+	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"bolt":[1420,380,0.13],"shock":[240,58,0.36],"slash":[2100,360,0.18],"smash":[340,58,0.26],"hit":[380,75,0.24]}
 	for k in specs:
 		var args = specs[k]
-		effects[k] = sweep(args, 22000.0 if k in ["slash", "smash"] else 15000.0)
+		effects[k] = sweep(args, 22000.0 if k in ["slash", "smash", "hit", "shock"] else 15000.0)
 	effects["cloak"] = chime([[440.0, 0.0, 0.14], [659.25, 0.05, 0.18], [987.77, 0.10, 0.22]])
 	effects["armor_clad"] = chime([
 		[415.0, 0.0, 0.07], [830.0, 0.0, 0.06],
@@ -58,6 +57,8 @@ func setup(profile: Dictionary):
 	effects["pickaxe_get"] = chime([[330.0, 0.0, 0.12], [659.25, 0.06, 0.16], [987.77, 0.11, 0.22]])
 	effects["armor_block"] = chime([[880.0, 0.0, 0.12], [1318.5, 0.03, 0.18], [587.33, 0.05, 0.16]])
 	effects["shield_bump"] = chime([[380.0, 0.0, 0.09], [760.0, 0.04, 0.14], [1140.0, 0.08, 0.16]])
+	effects["zap"] = chime([[1320.0, 0.0, 0.06], [960.0, 0.04, 0.06], [1220.0, 0.08, 0.07], [640.0, 0.13, 0.14], [420.0, 0.19, 0.18]])
+	effects["ko"] = chime([[520.0, 0.0, 0.10], [390.0, 0.08, 0.12], [260.0, 0.16, 0.22]])
 	effects["reward"] = chime([[523.25, 0.0, 0.16], [659.25, 0.07, 0.18], [783.99, 0.14, 0.22], [1046.5, 0.21, 0.28]])
 	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
 	sync(false)
@@ -111,7 +112,6 @@ func chime(notes: Array) -> AudioStreamWAV:
 	return clip
 
 func sync(dim: bool):
-	quiet = dim
 	music.volume_db = -20 if dim else -11
 	if settings.muted or not settings.music:
 		music.stop()

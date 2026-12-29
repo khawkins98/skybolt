@@ -24,15 +24,22 @@ var pad_lock := 0.0
 var last_pad := Vector2.INF
 var last_safe := Vector3.ZERO
 var spawn := Vector3.ZERO
+var respawn := Vector3.ZERO
 var score := 0
 var resets := 0
 var carry := false
+var held_flag := 0
+var zapped := 0.0
+var max_hp := 4
+var hp := 4
+var regen_wait := 0.0
+var blast_vel := Vector2.ZERO
+var blast_time := 0.0
 var zombie := false
 var giant := false
 var lane := 0.0
 var role := ""
 var stalled := 0.0
-var target := Vector2.ZERO
 var knocked_out := false
 var ko_timer := 0.0
 var magnet := 0.0
@@ -63,6 +70,7 @@ func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	side = 1 if id < 4 else -1
 	heading = 0.0 if side == 1 else PI
 	spawn = start
+	respawn = start
 	reset_to(start)
 
 func reset_to(spot: Vector3) -> void:
@@ -90,6 +98,9 @@ func reset_to(spot: Vector3) -> void:
 	search_timer = 0.0
 	reveal_timer = 0.0
 	swing = 0.0
+	zapped = 0.0
+	blast_vel = Vector2.ZERO
+	blast_time = 0.0
 
 func revive() -> void:
 	knocked_out = false
@@ -120,6 +131,11 @@ func flat() -> Vector2:
 
 func advance_timers(dt: float) -> void:
 	stun = maxf(0.0, stun - dt)
+	zapped = maxf(0.0, zapped - dt)
+	regen_wait = maxf(0.0, regen_wait - dt)
+	blast_time = maxf(0.0, blast_time - dt)
+	if blast_time <= 0.0:
+		blast_vel = Vector2.ZERO
 	safe = maxf(0.0, safe - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	dash = maxf(0.0, dash - dt)
