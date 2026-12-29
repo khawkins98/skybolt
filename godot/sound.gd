@@ -25,7 +25,7 @@ var _praise_idx := 0
 
 func setup(profile: Dictionary):
 	settings = profile
-	for key in ["music","welcome","flag","run","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry","good_job","awesome","try_again"]:
+	for key in ["music","welcome","flag","run","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry","good_job","awesome","try_again","iron_armor","gold_armor","diamond_armor","netherite_armor","sword","pickaxe"]:
 		clips[key] = load("res://assets/audio/"+key+".mp3")
 	add_child(music)
 	add_child(speaker)
@@ -39,20 +39,31 @@ func setup(profile: Dictionary):
 	speaker.volume_db = -0.5
 	for i in 8:
 		var s := AudioStreamPlayer.new()
-		s.volume_db = -8
+		s.volume_db = -4.5
 		add_child(s)
 		mixer.append(s)
-	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"bolt":[1420,380,0.13],"shock":[240,58,0.36]}
+	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"bolt":[1420,380,0.13],"shock":[240,58,0.36],"slash":[2100,360,0.18],"smash":[340,58,0.26]}
 	for k in specs:
 		var args = specs[k]
-		effects[k] = sweep(args)
+		effects[k] = sweep(args, 22000.0 if k in ["slash", "smash"] else 15000.0)
 	effects["cloak"] = chime([[440.0, 0.0, 0.14], [659.25, 0.05, 0.18], [987.77, 0.10, 0.22]])
+	effects["armor_clad"] = chime([
+		[415.0, 0.0, 0.07], [830.0, 0.0, 0.06],
+		[523.25, 0.08, 0.08], [1046.5, 0.08, 0.07],
+		[659.25, 0.16, 0.09], [1318.5, 0.16, 0.08],
+		[587.33, 0.24, 0.24], [880.0, 0.24, 0.26], [1174.66, 0.24, 0.30], [1760.0, 0.24, 0.36],
+	])
+	effects["forge"] = effects["armor_clad"]
+	effects["sword_get"] = chime([[740.0, 0.0, 0.12], [1108.73, 0.04, 0.16], [1479.98, 0.08, 0.22], [2217.46, 0.12, 0.28]])
+	effects["pickaxe_get"] = chime([[330.0, 0.0, 0.12], [659.25, 0.06, 0.16], [987.77, 0.11, 0.22]])
+	effects["armor_block"] = chime([[880.0, 0.0, 0.12], [1318.5, 0.03, 0.18], [587.33, 0.05, 0.16]])
+	effects["shield_bump"] = chime([[380.0, 0.0, 0.09], [760.0, 0.04, 0.14], [1140.0, 0.08, 0.16]])
 	effects["reward"] = chime([[523.25, 0.0, 0.16], [659.25, 0.07, 0.18], [783.99, 0.14, 0.22], [1046.5, 0.21, 0.28]])
 	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
 	sync(false)
 	say("welcome")
 
-func sweep(args: Array):
+func sweep(args: Array, amp: float = 15000.0):
 	var clip := AudioStreamWAV.new()
 	clip.format = AudioStreamWAV.FORMAT_16_BITS
 	clip.mix_rate = 22050
@@ -63,7 +74,7 @@ func sweep(args: Array):
 	for i in count:
 		var t := float(i)/count
 		phase += lerpf(args[0],args[1],t)*TAU/22050
-		bytes.encode_s16(i*2, int(15000*sin(phase)*min(1.0,t*20.0)*pow(1.0-t,1.35)))
+		bytes.encode_s16(i*2, int(amp*sin(phase)*min(1.0,t*20.0)*pow(1.0-t,1.35)))
 	clip.data = bytes
 	return clip
 

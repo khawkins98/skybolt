@@ -31,12 +31,13 @@ func exercise():
 	await process_frame
 	await process_frame
 	key(KEY_DOWN)
-	check(app.ui.selected=="run","One Down from the flag game reaches the race")
-	key(KEY_ENTER)
-	check(app.mode=="run","Enter selects the race")
+	check(app.ui.selected=="play_run","One Down from Capture the Flag reaches Zombie Run")
+	key(KEY_DOWN)
+	check(app.ui.selected=="store","Second Down reaches Outfit Store")
 	key(KEY_UP)
-	key(KEY_ENTER)
-	check(app.mode=="flag","Up selects the flag game")
+	check(app.ui.selected=="play_run","Up returns to Zombie Run")
+	key(KEY_UP)
+	check(app.ui.selected=="play_flag","Up returns to Capture the Flag")
 	app.action("worlds")
 	for digit in [KEY_1,KEY_2,KEY_4,KEY_8,KEY_ENTER]:
 		key(digit)
@@ -230,6 +231,40 @@ func exercise():
 	app.name_input = "Lucian"
 	app.action("save_name")
 	app.back()
+	# Outfit Store: live 3D try-on preview, Reset, individual purchase, and Full Set bundle purchase.
+	var pre_store_tokens: int = app.prefs.tokens
+	app.prefs.coins = maxi(app.prefs.coins, 120)
+	app.action("store")
+	check(app.state == "store","Store button opens Outfit Store")
+	check(app.store_preview != null and app.store_preview.rig != null,"Store creates live 3D preview rig")
+	var coins_before_trade: int = app.prefs.coins
+	app.action("trade_token")
+	check(app.prefs.coins == coins_before_trade - 100 and app.prefs.tokens == pre_store_tokens + 1,"Trading 100 coins grants +1 token")
+	app.prefs.tokens = 12
+	var tokens_start: int = app.prefs.tokens
+	app.action("member0")
+	app.action("tab_hats")
+	app.action("pick_item1")
+	check(not app.prefs.unlocked.hats.has(1) and app.prefs.tokens == tokens_start and app.store_preview.rig.hat_node.visible,"Clicking locked Royal Crown previews it in 3D without charging")
+	app.action("reset_preview")
+	check(int(app.store_preview_gear.hat) == 0 and not app.store_preview.rig.hat_node.visible,"Reset reverts previewed hat back to equipped gear")
+	app.action("pick_item1")
+	app.action("buy_preview")
+	check(app.prefs.unlocked.hats.has(1) and app.prefs.squad_gear[0].hat == 1 and app.prefs.tokens == tokens_start - 1,"Buy & Equip deducts 1 token, unlocks and equips Royal Crown on Lucian")
+	# Preview and buy Shadow Dragon Full Set on Pip at discounted bundle cost (8 tokens vs 11).
+	app.action("member1")
+	app.action("tab_sets")
+	app.action("pick_item5")
+	var dragon_cost: Dictionary = app.store_preview_cost()
+	check(int(dragon_cost.cost) == 8 and int(dragon_cost.saved) == 3,"Shadow Dragon Full Set preview applies 3-token bundle discount")
+	check(app.store_preview.rig.outfit_node.visible and app.store_preview.rig.hat_node.visible and app.store_preview.rig.cape_node.visible,"Full Set preview renders outfit, hat and wings on Pip in 3D")
+	app.action("buy_preview")
+	check(app.prefs.unlocked.outfits.has(5) and app.prefs.unlocked.hats.has(5) and app.prefs.unlocked.capes.has(5),"Buying Full Set unlocks outfit, hat and Dragon Wings")
+	check(app.prefs.squad_gear[1].cape == 5 and app.prefs.tokens == tokens_start - 9,"Full Set equips on Pip and charges discounted 8 tokens")
+	var store_reload := Journal.new()
+	check(store_reload.data.squad_gear[0].hat == 1 and store_reload.data.squad_gear[1].cape == 5,"Equipped squad gear persists to disk")
+	app.back()
+	check(app.state == "lobby","Closing Outfit Store returns to lobby")
 	# Boss Battle launcher enters Deep Warden, miss knocks out teammate, 3 hits defeat Warden.
 	var pre_boss_coins: int = app.prefs.coins
 	app.action("boss_battle")
@@ -239,6 +274,7 @@ func exercise():
 			break
 		await process_frame
 	check(app.sim != null and app.sim.boss_rush and app.mode == "run","Boss Battle launches near Deep Warden")
+	check(app.sim.player.armor_tier == 3 and app.sim.player.armor_plates == 3,"Boss Battle starts in Diamond Armor")
 	app.started = true
 	app.sim.teleport(0, -2992.0)
 	app._process(0.05)
@@ -269,15 +305,24 @@ func exercise():
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
-	# Regular Classroom solve frees a jailed teammate for +5 bonus coins.
+	# Regular Classroom solve frees a jailed teammate for +5 bonus coins and upgrades armor.
 	app.sim.runners[1].knocked_out = true
 	var pre_free_coins: int = app.prefs.coins
+	var pre_armor_tier: int = app.sim.player.armor_tier
 	key(KEY_E)
 	app.action("speed")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "success" and app.freed_mate_name == app.sim.runners[1].name and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees jailed teammate for +5 bonus coins")
+	check(app.sim.player.armor_tier == pre_armor_tier + 1 and app.forged_armor_name != "","Classroom puzzle upgrades armor tier")
 	key(KEY_ESCAPE)
 	check(app.state == "play" and app.sim.jailed_names().is_empty(),"Closing Classroom returns freed teammate to road")
+	# Spend coins inside Classroom to forge all the way to Netherite Armor.
+	app.prefs.coins = maxi(app.prefs.coins, 120)
+	key(KEY_E)
+	while app.sim.player.armor_tier < 4:
+		app.action("forge_armor")
+	check(app.sim.player.armor_tier == 4 and app.sim.player.armor_plates == 4,"Forging in Classroom upgrades to Netherite Armor")
+	key(KEY_ESCAPE)
 	# Calm mouse steering ignores initial capture warp and clamps large spikes.
 	var start_yaw: float = app.yaw
 	var warp_motion := InputEventMouseMotion.new()
@@ -307,6 +352,7 @@ func exercise():
 	# Zombie catching player opens Sky Jailbreak, flashes red and blasts zombies on solve.
 	app.danger_flash = 0.0
 	app.sim.player.safe = 0.0
+	app.sim.player.armor_plates = 0
 	app.sim.boosts.shield = 0.0
 	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0, 0.4))
 	app._process(0.05)
@@ -315,12 +361,19 @@ func exercise():
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and not app.sim.player.knocked_out and app.sim.runners[4].flung > 0.0,"Sky Jailbreak frees player and blasts zombie sideways")
 	# New Nano Banana portraits, app icon, praise clips and synthesized chimes are wired.
-	for clip_key in ["good_job", "awesome", "try_again"]:
+	for clip_key in ["good_job", "awesome", "try_again", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor", "sword", "pickaxe"]:
 		check(app.audio.clips.has(clip_key) and app.audio.clips[clip_key] != null,"Audio clip loaded: " + clip_key)
-	for fx_key in ["reward", "retry"]:
+	for fx_key in ["reward", "retry", "slash", "smash", "forge", "armor_clad", "armor_block", "sword_get", "pickaxe_get", "shield_bump"]:
 		check(app.audio.effects.has(fx_key) and app.audio.effects[fx_key] != null,"Audio chime loaded: " + fx_key)
 	check(app.ui.AVATARS.get_size() == Vector2(2304, 512),"Squad avatars atlas is 2304x512 (6 player skins + 3 mates x 2 states)")
-	check(app.party._rigs.size() == 8,"All 8 rigs built for diversity check")
+	check(app.ui.STORE_ART.get_size() == Vector2(1920, 540),"Store items atlas is 1920x540 (6x3 grid of 320x180)")
+	check(app.ui.SUBJECT_ART.get_size() == Vector2(768, 256),"Subject emblems atlas is 768x256 (3x1 grid of 256x256)")
+	check(app.ui.Tiles.TILES_ART.get_size() == Vector2(1024, 864),"Sound Tiles atlas is 1024x864 (2x3 grid of 512x288)")
+	check(app.ui.MODELS["Science"].LESSON_ART.get_size() == Vector2(2048, 1024),"Lesson icons atlas is 2048x1024 (8x4 grid of 256x256)")
+	check(app.party._rigs.size() == 13,"All 13 Zombie Run rigs built (4 squad + 8 zombies + Goliath)")
+	check(app.sim.giant_zombie() != null and app.party._rigs[8].scale.y > 2.0,"Big Zombie Goliath renders at giant scale")
+	check(app.party._rigs[0].hat_node != null and app.party._rigs[0].hat_node.visible,"Lucian wears equipped Royal Crown in 3D")
+	check(app.party._rigs[1].cape_node != null and app.party._rigs[1].cape_node.visible,"Pip wears equipped Dragon Wings in 3D")
 	var mate_helmets := {}
 	var mate_bodies := {}
 	var mate_scales := {}
@@ -347,6 +400,24 @@ func exercise():
 	check("Dash & blast" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list Dash & blast without CTF-only actions")
 	check(run_goal.contains("Sky Jail") and not run_goal.contains("bounce and a head start"),"Zombie Run goal copy describes Sky Jail")
 	app.action("home")
+	# Window close and Cmd+Q / Ctrl+Q ask before quitting instead of closing immediately.
+	check(not app.get_tree().auto_accept_quit,"Auto-accept quit disabled so close requests prompt first")
+	app._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(app.state == "confirm_quit","Window close request opens Quit Skybolt confirmation")
+	app.back()
+	check(app.state == "lobby","Cancelling close confirmation returns to lobby")
+	var cmd_q := InputEventKey.new()
+	cmd_q.pressed = true
+	cmd_q.keycode = KEY_Q
+	cmd_q.physical_keycode = KEY_Q
+	cmd_q.meta_pressed = true
+	app._input(cmd_q)
+	check(app.state == "confirm_quit","Cmd+Q opens Quit Skybolt confirmation")
+	app.action("close")
+	check(app.state == "lobby","Keep playing closes Cmd+Q confirmation")
+	await process_frame
+	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows three large action cards without separate Play button")
+	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All three lobby cards are large buttons")
 	for check_mode in ["flag", "run"]:
 		app.action(check_mode)
 		app.action("controls")

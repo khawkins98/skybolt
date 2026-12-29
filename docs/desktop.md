@@ -4,9 +4,9 @@ Unzip the game on a computer. On Windows x64 open Skybolt.exe. On Mac open Skybo
 
 ## A gentle first trip
 
-Select Zombie Run. Open the world button at the bottom of the lobby and turn on Free roam. Select Explore. You can practise the jumps and go anywhere without a timer or chasers. Try reaching the next district, then press M and choose 01 to return to the start. Use Esc and choose Bank coins & finish.
+Open the world button at the bottom of the lobby and turn on Free roam, then choose Zombie Run. You can practise the jumps and go anywhere without a timer or chasers. Try reaching the next district, then press M and choose 01 to return to the start. Use Esc and choose Bank coins & finish.
 
-For the team game, turn Free roam off, choose Capture the Flag and press Play. The game waits for your first move. Leave Rookie mode on for safe edges, help at hurdles and a protected first flag delivery.
+For the team game, turn Free roam off and choose Capture the Flag from the lobby. The game waits for your first move. Leave Rookie mode on for safe edges, help at hurdles, slower rivals and kinder tags.
 
 ## Controls
 
@@ -18,7 +18,7 @@ For the team game, turn Free roam off, choose Capture the Flag and press Play. T
 | V | Switch between first person and third person |
 | Q | Turn around to face forward again |
 | Space | Jump |
-| Left-click or F | Fire Bolt Blaster (Capture the Flag); Left-click also dashes in Zombie Run |
+| Left-click or F | Fire Bolt Blaster (Capture the Flag); swing Sword or Pickaxe, or dash without a tool (Zombie Run) |
 | Shift or right-click | Dash-tackle (stuns rivals anywhere in Capture the Flag; blasts zombies in Zombie Run) |
 | C | Hold to sneak and hide (Capture the Flag) |
 | M | Open or close the world map |
@@ -27,7 +27,7 @@ For the team game, turn Free roam off, choose Capture the Flag and press Play. T
 | Esc | Pause, close or return |
 | F11 | Switch full screen on or off |
 
-Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Flag reaches Zombie Run. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Flag reaches Zombie Run and then Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
 
 ## Your team
 
@@ -43,9 +43,10 @@ Gold strips boost speed, green pads launch you, and classroom books pause everyo
 
 ### Zombie Run and Boss Battle
 
-Zombie Run is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles while slow zombies shamble in from the left and right flanks across four danger tiers (Shamblers, Sprinters, Shadow Pack and Void Pack). Zombies move at their own pace and fade in further downrange, so speed boosts pull you ahead cleanly.
+Zombie Run is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles while a towering Big Zombie (Goliath) relentlessly chases from behind and 8 smaller zombies shamble along the road and flanks across four danger tiers (Shamblers, Sprinters, Shadow Pack and Void Pack). Zombies move at their own pace and fade in further downrange, while your teammates Pip, Nova and Jet race independently, dodge hazards, weave around walls and wait actively in front of locked gates even if you stop.
 
-- Pickups and blasts: Grab Turbo Cells (speed burst plus nearby knockback), Blast Shields (protection plus wide blast), Team Cores (coin magnet, zombie blast and squad rescue) and golden Sky Jail Keys (starts a 1-puzzle rescue if teammates are jailed, or grants +5 coins and blasts zombies). Dashing or running with an active shield also blasts zombies sideways off the floating road.
+- Pickups, tools and blasts: Grab Turbo Cells (speed burst plus nearby knockback), Blast Shields (protection plus wide blast), Team Cores (coin magnet, zombie blast and squad rescue) and golden Sky Jail Keys (starts a 1-puzzle rescue if teammates are jailed, or grants +5 coins and blasts zombies). Timed 16 s Swords slash zombies out of your way (+2 coins each) and timed 16 s Pickaxes smash road crates, hedges and hurdles (+2 coins each) while knocking back close zombies; press Left-click or F to swing anytime, or let them auto-slash and auto-smash on contact. Both match your current armor tier. Your teammates can also grab road pickups and use Swords, Pickaxes and Armor Forges themselves; once a teammate picks up an item in Zombie Run, it is used by them and gone for you. Dashing or running with an active shield blasts flank zombies sideways and staggers the Big Zombie back down the road.
+- Armor upgrades up to Netherite Armor: Start as a Recruit and upgrade through Iron, Gold, Diamond and Netherite Armor by solving Classroom puzzles, defeating barriers and bosses, grabbing glowing Armor Forge pickups on the road, or clicking Forge in the Classroom (15 coins). Higher tiers upgrade your 3D armor and held tools, add a small speed boost and give 1 to 4 armor plates that absorb zombie hits and blast the pack back before Sky Jail can trigger. Boss Battle starts you in Diamond Armor.
 - Sky Jail and rescues: Check the small rear camera for oncoming shamblers behind you. If a zombie catches a teammate, the screen flashes red and they go to Sky Jail (shown with mini robot avatars behind bars). Run over an on-road Classroom Book, grab a Sky Jail Key, or press E and solve a puzzle to free them (+5 bonus coins). If a zombie catches you, solve one untimed Sky Jailbreak puzzle to break free, release any jailed teammates and blast nearby zombies away. If you get turned around, a yellow hint reminds you to press Q to face forward.
 - Barriers and bosses: Gates 4, 8 and 12 hold glowing energy barriers: solve one untimed classroom puzzle to shatter the barrier, blast nearby zombies away and free any jailed teammates. Deep Warden guards Gate 15 (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles). During a boss battle, a wrong choice sends a standing teammate to Sky Jail while keeping hints, worked examples and Read together open; your next correct hit damages the boss and frees a jailed teammate. You can also jump straight into Boss Battle from the lobby bottom bar.
 
@@ -67,7 +68,7 @@ In English, Sound tiles plays the word after the question. Use Sound it out to h
 
 Select a topic or leave it on Auto for practice and review. Use Hint or Example whenever you like. A missed answer is set aside and a clue appears. Every solved puzzle adds 5 coins and 20 XP, including after help. Read together shows the question, any open clue and the remaining choices in large text. Use Hear question for the recording. Read with device voice is optional for clues and choices when an English voice is available. The reader skips individual tiles and incorrect spellings. Use Left and Right at your own pace. Esc returns to the same question. The announcer and music are built in.
 
-Select Lucian's portrait (or your custom name) to open the locker: pick your name (1–18 characters), choose one of six robot skins, unlock scarf colours with coins, and view XP and recent practice. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
+Select Lucian's portrait (or your custom name) to open the locker: pick your name (1 to 18 characters), choose one of six robot skins, unlock scarf colours with coins, and view XP, Style Tokens and recent practice. Open Outfit Store from the big button in the lobby or from the locker to try on individual outfits, hats, capes, wings or discounted Full Sets live on a rotating 3D preview before buying them with Style Tokens for you, Pip, Nova and Jet. Every solved puzzle earns 1 token, finishing a round or beating a boss earns 2 tokens, and 100 coins can be traded for 1 token inside the store. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 
 The bank holds your saved coins. Run shows coins to collect by finishing this round. Leaving a team round early keeps classroom rewards, unused boosts and discoveries. The game saves locally on this computer in Godot's user folder as skybolt_v2.json. The older browser game has a separate save.
 

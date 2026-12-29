@@ -167,7 +167,7 @@ func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> voi
 		bins[i].append(entry)
 
 func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> void:
-	var b := {"x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
+	var b := {"id": blocks.size(), "x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
 	blocks.append(b)
 	_index(_bins, z, d * 0.5 + 0.5, b)
 
@@ -427,8 +427,14 @@ func _race_line(start: int,district: int) -> void:
 		if row > 0:
 			_star((0.5*(previous + path)-2) * 5.0 * mirror,z+13)
 		_star((path-2) * 5.0 * mirror,z)
-		if row == 1:
+		if row == 0:
+			_item((path-2) * 5.0 * mirror, z - 6.0, "sword" if district % 2 == 0 else "pickaxe")
+		elif row == 1:
 			_item((path-2) * 5.0 * mirror, z - 6.0, ["turbo", "aegis", "magnet"][district % 3])
+		elif row == 2:
+			_item((path-2) * 5.0 * mirror, z - 6.0, "pickaxe" if district % 2 == 0 else "sword")
+		elif row == 3 and district % 3 == 0:
+			_item((path-2) * 5.0 * mirror, z - 6.0, "forge")
 		elif row == 4:
 			_item((path-2) * 5.0 * mirror, z - 6.0, ["aegis", "magnet", "turbo"][district % 3])
 		elif row == 5:

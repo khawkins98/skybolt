@@ -3,6 +3,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec3 charge : source_color = vec3(0.0);
 uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+uniform vec3 armor_tint : source_color = vec3(0.0);
+uniform float armor_mix : hint_range(0.0, 1.0) = 0.0;
+uniform float armor_metal : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	// Dither occluders without sorting the overlapping parts of a moving rig.
@@ -10,9 +13,10 @@ void fragment() {
 		discard;
 	}
 	vec3 pigment = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
-	ALBEDO = pigment;
-	ROUGHNESS = UV.x;
-	METALLIC = UV.x < .25 ? .20 : .04;
+	float use_armor = (armor_mix > 0.001 && UV.x >= 0.22 && UV.y < 0.25) ? armor_mix : 0.0;
+	ALBEDO = mix(pigment, armor_tint, use_armor);
+	ROUGHNESS = mix(UV.x, 0.20, use_armor * 0.65);
+	METALLIC = max(UV.x < .25 ? .20 : .04, armor_metal * (use_armor > 0.0 ? 1.0 : 0.0));
 	EMISSION = pigment * UV.y;
 	// Thin cool edge on the ceramic armour, strongest on the glossy visor.
 	float rim = pow(1.0 - max(0.0, dot(NORMAL, VIEW)), 3.5);

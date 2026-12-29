@@ -19,6 +19,12 @@ The files in `public/audio/` were made for this game. The first twelve announcer
 | good_job.mp3 | 1.26 | Good job! You got it! *(macOS Samantha)* |
 | awesome.mp3 | 1.56 | Awesome work! Keep going! *(macOS Samantha)* |
 | try_again.mp3 | 1.93 | Nice try! Give it another go! *(macOS Samantha)* |
+| iron_armor.mp3 | 0.62 | Iron armor! *(macOS Samantha)* |
+| gold_armor.mp3 | 0.60 | Gold armor! *(macOS Samantha)* |
+| diamond_armor.mp3 | 0.72 | Diamond armor! *(macOS Samantha)* |
+| netherite_armor.mp3 | 0.87 | Netherite armor! *(macOS Samantha)* |
+| sword.mp3 | 0.69 | Sword ready! *(macOS Samantha)* |
+| pickaxe.mp3 | 0.82 | Pickaxe ready! *(macOS Samantha)* |
 
 The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
 
@@ -52,7 +58,7 @@ The original twelve announcer calls and 198 question recordings were made with O
    ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/good_job.mp3
    ```
 3. **Verify by ear & sync:** listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
-4. **Synthesized SFX, chimes & chaining:** [sound.gd](../godot/sound.gd) synthesizes sweep effects (`click`, `star`, `tag`, `dash`, `jumpFX`, `splash`, plus Capture the Flag `bolt` and `shock` cues) and warm harmonic chimes (`chime()`) at runtime for `cloak`, `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
+4. **Synthesized SFX, chimes & chaining:** [sound.gd](../godot/sound.gd) synthesizes sweep effects (`click`, `star`, `tag`, `dash`, `jumpFX`, `splash`, `bolt`, `shock`, `slash` and `smash`) and warm metallic chimes (`chime()`) at runtime for `cloak`, `armor_clad` (also aliased as `forge`), `sword_get`, `pickaxe_get`, `armor_block`, `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
    - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
    - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
 

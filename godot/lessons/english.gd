@@ -2,6 +2,17 @@ extends RefCounted
 
 ## Language models for Skybolt's Year 3/4 reading and spelling bank.
 ## All positions are in the 620 × 350 board. Each support step is reversible.
+const LESSON_ART = preload("res://assets/lesson-icons.webp")
+const TILES_ART = preload("res://assets/tiles.webp")
+const ICON_CELL := {
+	"shield": Vector2i(0, 3), "bag": Vector2i(1, 3),
+	"boot": Vector2i(2, 3), "keys": Vector2i(3, 3),
+	"map": Vector2i(4, 3), "tent": Vector2i(5, 3),
+	"cap": Vector2i(6, 3), "badge": Vector2i(7, 3),
+	"bell": Vector2i(7, 2), "owl": Vector2i(7, 0),
+	"bird": Vector2i(5, 1), "battery": Vector2i(2, 0),
+	"flat": Vector2i(3, 0),
+}
 const INK := Color("0b2450")
 const BLUE := Color("2368db")
 const TEAL := Color("07877b")
@@ -143,6 +154,15 @@ static func _flag(u,x:float,y:float,col:Color) -> void:
 	_triangle(u,x-16,y-28,x+5,y-17,x-16,y-7,SUN)
 
 static func _icon(u,kind:String,x:float,y:float) -> void:
+	if ICON_CELL.has(kind):
+		var cell: Vector2i = ICON_CELL[kind]
+		var src := Rect2(float(cell.x) * 256.0, float(cell.y) * 256.0, 256.0, 256.0)
+		u.draw_texture_rect_region(LESSON_ART, Rect2(x - 48.0, y - 48.0, 96.0, 96.0), src)
+		return
+	if kind == "boat":
+		u.slab(Rect2(x - 64.0, y - 37.0, 128.0, 74.0), INK, 12)
+		u.draw_texture_rect_region(TILES_ART, Rect2(x - 62.0, y - 35.0, 124.0, 70.0), Rect2(512.0, 288.0, 512.0, 288.0))
+		return
 	match kind:
 		"gust":
 			for i in 3:

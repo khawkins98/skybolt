@@ -111,6 +111,7 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 	data.solved += 1
 	data.xp += 20
 	data.coins += 5
+	data.tokens += 1
 	if award_boost:
 		data.boosts[power] += SECONDS[power]
 	write()

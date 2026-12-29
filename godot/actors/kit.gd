@@ -24,6 +24,45 @@ const SKINS := [
 	{"name": "Blaze", "paint": Color("f4552b"), "signal": LEMON},
 	{"name": "Frost", "paint": Color("dceeff"), "signal": Color("2294ff")},
 ]
+const ARMOR_TIERS := [
+	{"name": "Recruit", "short": "Recruit", "plates": 0, "pace": 1.00, "primary": Color("0960f4"), "trim": Color("57faff"), "glow": Color.BLACK, "metal": 0.0, "blade": Color("b0c9e6"), "blade_glow": Color("57faff")},
+	{"name": "Iron Armor", "short": "Iron", "plates": 1, "pace": 1.03, "primary": Color("cfd9e6"), "trim": Color("8fa5c4"), "glow": Color("4a6380"), "metal": 0.48, "blade": Color("e2edf8"), "blade_glow": Color("8ad4ff")},
+	{"name": "Gold Armor", "short": "Gold", "plates": 2, "pace": 1.06, "primary": Color("ffbf16"), "trim": Color("fff08a"), "glow": Color("9a6200"), "metal": 0.65, "blade": Color("ffd230"), "blade_glow": Color("fff39c")},
+	{"name": "Diamond Armor", "short": "Diamond", "plates": 3, "pace": 1.09, "primary": Color("2be4ff"), "trim": Color("b3fcff"), "glow": Color("0b79a8"), "metal": 0.72, "blade": Color("3cf2ff"), "blade_glow": Color("b8ffff")},
+	{"name": "Netherite Armor", "short": "Netherite", "plates": 4, "pace": 1.12, "primary": Color("2b2333"), "trim": Color("ff6b2b"), "glow": Color("9d28f5"), "metal": 0.86, "blade": Color("382a45"), "blade_glow": Color("ff6b2b")},
+]
+const OUTFITS := [
+	{"name": "Classic", "short": "Classic", "cost": 0, "color": Color("3b82f6"), "accent": Color("ffdb27")},
+	{"name": "Explorer", "short": "Explorer", "cost": 1, "color": Color("c28e54"), "accent": Color("7d4f24")},
+	{"name": "Cyber Ninja", "short": "Ninja", "cost": 2, "color": Color("1f263b"), "accent": Color("57faff")},
+	{"name": "Royal Knight", "short": "Knight", "cost": 2, "color": Color("cfd9e6"), "accent": Color("ffbf16")},
+	{"name": "Space Captain", "short": "Captain", "cost": 3, "color": Color("eef5ff"), "accent": Color("dd234b")},
+	{"name": "Shadow Dragon", "short": "Dragon", "cost": 4, "color": Color("3b1d5a"), "accent": Color("ff6b2b")},
+]
+const HATS := [
+	{"name": "None", "short": "None", "cost": 0, "color": Color("5f7ea8"), "accent": Color("94b8de")},
+	{"name": "Royal Crown", "short": "Crown", "cost": 1, "color": Color("ffbf16"), "accent": Color("ff2e54")},
+	{"name": "Wizard Hat", "short": "Wizard", "cost": 1, "color": Color("5d35d6"), "accent": Color("ffe85d")},
+	{"name": "Knight Plume", "short": "Plume", "cost": 2, "color": Color("ff2e54"), "accent": Color("cfd9e6")},
+	{"name": "Dino Hood", "short": "Dino", "cost": 2, "color": Color("1fd16b"), "accent": Color("a6ff4f")},
+	{"name": "Dragon Horns", "short": "Horns", "cost": 3, "color": Color("2b2333"), "accent": Color("ff6b2b")},
+]
+const CAPES := [
+	{"name": "None", "short": "None", "cost": 0, "color": Color("5f7ea8"), "accent": Color("94b8de"), "cloth": false},
+	{"name": "Hero Cape", "short": "Hero", "cost": 1, "color": Color("b80c2a"), "accent": Color("ffbf16"), "cloth": true},
+	{"name": "Star Cape", "short": "Star", "cost": 2, "color": Color("3920a8"), "accent": Color("ffe85d"), "cloth": true},
+	{"name": "Jet Wings", "short": "Jet", "cost": 2, "color": Color("38bdf8"), "accent": Color("0e2d6d"), "cloth": false},
+	{"name": "Flame Cape", "short": "Flame", "cost": 3, "color": Color("d94800"), "accent": Color("ffe85d"), "cloth": true},
+	{"name": "Dragon Wings", "short": "Dragon", "cost": 4, "color": Color("6b21a8"), "accent": Color("ff6b2b"), "cloth": false},
+]
+const SETS := [
+	{"name": "Sky Hero", "outfit": 0, "hat": 0, "cape": 1, "skin": 0, "discount": 0},
+	{"name": "Jungle Dino", "outfit": 1, "hat": 4, "cape": 1, "skin": 1, "discount": 1},
+	{"name": "Star Wizard", "outfit": 2, "hat": 2, "cape": 2, "skin": 3, "discount": 1},
+	{"name": "Royal Champion", "outfit": 3, "hat": 1, "cape": 1, "skin": 2, "discount": 1},
+	{"name": "Space Ace", "outfit": 4, "hat": 3, "cape": 3, "skin": 5, "discount": 2},
+	{"name": "Shadow Dragon", "outfit": 5, "hat": 5, "cape": 5, "skin": 4, "discount": 3},
+]
 
 var paint: Color
 var accent_paint: Color
@@ -38,32 +77,40 @@ var eye_patch := false
 var meshes: Dictionary = {}
 
 
-func _init(side: int, chaser: bool, scarf: Color, skin_index := -1, character_variant := 0) -> void:
+func _init(side: int, chaser: bool, scarf: Color, skin_index := -1, character_variant := 0, giant_zombie := false) -> void:
 	zombie = chaser
 	variant = character_variant
 	trim = scarf
 	accent_paint = BLUE
 	body_scale = Vector3.ONE
 	if zombie:
-		match posmod(variant, 4):
-			0:
-				skin_tone = SKIN
-				paint = VIOLET
-				trim_dark = Color("6221a6")
-			1:
-				skin_tone = Color("68b832")
-				paint = Color("265c82")
-				trim_dark = Color("193e5c")
-			2:
-				skin_tone = Color("4ec47a")
-				paint = Color("b02b66")
-				trim_dark = Color("7a1c47")
-				eye_patch = true
-			_:
-				skin_tone = Color("6ecfd6")
-				paint = Color("3d3478")
-				trim_dark = Color("272052")
-		signal_colour = LEMON
+		if giant_zombie:
+			variant = 4
+			body_scale = Vector3(2.35, 2.35, 2.35)
+			skin_tone = Color("54ad24")
+			paint = Color("381759")
+			trim_dark = Color("220c38")
+			signal_colour = Color("ff4b2b")
+		else:
+			match posmod(variant, 4):
+				0:
+					skin_tone = SKIN
+					paint = VIOLET
+					trim_dark = Color("6221a6")
+				1:
+					skin_tone = Color("68b832")
+					paint = Color("265c82")
+					trim_dark = Color("193e5c")
+				2:
+					skin_tone = Color("4ec47a")
+					paint = Color("b02b66")
+					trim_dark = Color("7a1c47")
+					eye_patch = true
+				_:
+					skin_tone = Color("6ecfd6")
+					paint = Color("3d3478")
+					trim_dark = Color("272052")
+			signal_colour = LEMON
 	elif side == 1 and skin_index >= 0:
 		var skin: Dictionary = SKINS[posmod(skin_index, SKINS.size())]
 		paint = skin.paint
@@ -218,6 +265,9 @@ func helmet(g: ShapeBuilder, _hand: int) -> void:
 			g.box(Vector3(s*.23,.088,-.445),Vector3(.239,.26,.035),skin_tone.darkened(0.45))
 			if eye_patch and s == -1:
 				g.box(Vector3(s*.23,.095,-.475),Vector3(.23,.24,.04),NAVY,.02)
+			elif variant == 4:
+				g.box(Vector3(s*.23,.095,-.47),Vector3(.19,.21,.03),Color("ff5722"),.015,.22,.82)
+				g.box(Vector3(s*.23,.105,-.49),Vector3(.08,.09,.02),LEMON,.01,.12,.95)
 			else:
 				g.box(Vector3(s*.23,.095,-.47),Vector3(.182,.203,.03),ICE,.015,.4,.32)
 			g.box(Vector3(.505*s,-.081,0),Vector3(.147,.219,.23),skin_tone)
@@ -225,6 +275,17 @@ func helmet(g: ShapeBuilder, _hand: int) -> void:
 		g.box(Vector3(.037,-.257,-.477),Vector3(.202,.092,.02),Color("fe573b"))
 		g.box(Vector3(-.13,-.11,-.488),Vector3(.086,.08,.019),ICE)
 		g.box(Vector3(.153,-.13,-.488),Vector3(.081,.112,.019),ICE)
+		if variant == 4:
+			# Goliath Big Zombie: obsidian jagged brow crown and twin swept-back ember horns.
+			var obs := Color("241536")
+			var ember := Color("ff5722")
+			g.box(Vector3(0, .44, 0), Vector3(1.06, .16, .94), obs, .03, .22)
+			g.box(Vector3(0, .58, -.32), Vector3(.18, .28, .16), ember, .03, .12, .85, Vector3(-0.22, 0, 0))
+			for s in [-1, 1]:
+				g.box(Vector3(s * .28, .54, -.26), Vector3(.12, .22, .12), obs, .02, .20, 0, Vector3(-0.18, 0, -s * 0.22))
+				g.box(Vector3(s * .44, .60, -.02), Vector3(.20, .34, .22), obs, .04, .18, 0, Vector3(-0.28, 0, -s * 0.36))
+				g.box(Vector3(s * .58, .82, .16), Vector3(.15, .30, .18), ember, .03, .12, .84, Vector3(-0.48, 0, -s * 0.50))
+			return
 		match posmod(variant, 4):
 			1:
 				# Jaunty orange-and-white striped traffic cone.
@@ -386,8 +447,504 @@ static func item_mesh(kind: String) -> ArrayMesh:
 			g.box(Vector3.ZERO, Vector3(.46, .46, .46), GOLD, .08, .20, .62, Vector3(PI * .25, PI * .25, 0))
 			g.disc(Vector3.ZERO, .66, .08, CYAN, Vector3(PI * .5, 0, 0), .18, .65, 18)
 			g.disc(Vector3.ZERO, .58, .07, ICE, Vector3(0.35, 0, PI * .25), .18, .55, 18)
+		"sword":
+			var tilt := Vector3(0, 0, -0.68)
+			g.box(Vector3(-0.34, -0.36, 0), Vector3(.14, .34, .14), NAVY, .02, .35, 0, tilt)
+			g.box(Vector3(-0.46, -0.49, 0), Vector3(.20, .14, .20), GOLD, .03, .22, .35, tilt)
+			g.box(Vector3(-0.18, -0.18, 0), Vector3(.58, .12, .18), GOLD, .02, .22, .28, tilt)
+			g.box(Vector3(0.18, 0.22, 0), Vector3(.22, .96, .08), Color("3cf2ff"), .02, .16, .48, tilt)
+			g.box(Vector3(0.22, 0.26, 0), Vector3(.08, .86, .11), ICE, .01, .12, .72, tilt)
+			g.box(Vector3(0.50, 0.56, 0), Vector3(.14, .18, .08), Color("b8ffff"), .02, .12, .80, tilt)
+		"pickaxe":
+			var ptilt := Vector3(0, 0, 0.55)
+			g.box(Vector3(0.10, -0.12, 0), Vector3(.13, 1.05, .13), Color("8f5b34"), .02, .52, 0, ptilt)
+			g.box(Vector3(-0.18, 0.34, 0), Vector3(.76, .19, .18), Color("3cf2ff"), .03, .18, .42, ptilt)
+			g.box(Vector3(-0.56, 0.14, 0), Vector3(.22, .30, .16), Color("ffbf16"), .03, .20, .65, Vector3(0, 0, 0.95))
+			g.box(Vector3(0.18, 0.50, 0), Vector3(.22, .30, .16), Color("ffbf16"), .03, .20, .65, Vector3(0, 0, 0.15))
+		"forge":
+			g.box(Vector3(0, -0.34, 0), Vector3(.88, .22, .58), Color("2b2333"), .04, .22, .15)
+			g.box(Vector3(0, -0.12, 0), Vector3(.48, .26, .38), Color("3f314f"), .03, .20, .18)
+			g.box(Vector3(0, 0.10, 0), Vector3(.98, .26, .48), Color("ff6b2b"), .04, .16, .58)
+			g.box(Vector3(0, 0.48, 0), Vector3(.28, .28, .28), GOLD, .04, .14, .82, Vector3(PI * .25, PI * .25, 0))
 		_:
 			g.box(Vector3.ZERO, Vector3(.62, .62, .62), Color("79ff9e"), .10, .25, .38, Vector3(PI * .25, PI * .25, 0))
 			g.disc(Vector3.ZERO, .58, .09, GOLD, Vector3(PI * .5, 0, 0), .24, .35, 16)
 			g.disc(Vector3.ZERO, .52, .07, Color("ff54bd"), Vector3(0, 0, 0), .24, .28, 16)
+	return g.bake()
+
+
+static func held_tool_mesh(kind: String, tier: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	var t: Dictionary = ARMOR_TIERS[clampi(tier, 0, ARMOR_TIERS.size() - 1)]
+	var blade: Color = t.blade
+	var edge: Color = t.blade_glow
+	var guard: Color = Color("ff6b2b") if tier == 4 else GOLD
+	if kind == "sword":
+		# Handle at origin; blade extends upward/forward (-Z, +Y).
+		var fwd := Vector3(-0.35, 0, 0)
+		g.box(Vector3(0, 0.04, 0), Vector3(.11, .34, .11), NAVY, .02, .35)
+		g.box(Vector3(0, -0.14, 0), Vector3(.16, .11, .16), guard, .02, .22, .40)
+		g.box(Vector3(0, 0.24, -0.06), Vector3(.48, .11, .16), guard, .02, .20, .45, fwd)
+		g.box(Vector3(0, 0.80, -0.26), Vector3(.19, 1.18, .07), blade, .02, .16, .18, fwd)
+		g.box(Vector3(0, 0.82, -0.27), Vector3(.08, 1.06, .10), edge, .01, .12, .72, fwd)
+		g.box(Vector3(0, 1.42, -0.49), Vector3(.12, .18, .08), edge, .02, .10, .82, fwd)
+	elif kind == "pickaxe":
+		var fwd := Vector3(-0.28, 0, 0)
+		g.box(Vector3(0, 0.38, -0.10), Vector3(.11, 1.10, .11), Color("8f5b34"), .02, .50, 0, fwd)
+		g.box(Vector3(0, 0.90, -0.28), Vector3(.20, .20, .68), blade, .03, .16, .20, fwd)
+		g.box(Vector3(0, 0.86, -0.66), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(-0.62, 0, 0))
+		g.box(Vector3(0, 0.88, 0.08), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(0.22, 0, 0))
+	return g.bake()
+
+
+static func armor_overlay_mesh(tier: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	if tier <= 0:
+		return g.bake()
+	var t: Dictionary = ARMOR_TIERS[clampi(tier, 0, ARMOR_TIERS.size() - 1)]
+	var plate: Color = t.primary
+	var trim_col: Color = t.trim
+	var glow_amt := 0.72 if tier == 4 else (0.48 if tier == 3 else 0.25)
+	# Forged shoulder pauldrons & chest trim on torso (keeps visor/eyes 100% clear).
+	for s in [-1, 1]:
+		g.box(Vector3(.48 * s, .24, 0), Vector3(.30, .22, .48), plate, .04, .18, 0, Vector3(0, 0, -s * 0.20))
+		g.box(Vector3(.52 * s, .33, 0), Vector3(.22, .08, .42), trim_col, .02, .12, glow_amt, Vector3(0, 0, -s * 0.20))
+		if tier >= 3:
+			g.box(Vector3(.62 * s, .40, 0), Vector3(.12, .24, .18), trim_col, .02, .12, glow_amt, Vector3(0, 0, -s * 0.50))
+		if tier == 4:
+			# Netherite molten shoulder spikes.
+			g.box(Vector3(.56 * s, .50, -.12), Vector3(.10, .28, .12), Color("ff6b2b"), .02, .10, .82, Vector3(0.25, 0, -s * 0.42))
+	# Chest collar plate.
+	g.box(Vector3(0, .18, -.25), Vector3(.56, .10, .09), plate, .02, .18)
+	g.box(Vector3(0, -.14, -.26), Vector3(.52, .08, .08), trim_col, .02, .12, glow_amt)
+	# Sculpted back carapace, glowing spine core, and side/rear belt plates for clear third-person armor read.
+	g.box(Vector3(0, .02, .25), Vector3(.62, .44, .08), plate, .03, .16, 0)
+	g.box(Vector3(0, .04, .30), Vector3(.18, .28, .05), trim_col, .02, .12, maxf(0.32, glow_amt))
+	g.box(Vector3(0, -.19, .25), Vector3(.66, .10, .08), trim_col, .02, .14, glow_amt)
+	for s in [-1, 1]:
+		g.box(Vector3(.35 * s, -.19, 0), Vector3(.08, .10, .50), plate, .02, .18)
+		g.box(Vector3(.26 * s, .20, .24), Vector3(.14, .12, .08), trim_col, .02, .12, glow_amt)
+	if tier >= 2:
+		# Gold / Diamond / Netherite chest emblem.
+		g.box(Vector3(0, .02, -.30), Vector3(.18, .18, .05), trim_col, .02, .12, glow_amt, Vector3(0, 0, PI * .25))
+	if tier >= 3:
+		# Helmet crest mounted clear above the visor (torso origin + 0.733 helmet offset).
+		for s in [-1, 1]:
+			var h_col: Color = Color("ff6b2b") if tier == 4 else trim_col
+			g.box(Vector3(.42 * s, 1.24, -.04), Vector3(.14, .34, .16), h_col, .03, .12, glow_amt, Vector3(-0.22, 0, -s * 0.35))
+			if tier == 4:
+				g.box(Vector3(.50 * s, 1.42, -.12), Vector3(.11, .26, .12), GOLD, .02, .10, .86, Vector3(-0.35, 0, -s * 0.52))
+	if tier == 4:
+		# Netherite central brow crown spike.
+		g.box(Vector3(0, 1.32, -.14), Vector3(.18, .32, .16), Color("2b2333"), .03, .16)
+		g.box(Vector3(0, 1.34, -.22), Vector3(.10, .24, .06), Color("ff6b2b"), .02, .10, .85)
+	return g.bake()
+
+
+static func _star_poly(outer_r: float, inner_r: float, points: int = 5) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	for i in points * 2:
+		var theta := TAU * float(i) / float(points * 2)
+		var r := outer_r if i % 2 == 0 else inner_r
+		poly.append(Vector2(sin(theta) * r, cos(theta) * r))
+	return poly
+
+
+static func _shield_poly(w: float, h: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-w * 0.5, h * 0.48),
+		Vector2(w * 0.5, h * 0.48),
+		Vector2(w * 0.5, -h * 0.04),
+		Vector2(w * 0.28, -h * 0.36),
+		Vector2(0.0, -h * 0.52),
+		Vector2(-w * 0.28, -h * 0.36),
+		Vector2(-w * 0.5, -h * 0.04),
+	])
+
+
+static func _tooth_poly(w: float, h: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-w * 0.5, h * 0.5),
+		Vector2(w * 0.5, h * 0.5),
+		Vector2(0.0, -h * 0.5),
+	])
+
+
+static func _spike_poly(w: float, h: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-w * 0.5, -h * 0.5),
+		Vector2(w * 0.5, -h * 0.5),
+		Vector2(0.0, h * 0.5),
+	])
+
+
+static func outfit_mesh(idx: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	match clampi(idx, 0, OUTFITS.size() - 1):
+		1:
+			# Explorer: full wrap-around tan field vest, 4 cargo pockets, diagonal satchel strap, canteen & back bedroll.
+			var leather := Color("7d4f24")
+			var leather_dk := Color("593616")
+			var khaki := Color("c79458")
+			var khaki_lt := Color("dfb279")
+			# Full waist utility belt + brass buckle.
+			g.box(Vector3(0, -.25, 0), Vector3(.76, .15, .56), leather, .03, .52)
+			g.box(Vector3(0, -.25, -.29), Vector3(.20, .13, .05), GOLD, .02, .20, .26)
+			g.box(Vector3(0, -.25, -.31), Vector3(.10, .06, .03), leather_dk, .01, .45)
+			# Side & back wrap vest panels (open V-neck in front to keep chest emblem framed).
+			for s in [-1, 1]:
+				g.box(Vector3(.33 * s, .02, 0), Vector3(.10, .52, .50), khaki, .025, .58)
+				g.box(Vector3(.21 * s, .02, -.245), Vector3(.24, .50, .07), khaki, .025, .56)
+				g.box(Vector3(.39 * s, .22, 0), Vector3(.16, .11, .38), khaki_lt, .025, .54)
+				# Chest & hip cargo pockets with flaps and brass snaps.
+				g.box(Vector3(.22 * s, .11, -.29), Vector3(.15, .13, .05), khaki_lt, .02, .54)
+				g.box(Vector3(.22 * s, .16, -.30), Vector3(.16, .05, .06), khaki.darkened(0.08), .015, .56)
+				g.box(Vector3(.22 * s, .13, -.32), Vector3(.04, .04, .03), GOLD, .01, .22, .24)
+				g.box(Vector3(.22 * s, -.09, -.29), Vector3(.16, .14, .05), khaki_lt, .02, .54)
+				g.box(Vector3(.22 * s, -.07, -.32), Vector3(.04, .04, .03), GOLD, .01, .22, .24)
+			# Back vest panel + rolled canvas bedroll & twin leather straps.
+			g.box(Vector3(0, .02, .245), Vector3(.64, .50, .07), khaki, .025, .58)
+			g.disc(Vector3(0, -.16, .34), .105, .64, khaki_lt, Vector3(0, PI * .5, 0), .58, 0, 14)
+			for s in [-1, 1]:
+				g.disc(Vector3(.22 * s, -.16, .34), .114, .05, leather, Vector3(0, PI * .5, 0), .52, 0, 14)
+			# Cross-body satchel strap & front/back brass keeper.
+			g.box(Vector3(.02, .02, -.285), Vector3(.10, .62, .05), leather, .015, .50, 0, Vector3(0, 0, 0.56))
+			g.box(Vector3(.02, .02, .285), Vector3(.10, .62, .05), leather, .015, .50, 0, Vector3(0, 0, -0.56))
+			# Side canteen & leather pouch.
+			g.box(Vector3(.42, -.17, .02), Vector3(.16, .22, .22), leather.lightened(0.08), .03, .50)
+			g.box(Vector3(.50, -.14, .02), Vector3(.04, .07, .09), GOLD, .01, .22, .25)
+			g.disc(Vector3(-.42, -.17, .04), .11, .09, SILVER, Vector3(0, PI * .5, 0), .24, 0, 14)
+		2:
+			# Cyber Ninja: full midnight-slate armored shinobi wrap, cyan diamond core, back spine & twin ninja hilts.
+			var slate := Color("1f2942")
+			var dark := Color("111626")
+			g.box(Vector3(0, -.24, 0), Vector3(.76, .16, .56), dark, .03, .30)
+			g.box(Vector3(0, -.24, -.29), Vector3(.22, .14, .06), CYAN, .02, .12, .75)
+			for s in [-1, 1]:
+				g.box(Vector3(.33 * s, .02, 0), Vector3(.11, .52, .50), slate, .025, .28)
+				g.box(Vector3(.20 * s, .04, -.245), Vector3(.28, .48, .07), slate, .025, .28)
+				g.box(Vector3(.46 * s, .23, 0), Vector3(.28, .14, .44), dark, .03, .22, 0, Vector3(0, 0, -s * 0.24))
+				g.box(Vector3(.52 * s, .30, 0), Vector3(.18, .055, .36), CYAN, .015, .12, .80, Vector3(0, 0, -s * 0.24))
+				# Front armor chevrons.
+				g.box(Vector3(.16 * s, .14, -.29), Vector3(.26, .06, .04), dark, .015, .22, 0, Vector3(0, 0, -s * 0.36))
+				g.box(Vector3(.16 * s, -.05, -.29), Vector3(.26, .06, .04), CYAN, .015, .12, .65, Vector3(0, 0, -s * 0.36))
+			# Full backplate + glowing cyan spine strip + crossed twin ninja hilts.
+			g.box(Vector3(0, .02, .245), Vector3(.66, .50, .08), slate, .025, .26)
+			g.box(Vector3(0, .04, .295), Vector3(.10, .38, .04), CYAN, .015, .10, .82)
+			for s in [-1, 1]:
+				g.box(Vector3(.14 * s, .12, .30), Vector3(.08, .66, .07), dark, .015, .24, 0, Vector3(0, 0, s * 0.56))
+				g.box(Vector3(.31 * s, .37, .30), Vector3(.10, .18, .08), SILVER, .015, .18, .22, Vector3(0, 0, s * 0.56))
+				g.box(Vector3(.37 * s, .46, .30), Vector3(.10, .06, .08), CYAN, .015, .12, .75, Vector3(0, 0, s * 0.56))
+			# Glowing diamond core on chest.
+			g.box(Vector3(0, .07, -.285), Vector3(.52, .12, .06), dark, .02, .24)
+			g.box(Vector3(0, .07, -.325), Vector3(.17, .17, .05), CYAN, .02, .10, .86, Vector3(0, 0, PI * .25))
+		3:
+			# Royal Knight: full gleaming silver-steel cuirass, golden heraldic shield crest, oversized pauldrons & tassets.
+			var steel := Color("cfd9e6")
+			var steel_lt := Color("e6eef8")
+			var edge := Color("8fa5c4")
+			g.box(Vector3(0, -.25, 0), Vector3(.78, .15, .56), edge, .03, .20)
+			# Front & rear sculpted steel cuirass plates.
+			g.box(Vector3(0, .03, -.25), Vector3(.64, .50, .09), steel, .035, .16)
+			g.box(Vector3(0, .03, .25), Vector3(.64, .50, .09), steel, .035, .16)
+			g.box(Vector3(0, .05, .30), Vector3(.18, .34, .05), GOLD, .02, .14, .34)
+			# Raised golden heraldic shield emblem on chest.
+			g.badge(Vector3(0, .05, -.30), _shield_poly(.32, .34), GOLD, .045, Vector3(0, PI, 0), .35)
+			g.badge(Vector3(0, .06, -.34), _shield_poly(.20, .22), BLUE, .022, Vector3(0, PI, 0), .28)
+			# Belt & armored tasset skirts front & back.
+			g.box(Vector3(0, -.32, -.28), Vector3(.30, .18, .08), steel_lt, .025, .16)
+			g.box(Vector3(0, -.32, -.32), Vector3(.16, .11, .05), GOLD, .02, .14, .36)
+			g.box(Vector3(0, -.31, .28), Vector3(.34, .16, .08), steel, .025, .16)
+			for s in [-1, 1]:
+				g.box(Vector3(.34 * s, .03, 0), Vector3(.12, .50, .50), steel, .03, .16)
+				# Layered royal shoulder pauldrons with gold trim & rivets.
+				g.box(Vector3(.48 * s, .23, 0), Vector3(.30, .22, .48), steel_lt, .045, .15, 0, Vector3(0, 0, -s * 0.22))
+				g.box(Vector3(.52 * s, .33, 0), Vector3(.22, .07, .42), GOLD, .02, .12, .42, Vector3(0, 0, -s * 0.22))
+				g.disc(Vector3(.58 * s, .20, -.12), .045, .04, GOLD, Vector3(0, PI * .5, 0), .14, .32, 10)
+				g.disc(Vector3(.58 * s, .20, .12), .045, .04, GOLD, Vector3(0, PI * .5, 0), .14, .32, 10)
+				g.box(Vector3(.28 * s, -.31, -.26), Vector3(.18, .17, .07), steel, .02, .16, 0, Vector3(0, 0, s * 0.14))
+				g.box(Vector3(.28 * s, -.31, .26), Vector3(.18, .17, .07), steel, .02, .16, 0, Vector3(0, 0, s * 0.14))
+			g.box(Vector3(0, .22, -.26), Vector3(.56, .10, .09), GOLD, .02, .14, .36)
+		4:
+			# Space Captain: full crisp white Star-Captain tunic, crimson diagonal sash, golden fringed epaulettes & star medal.
+			var white := Color("eef5ff")
+			var crimson := Color("dd234b")
+			g.box(Vector3(0, -.24, 0), Vector3(.76, .15, .56), crimson, .03, .34)
+			g.box(Vector3(0, -.24, -.29), Vector3(.22, .13, .06), GOLD, .02, .14, .38)
+			# Full tunic wrap front & back with upright gold command collar.
+			g.box(Vector3(0, .03, -.245), Vector3(.64, .50, .07), white, .025, .24)
+			g.box(Vector3(0, .03, .245), Vector3(.64, .50, .07), white, .025, .24)
+			g.box(Vector3(0, .24, -.245), Vector3(.58, .10, .08), GOLD, .02, .14, .36)
+			g.box(Vector3(0, .24, .245), Vector3(.58, .10, .08), GOLD, .02, .14, .36)
+			# Diagonal crimson command sash front & back.
+			g.box(Vector3(0, .02, -.288), Vector3(.14, .60, .05), crimson, .015, .32, 0, Vector3(0, 0, 0.56))
+			g.box(Vector3(0, .02, .288), Vector3(.14, .60, .05), crimson, .015, .32, 0, Vector3(0, 0, -0.56))
+			# Raised 5-point gold star medal on chest.
+			g.badge(Vector3(-.18, .10, -.29), _star_poly(.115, .052, 5), GOLD, .035, Vector3(0, PI, 0), .45)
+			g.disc(Vector3(.16, .12, -.29), .055, .035, CYAN, Vector3.ZERO, .12, .78, 12)
+			for s in [-1, 1]:
+				g.box(Vector3(.33 * s, .02, 0), Vector3(.11, .52, .50), white, .025, .24)
+				g.box(Vector3(.46 * s, .23, 0), Vector3(.28, .13, .42), GOLD, .025, .14, .42, Vector3(0, 0, -s * 0.16))
+				g.box(Vector3(.57 * s, .18, 0), Vector3(.08, .10, .38), Color("e09600"), .015, .16, .28, Vector3(0, 0, -s * 0.16))
+				g.box(Vector3(.50 * s, .31, -.06), Vector3(.08, .06, .09), CYAN, .015, .12, .78)
+		5:
+			# Shadow Dragon: full obsidian-violet scaled dragon armor, glowing ember core, spine ridges & molten shoulder spikes.
+			var obs := Color("3b1d5a")
+			var dark := Color("201032")
+			var ember := Color("ff6b2b")
+			g.box(Vector3(0, -.24, 0), Vector3(.78, .16, .56), dark, .03, .22)
+			g.box(Vector3(0, -.24, -.295), Vector3(.22, .15, .06), ember, .02, .10, .82, Vector3(0, 0, PI * .25))
+			g.box(Vector3(0, .03, -.25), Vector3(.66, .50, .09), obs, .03, .20)
+			g.box(Vector3(0, .03, .25), Vector3(.66, .50, .09), obs, .03, .20)
+			# Overlapping angled dragon-scale chest chevrons & blazing ember core.
+			for row_i in 3:
+				var ry := -.12 + float(row_i) * 0.14
+				for s in [-1, 1]:
+					g.box(Vector3(.17 * s, ry, -.295), Vector3(.24, .09, .05), dark if row_i % 2 == 0 else obs.lightened(0.08), .015, .18, 0, Vector3(0, 0, -s * 0.24))
+			g.box(Vector3(0, .09, -.32), Vector3(.20, .20, .06), ember, .02, .10, .88, Vector3(0, 0, PI * .25))
+			g.box(Vector3(0, .09, -.35), Vector3(.09, .09, .04), LEMON, .01, .08, .92, Vector3(0, 0, PI * .25))
+			# Glowing ember spine crystals down the back.
+			for k in 3:
+				var sy := -.10 + float(k) * 0.16
+				g.box(Vector3(0, sy, .305), Vector3(.13, .14, .07), ember, .02, .10, .85, Vector3(0.25, 0, PI * .25))
+			for s in [-1, 1]:
+				g.box(Vector3(.34 * s, .02, 0), Vector3(.12, .52, .52), obs, .03, .20)
+				g.box(Vector3(.48 * s, .23, 0), Vector3(.30, .22, .48), obs, .04, .18, 0, Vector3(0, 0, -s * 0.24))
+				g.box(Vector3(.58 * s, .42, -.04), Vector3(.13, .34, .15), ember, .02, .10, .86, Vector3(0.22, 0, -s * 0.44))
+				g.box(Vector3(.45 * s, .02, -.28), Vector3(.09, .20, .08), ember, .015, .12, .72, Vector3(0, 0, s * 0.25))
+			g.box(Vector3(0, .22, -.26), Vector3(.56, .11, .09), dark, .02, .20)
+	return g.bake()
+
+
+static func hat_mesh(idx: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	# Mounted on helmet at Vector3(0, 0.46, 0) so origin rests right on the helmet crown.
+	match clampi(idx, 0, HATS.size() - 1):
+		1:
+			# Royal Crown: flared gold circlet, crimson velvet cushion cap, 5 sharp peaks with gold pearls & faceted gems.
+			g.box(Vector3(0, .09, 0), Vector3(.96, .22, .90), GOLD, .035, .14, .34)
+			g.box(Vector3(0, .01, 0), Vector3(1.02, .08, .96), Color("d98a00"), .025, .18, .22)
+			# Plush crimson velvet inner cap dome.
+			g.box(Vector3(0, .22, 0), Vector3(.78, .24, .72), Color("b80c2a"), .10, .58)
+			for i in range(-2, 3):
+				var px := float(i) * 0.205
+				var h := 0.36 if i == 0 else (0.27 if absi(i) == 1 else 0.22)
+				g.badge(Vector3(px, .20 + h * 0.45, -.42), _spike_poly(.19, h), GOLD, .09, Vector3(0, PI, 0), .36)
+				g.disc(Vector3(px, .22 + h * 0.96, -.44), .062, .09, LEMON, Vector3.ZERO, .12, .68, 12)
+				g.badge(Vector3(px, .20 + h * 0.42, .42), _spike_poly(.18, h * 0.85), GOLD, .09, Vector3.ZERO, .32)
+				g.disc(Vector3(px, .20 + h * 0.85, .44), .054, .08, LEMON, Vector3.ZERO, .12, .62, 12)
+			for s in [-1, 1]:
+				for zi in [-1, 0, 1]:
+					var sh := 0.29 if zi == 0 else 0.21
+					g.badge(Vector3(s * .45, .20 + sh * 0.44, float(zi) * 0.26), _spike_poly(.19, sh), GOLD, .08, Vector3(0, -s * PI * .5, 0), .34)
+					g.disc(Vector3(s * .48, .20 + sh * 0.88, float(zi) * 0.26), .052, .08, LEMON, Vector3(0, PI * .5, 0), .12, .62, 12)
+				g.box(Vector3(s * .49, .10, -.02), Vector3(.06, .12, .12), Color("17b86a"), .015, .10, .74, Vector3(PI * .25, 0, 0))
+				g.box(Vector3(s * .30, .10, -.46), Vector3(.11, .11, .06), CYAN, .015, .10, .78, Vector3(0, 0, PI * .25))
+			g.box(Vector3(0, .10, -.47), Vector3(.16, .16, .07), RED, .02, .10, .78, Vector3(0, 0, PI * .25))
+			g.box(Vector3(0, .10, .47), Vector3(.13, .13, .06), RED, .02, .10, .72, Vector3(0, 0, PI * .25))
+		2:
+			# Wizard Hat: wide bevelled disc brim, gold band, 5-point star buckle & curved tapered cone spire.
+			var indigo := Color("5d35d6")
+			var deep := Color("3b1d96")
+			var brim_tilt := Vector3(-0.05, 0, 0.03)
+			g.disc(Vector3(0, .03, 0), .82, .09, deep, Vector3(PI * .5, 0, 0) + brim_tilt, .40, 0, 24)
+			g.disc(Vector3(0, .06, 0), .68, .05, indigo, Vector3(PI * .5, 0, 0) + brim_tilt, .40, 0, 24)
+			g.disc(Vector3(0, .13, 0), .52, .14, GOLD, Vector3(PI * .5, 0, 0), .18, .38, 22)
+			# Curved stacked spire tapering to a charming drooping tip.
+			g.disc(Vector3(0, .30, .02), .45, .26, indigo, Vector3(PI * .5 - 0.10, 0, 0), .40, 0, 18)
+			g.disc(Vector3(.02, .52, .08), .34, .28, indigo.lightened(0.05), Vector3(PI * .5 - 0.24, 0, -0.08), .38, 0, 16)
+			g.disc(Vector3(.06, .74, .20), .22, .26, indigo.lightened(0.10), Vector3(PI * .5 - 0.44, 0, -0.14), .36, 0, 14)
+			g.disc(Vector3(.12, .92, .38), .12, .26, deep, Vector3(PI * .5 - 0.72, 0, -0.22), .36, 0, 12)
+			g.disc(Vector3(.17, 1.00, .54), .06, .18, indigo.lightened(0.14), Vector3(PI * .5 - 1.05, 0, -0.28), .34, 0, 10)
+			# Extruded 5-point golden star buckle & small celestial sparkles.
+			g.badge(Vector3(0, .19, -.50), _star_poly(.17, .076, 5), LEMON, .045, Vector3(0, PI, 0), .72)
+			g.badge(Vector3(.28, .48, -.22), _star_poly(.085, .038, 5), CYAN, .025, Vector3(-0.2, PI - 0.65, 0), .75)
+			g.badge(Vector3(-.22, .62, -.12), _star_poly(.07, .032, 5), LEMON, .025, Vector3(-0.2, PI + 0.55, 0), .72)
+		3:
+			# Knight Plume: silver helm crest ridge, golden clasp pedestal & lush sweeping layered crimson feather arc.
+			var steel := Color("cfd9e6")
+			var crimson := Color("e81c45")
+			var crimson_lt := Color("ff476c")
+			g.box(Vector3(0, .06, .02), Vector3(.24, .16, .88), steel, .035, .15)
+			g.box(Vector3(0, .17, -.16), Vector3(.28, .14, .28), GOLD, .03, .14, .34)
+			g.box(Vector3(0, .25, -.16), Vector3(.18, .08, .18), LEMON, .02, .12, .45)
+			for i in 8:
+				var fi := float(i)
+				var u := fi / 7.0
+				var py := 0.34 + sin(u * 2.55) * 0.34 - u * 0.08
+				var pz := -0.15 + u * 0.92
+				var tilt := -0.18 - u * 1.15
+				var fw := 0.22 * (1.0 - 0.42 * absf(u - 0.38))
+				var fh := 0.34 * (1.0 - 0.30 * u)
+				g.box(Vector3(0, py, pz), Vector3(fw, fh, .21), crimson_lt if i % 2 == 0 else crimson, .045, .52, 0, Vector3(tilt, 0, 0))
+				g.box(Vector3(0, py + 0.02, pz), Vector3(.055, fh * 0.92, .23), Color("ff92a8"), .015, .42, 0.14, Vector3(tilt, 0, 0))
+		4:
+			# Dino Hood: chunky wrap-around emerald hood with cheek walls, back cowl, upper snout, eyes, teeth & dorsal spikes!
+			var green := Color("17c462")
+			var green_dk := Color("109349")
+			var lime := Color("9eff45")
+			# Rounded hood dome resting atop the helmet crown.
+			g.box(Vector3(0, .10, .02), Vector3(1.16, .24, 1.04), green, .08, .40)
+			# Thick cheek walls & solid back cowl hugging the robot helmet (front visor stays 100% open inside!).
+			for s in [-1, 1]:
+				g.box(Vector3(s * .61, -.40, .14), Vector3(.15, .86, .72), green, .05, .42)
+				g.box(Vector3(s * .59, -.74, -.04), Vector3(.13, .22, .38), green_dk, .04, .44)
+			g.box(Vector3(0, -.40, .49), Vector3(1.22, .88, .15), green, .05, .42)
+			# Chunky overhanging dino upper snout projecting above the visor.
+			g.box(Vector3(0, .02, -.38), Vector3(1.14, .23, .56), green, .07, .38)
+			g.box(Vector3(0, -.06, -.38), Vector3(1.06, .08, .50), green_dk, .03, .44)
+			# Raised cartoon dino eye mounds + glossy white eyes + black pupils + white glints.
+			for s in [-1, 1]:
+				g.box(Vector3(s * .35, .18, -.32), Vector3(.30, .24, .30), green, .07, .38)
+				g.disc(Vector3(s * .35, .19, -.46), .115, .06, ICE, Vector3.ZERO, .16, .10, 16)
+				g.disc(Vector3(s * .35, .19, -.495), .068, .03, BLACK, Vector3.ZERO, .14, 0, 14)
+				g.disc(Vector3(s * .32, .225, -.515), .024, .02, ICE, Vector3.ZERO, .10, .40, 10)
+				# Dino nostrils on front snout.
+				g.disc(Vector3(s * .18, .02, -.66), .045, .03, green_dk.darkened(0.35), Vector3.ZERO, .45, 0, 10)
+			# Five sharp white dino teeth along the upper lip (clearly above visor eyes at y=-0.505).
+			for i in range(-2, 3):
+				var tx := float(i) * 0.21
+				var th := 0.14 if i % 2 == 0 else 0.115
+				g.badge(Vector3(tx, -.11 - th * 0.28, -.61), _tooth_poly(.145, th), ICE, .055, Vector3(0, PI, 0), .12)
+			# Five chunky lime-green & gold dorsal spikes arcing over the top and down the back cowl.
+			var spike_specs := [
+				[Vector3(0, .30, -.16), .22, .24, -0.18],
+				[Vector3(0, .34, .10), .24, .30, -0.36],
+				[Vector3(0, .26, .36), .23, .28, -0.78],
+				[Vector3(0, .02, .56), .21, .26, -1.28],
+				[Vector3(0, -.26, .60), .19, .24, -1.52],
+			]
+			for si in spike_specs.size():
+				var sp: Array = spike_specs[si]
+				var pos_s: Vector3 = sp[0]
+				var sw: float = sp[1]
+				var sh: float = sp[2]
+				var pitch_s: float = sp[3]
+				g.badge(pos_s, _spike_poly(sw, sh), lime if si % 2 == 0 else GOLD, .14, Vector3(0.0, PI * .5, -pitch_s), .20)
+		5:
+			# Dragon Horns: riveted obsidian brow-crown band, glowing violet gem centerpiece & dramatic swept ember horns.
+			var obs := Color("2b2333")
+			var obs_lt := Color("433552")
+			var ember := Color("ff6b2b")
+			g.box(Vector3(0, .04, 0), Vector3(1.08, .16, .94), obs, .035, .18)
+			g.box(Vector3(0, .04, -.46), Vector3(.42, .18, .08), obs_lt, .02, .16)
+			g.box(Vector3(0, .12, -.50), Vector3(.20, .24, .09), Color("9d28f5"), .02, .10, .86, Vector3(-0.18, 0, PI * .25))
+			for s in [-1, 1]:
+				g.disc(Vector3(s * .32, .04, -.48), .045, .04, ember, Vector3.ZERO, .12, .72, 10)
+				g.box(Vector3(s * .40, .22, -.02), Vector3(.22, .32, .24), obs, .045, .16, 0, Vector3(-0.26, 0, -s * 0.34))
+				g.box(Vector3(s * .54, .46, .12), Vector3(.17, .32, .20), obs_lt, .035, .14, 0, Vector3(-0.48, 0, -s * 0.48))
+				g.box(Vector3(s * .66, .66, .32), Vector3(.12, .30, .15), ember, .025, .10, .88, Vector3(-0.68, 0, -s * 0.56))
+				g.box(Vector3(s * .73, .76, .48), Vector3(.08, .16, .09), LEMON, .02, .08, .92, Vector3(-0.82, 0, -s * 0.62))
+	return g.bake()
+
+
+static func cape_clasp_mesh(idx: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	match clampi(idx, 0, CAPES.size() - 1):
+		1:
+			# Hero Cape: royal crimson shoulder yoke + twin golden clasp medallions.
+			var crimson := Color("b80c2a")
+			g.box(Vector3(0, .26, .26), Vector3(.76, .12, .30), crimson, .03, .52)
+			for s in [-1, 1]:
+				g.box(Vector3(.30 * s, .25, -.08), Vector3(.18, .10, .44), crimson, .025, .52)
+				g.disc(Vector3(.28 * s, .23, -.26), .082, .05, GOLD, Vector3.ZERO, .14, .42, 14)
+		2:
+			# Star Cape: deep indigo collar yoke + twin golden star clasps.
+			var indigo := Color("3920a8")
+			g.box(Vector3(0, .26, .26), Vector3(.76, .12, .30), indigo, .03, .48)
+			for s in [-1, 1]:
+				g.box(Vector3(.30 * s, .25, -.08), Vector3(.18, .10, .44), indigo, .025, .48)
+				g.badge(Vector3(.28 * s, .23, -.27), _star_poly(.085, .038, 5), LEMON, .035, Vector3(0, PI, 0), .68)
+		4:
+			# Flame Cape: dark obsidian collar yoke + blazing ember shoulder flares.
+			var obs := Color("2b1822")
+			var ember := Color("ff6b2b")
+			g.box(Vector3(0, .26, .26), Vector3(.78, .13, .30), obs, .03, .28)
+			for s in [-1, 1]:
+				g.box(Vector3(.30 * s, .25, -.08), Vector3(.19, .10, .44), obs, .025, .28)
+				g.box(Vector3(.34 * s, .31, .16), Vector3(.14, .18, .16), ember, .025, .12, .82, Vector3(0.25, 0, -s * 0.35))
+				g.box(Vector3(.28 * s, .23, -.26), Vector3(.10, .10, .05), ember, .015, .10, .82, Vector3(0, 0, PI * .25))
+	return g.bake()
+
+
+static func preview_cloth_cape_mesh(idx: int) -> ArrayMesh:
+	# Smooth billowing cloth cape used solely by the store-card studio renderer.
+	var g := ShapeBuilder.new()
+	var c_spec: Dictionary = CAPES[clampi(idx, 0, CAPES.size() - 1)]
+	var base_col: Color = c_spec.color
+	var accent: Color = c_spec.accent
+	var steps := 9
+	var last_pos := Vector3.ZERO
+	var last_pitch := 0.0
+	for si in steps:
+		var u := float(si) / float(steps - 1)
+		var y := -0.84 * u
+		var z := 0.08 + 0.40 * pow(u, 1.35)
+		var w := lerpf(0.82, 1.08, u)
+		var next_u := minf(1.0, float(si + 1) / float(steps - 1))
+		var prev_u := maxf(0.0, float(si - 1) / float(steps - 1))
+		var dz := 0.40 * (pow(next_u, 1.35) - pow(prev_u, 1.35))
+		var dy := 0.84 * (next_u - prev_u)
+		var pitch := -atan2(dz, maxf(dy, 0.01))
+		var col: Color = base_col.lightened(0.05 * u)
+		if idx == 4 and u > 0.65:
+			col = base_col.lerp(Color("ff7a18"), (u - 0.65) / 0.35)
+		var pos := Vector3(0.0, y, z)
+		g.box(pos, Vector3(w, 0.17, 0.05), col, .018, .54, 0.25 if (idx == 4 and u > 0.65) else 0.0, Vector3(pitch, 0.0, 0.0))
+		last_pos = pos
+		last_pitch = pitch
+	if idx == 4:
+		for fi in range(-2, 3):
+			var fx := float(fi) * 0.21
+			var fh := 0.28 if fi == 0 else (0.22 if absi(fi) == 1 else 0.17)
+			var f_pos := Vector3(fx, last_pos.y - fh * 0.36, last_pos.z + 0.09)
+			g.badge(f_pos, _tooth_poly(0.24, fh), LEMON if fi % 2 == 0 else Color("ff9f15"), .045, Vector3(last_pitch, 0.0, 0.0), .76)
+	else:
+		g.box(last_pos + Vector3(0.0, -0.06, 0.04), Vector3(1.10, 0.085, 0.055), accent, .018, .20, .46, Vector3(last_pitch, 0.0, 0.0))
+	if idx == 1:
+		g.bolt(Vector3(0.0, -0.38, 0.265), 0.44, GOLD, Vector3(-0.46, 0.0, 0.0))
+	elif idx == 2:
+		g.badge(Vector3(0.0, -0.36, 0.265), _star_poly(.19, .084, 5), LEMON, .032, Vector3(-0.46, 0.0, 0.0), .76)
+		g.badge(Vector3(-0.26, -0.60, 0.38), _star_poly(.095, .042, 5), CYAN, .026, Vector3(-0.56, 0.0, 0.0), .76)
+		g.badge(Vector3(0.27, -0.18, 0.175), _star_poly(.085, .038, 5), LEMON, .026, Vector3(-0.34, 0.0, 0.0), .72)
+	return g.bake()
+
+
+static func cape_wing_mesh(idx: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	# Mounted on torso at Vector3(0, 0.06, 0.46), clear of every teammate backpack.
+	match clampi(idx, 0, CAPES.size() - 1):
+		3:
+			# Jet Wings: chunky navy & cyan twin-thruster jetpack, swept aero wings & glowing exhaust rings.
+			var cyan := Color("38bdf8")
+			var navy := Color("0e2d6d")
+			g.box(Vector3(0, .02, -.03), Vector3(.50, .34, .20), navy, .035, .20)
+			g.box(Vector3(0, .06, .08), Vector3(.32, .20, .06), cyan, .02, .14, .45)
+			for s in [-1, 1]:
+				var wrot := Vector3(0.18, -s * 0.32, s * 0.28)
+				g.box(Vector3(s * .68, .10, .08), Vector3(1.00, .13, .40), cyan, .03, .16, .28, wrot)
+				g.box(Vector3(s * .66, .16, .08), Vector3(.80, .055, .22), ICE, .02, .14, .22, wrot)
+				g.box(Vector3(s * 1.15, .27, .19), Vector3(.11, .34, .36), GOLD, .02, .12, .50, Vector3(-0.18, 0, -s * 0.14))
+				g.disc(Vector3(s * .28, -.08, .08), .115, .34, navy, Vector3(PI * .5, 0, 0), .18)
+				g.disc(Vector3(s * .28, -.25, .08), .09, .05, SILVER, Vector3(PI * .5, 0, 0), .18)
+				g.disc(Vector3(s * .28, -.28, .08), .075, .03, CYAN, Vector3(PI * .5, 0, 0), .10, .90)
+		5:
+			# Dragon Wings: articulated obsidian-bone bat wings, finger ribs, glowing violet membranes & ember claw tips.
+			var obs := Color("201032")
+			var wing := Color("6b21a8")
+			var ember := Color("ff6b2b")
+			g.box(Vector3(0, .02, -.02), Vector3(.42, .32, .20), obs, .035, .18)
+			for s in [-1, 1]:
+				g.box(Vector3(s * .48, .25, .06), Vector3(.80, .13, .15), obs, .03, .16, 0, Vector3(0.15, -s * 0.26, s * 0.38))
+				g.box(Vector3(s * 1.00, .40, .22), Vector3(.68, .11, .13), obs, .025, .16, 0, Vector3(0.22, -s * 0.42, s * 0.14))
+				# Finger rib struts.
+				g.box(Vector3(s * .66, .06, .14), Vector3(.08, .54, .09), obs, .015, .18, 0, Vector3(0.18, 0, -s * 0.22))
+				g.box(Vector3(s * 1.04, .14, .28), Vector3(.07, .52, .08), obs, .015, .18, 0, Vector3(0.22, 0, -s * 0.16))
+				# Broad violet membranes.
+				g.box(Vector3(s * .56, -.02, .12), Vector3(.82, .48, .07), wing, .02, .20, .38, Vector3(0.16, -s * 0.28, s * 0.26))
+				g.box(Vector3(s * 1.00, .10, .26), Vector3(.58, .50, .06), wing.lightened(0.08), .02, .20, .44, Vector3(0.22, -s * 0.42, s * 0.10))
+				# Molten ember claw tips.
+				g.box(Vector3(s * 1.28, .38, .35), Vector3(.13, .38, .11), ember, .02, .10, .86, Vector3(0.22, 0, -s * 0.28))
+				g.box(Vector3(s * .84, -.20, .18), Vector3(.11, .28, .09), ember, .02, .10, .80, Vector3(0.22, 0, s * 0.14))
+				g.box(Vector3(s * .48, .36, .08), Vector3(.10, .22, .10), ember, .02, .10, .82, Vector3(0.15, 0, -s * 0.32))
 	return g.bake()

@@ -51,15 +51,23 @@ static func render(u):
 				u.progress(-position.z/track.race_length,585,43,222,21,u.GREEN)
 				u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
 				var gap := INF
-				for a in m.runners:
-					if a.zombie and a.flung <= 0.0:
-						gap = minf(gap,position.distance_to(a.pos))
+				var closest_giant := false
+				for behind_only in [true, false]:
+					for a in m.runners:
+						if a.zombie and a.flung <= 0.0 and (not behind_only or a.pos.z >= position.z - 2.0):
+							var d := position.distance_to(a.pos)
+							if d < gap:
+								gap = d
+								closest_giant = a.giant
+					if gap < INF:
+						break
 				if game.rear_view:
 					u.slab(Rect2(1164,20,251,144),INK,8)
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
-				u.slab(Rect2(1192,141,196,43),INK,22)
-				var z_label := "Zombies   Blasted!" if gap == INF else "Zombies   %d m" % roundi(gap)
-				u.txt(z_label,1200,141,180,43,20,u.GREEN if (gap == INF or gap > 4.0) else u.GOLD)
+				u.slab(Rect2(1184,141,212,43),INK,22)
+				var z_label := "Zombies   Blasted!" if gap == INF else ("%s   %d m" % ["Big Zombie" if closest_giant else "Zombies", roundi(gap)])
+				var z_col: Color = u.RED if (closest_giant and gap <= 15.0) else (u.GREEN if (gap == INF or gap > 10.0) else u.GOLD)
+				u.txt(z_label,1192,141,196,43,19,z_col)
 				var tier: int = m.zone_tier(position.z)
 				u.slab(Rect2(1176,189,228,34),INK,15)
 				u.txt("Tier %d • %s" % [tier + 1, m.TIER_NAMES[tier]],1184,189,212,34,17,u.PALE if tier < 2 else u.GOLD)
@@ -92,6 +100,24 @@ static func render(u):
 	u.slab(Rect2(26,99,292,47),INK,21)
 	u.sprite(3,27,98,48)
 	u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
+	if not game.exploring and game.mode == "run":
+		var a_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
+		var t_spec: Dictionary = u.Kit.ARMOR_TIERS[a_tier]
+		var max_plates: int = int(t_spec.plates)
+		var border_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else INK)
+		var bg_col: Color = Color("2b1b3deb") if a_tier == 4 else INK
+		u.slab(Rect2(26,154,292,48),bg_col,16,border_col,2)
+		var label_col: Color = Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else u.PALE)
+		var label_txt: String = t_spec.name if a_tier > 0 else "Armor: Recruit"
+		u.txt(label_txt,38,154,180,48,18,label_col,u.TITLE,0)
+		for pip in 4:
+			var px := 228.0 + float(pip) * 20.0
+			var active_pip := pip < int(p.armor_plates)
+			var valid_pip := pip < max_plates
+			var pip_col: Color = (Color("ff6b2b") if a_tier == 4 else t_spec.trim) if active_pip else (Color("ffffff35") if valid_pip else Color("ffffff12"))
+			u.draw_circle(Vector2(px, 178.0), 6.5 if active_pip else 5.5, pip_col)
+			if valid_pip:
+				u.draw_arc(Vector2(px, 178.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
 	if not game.exploring and game.mode == "flag":
 		var on_blue: bool = position.z >= 0.0
 		u.slab(Rect2(26,154,292,38),INK if on_blue else Color("561224eb"),16,u.CYAN if on_blue else u.RED,2)
@@ -128,6 +154,22 @@ static func render(u):
 	if p.knocked_out:
 		u.slab(Rect2(400,262,640,56),Color("633800eb"),18,u.GOLD,3)
 		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!",416,262,608,56,24,u.GOLD)
+	elif not game.exploring and game.mode == "run" and p.armor_clad > 0.0 and p.armor_tier > 0:
+		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
+		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
+		var clad_border: Color = Color("ff6b2b") if clad_tier == 4 else clad_spec.trim
+		var clad_bg: Color = Color("2b1b3df0") if clad_tier == 4 else Color("0d224aeb")
+		u.slab(Rect2(470,256,500,56),clad_bg,18,clad_border,3)
+		var clad_txt: String = str(clad_spec.name).to_upper() + "!"
+		u.txt(clad_txt,488,256,356,56,25,clad_border,u.TITLE,0)
+		for pip in 4:
+			var cpx := 870.0 + float(pip) * 24.0
+			var c_active := pip < int(p.armor_plates)
+			var c_valid := pip < int(clad_spec.plates)
+			var c_col: Color = clad_border if c_active else (Color("ffffff38") if c_valid else Color("ffffff12"))
+			u.draw_circle(Vector2(cpx, 284.0), 8.0 if c_active else 6.5, c_col)
+			if c_valid:
+				u.draw_arc(Vector2(cpx, 284.0), 8.0, 0, TAU, 12, clad_border if c_active else Color("ffffff50"), 1.6)
 	if not game.exploring and game.mode == "run":
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
@@ -151,6 +193,15 @@ static func render(u):
 			u.slab(Rect2(x,732,155,44),INK,15)
 			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.POWER_COLORS[k])
 			x+=160
+	if p.sword > 0:
+		var sw_col: Color = Color("ff8c42") if int(p.armor_tier) == 4 else u.CYAN
+		u.slab(Rect2(x,732,142,44),INK,15,sw_col,2)
+		u.txt("Sword %ds" % ceili(p.sword),x+6,731,130,45,20,sw_col)
+		x+=147
+	if p.pickaxe > 0:
+		u.slab(Rect2(x,732,150,44),INK,15,u.GOLD,2)
+		u.txt("Pickaxe %ds" % ceili(p.pickaxe),x+6,731,138,45,20,u.GOLD)
+		x+=155
 	if p.cloak > 0:
 		u.slab(Rect2(x,732,140,44),INK,15)
 		u.txt("Cloak %ds" % ceili(p.cloak),x+6,731,128,45,20,u.CYAN)
@@ -159,8 +210,8 @@ static func render(u):
 		u.slab(Rect2(x,732,155,44),INK,15)
 		u.txt("Magnet %ds" % ceili(p.magnet),x+6,731,143,45,20,u.GREEN)
 		x+=160
-	elif p.rush > 0:
-		u.slab(Rect2(x,732,140,44),INK,15)
+	if p.rush > 0:
+		u.slab(Rect2(x,732,140,44),INK,15,u.GOLD,2)
 		u.txt("Turbo %ds" % ceili(p.rush),x+6,731,128,45,20,u.GOLD)
 		x+=145
 	if game.mode == "flag" and not game.exploring:
@@ -175,14 +226,16 @@ static func render(u):
 			u.txt(pair[1],x,733,66,44,20,u.WHITE if ready else Color("829bc1"),u.TITLE,0)
 			x+=62
 	else:
-		var hints = [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]]
-		x = 766
-		u.slab(Rect2(x,727,650,55),INK,19)
+		var has_tool: bool = p.sword > 0.0 or p.pickaxe > 0.0
+		var hints = ([["LMB/F","Swing",68],["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]] if has_tool else [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]])
+		x = 634 if has_tool else 766
+		u.slab(Rect2(x,727,782 if has_tool else 650,55),INK,19)
 		for pair in hints:
 			x+=10
 			u.keycap(pair[0],x,740,pair[2])
 			x+=pair[2]+6
-			u.txt(pair[1],x,733,60,44,21,u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"),u.TITLE,0)
+			var hint_col: Color = (Color("ff8c42") if int(p.armor_tier) == 4 else (u.CYAN if p.sword > 0.0 else u.GOLD)) if pair[1] == "Swing" else (u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"))
+			u.txt(pair[1],x,733,60,44,21 if not has_tool else 19,hint_col,u.TITLE,0)
 			x+=56
 
 static func nameplates(u):

@@ -2,6 +2,21 @@ extends RefCounted
 
 ## Each experiment opens on the evidence from the question. One action changes
 ## a variable or takes a closer look. Repeating it restores the initial setup.
+const LESSON_ART = preload("res://assets/lesson-icons.webp")
+const ICON_CELL := {
+	"bulb_lit": Vector2i(0, 0), "bulb_off": Vector2i(1, 0),
+	"Rabbit": Vector2i(4, 0), "Fox": Vector2i(5, 0),
+	"Mouse": Vector2i(6, 0), "Owl": Vector2i(7, 0),
+	"Frog": Vector2i(0, 1), "Snake": Vector2i(1, 1),
+	"Tadpole": Vector2i(2, 1), "Bat": Vector2i(3, 1),
+	"Eagle": Vector2i(4, 1), "Hawk": Vector2i(4, 1),
+	"Robin": Vector2i(5, 1), "Bird": Vector2i(5, 1),
+	"bee": Vector2i(6, 1), "Grasshopper": Vector2i(7, 1),
+	"apple": Vector2i(0, 2), "apple_cut": Vector2i(1, 2),
+	"Berries": Vector2i(2, 2), "Grass": Vector2i(3, 2),
+	"Snail": Vector2i(4, 2), "Seeds": Vector2i(5, 2),
+	"Leaves": Vector2i(6, 2), "bell": Vector2i(7, 2),
+}
 const INK := Color("0b2450")
 const BLUE := Color("2368db")
 const SEA := Color("07877b")
@@ -100,6 +115,11 @@ func arrow(x:float,y:float,xx:float,yy:float,c:=BLUE) -> void:
 func label(text:String,x:float,y:float,w:=140.0,size:=24,c:=INK) -> void:
 	u.txt(text,x-w/2,y-19,w,38,size,c,u.TITLE,1,false)
 
+func art_icon(key: String, x: float, y: float, sz: float) -> void:
+	var cell: Vector2i = ICON_CELL[key]
+	var src := Rect2(float(cell.x) * 256.0, float(cell.y) * 256.0, 256.0, 256.0)
+	u.draw_texture_rect_region(LESSON_ART, Rect2(x - sz * 0.5, y - sz * 0.5, sz, sz), src)
+
 func tip(text:String) -> void:
 	box(24,286,572,48,SKY,16)
 	u.txt(text,36,286,548,48,23,INK,u.BODY,1,false)
@@ -125,24 +145,10 @@ func bloom(x:float,y:float,r:float,c:Color) -> void:
 		dot(x+v.x,y+v.y,r*0.063,SUN)
 
 func bee(x:float,y:float) -> void:
-	oval(x-12,y-19,13,16,WATER)
-	oval(x+6,y-19,13,16,WATER)
-	oval(x,y,34,22,INK)
-	oval(x,y,31,19,SUN)
-	for offset in [-17,-3]:
-		line(x+offset,y-14,x+offset,y+14,INK,7)
-	dot(x+18,y-5,4,INK)
+	art_icon("bee", x, y, 86.0)
 
 func apple(x:float,y:float,cut:bool) -> void:
-	line(x,y-34,x+8,y-69,WOOD,8)
-	oval(x+25,y-61,20,10,SEA)
-	for d in [-1,1]:
-		oval(x+d*21,y,42,49,PINK)
-	if cut:
-		for d in [-1,1]:
-			oval(x+d*21,y,37,44,SAND)
-		for d in [-1,1]:
-			oval(x+d*10,y,6,12,WOOD)
+	art_icon("apple_cut" if cut else "apple", x, y, 108.0)
 
 func plants() -> void:
 	box(24,18,572,253,SKY,21)
@@ -265,29 +271,12 @@ func bones() -> void:
 	tip("Which hard part acts like a helmet?" if item==1 else "What makes a cage around these organs?")
 
 ## Compact field-guide portraits, all centred on a common anchor.
+## Keep Spider and Beetle vector so the interactive leg-count clue stays exact.
 func portrait(kind:String,x:float,y:float) -> void:
+	if ICON_CELL.has(kind):
+		art_icon(kind, x, y, 96.0)
+		return
 	match kind:
-		"Leaves":
-			line(x,y+35,x,y-33,SEA,5)
-			for i in 4:
-				var d := -1 if i%2 else 1
-				var h := y-30+i*16
-				oval(x+d*19,h,21,13,LEAF)
-				line(x,h+6,x+d*30,h-2,SEA,3)
-		"Grass":
-			for i in 7:
-				var p := x-41+i*13
-				tri(p,y+27,p+15,y+27,p+14*sin(i*1.6),y-23-(i%3)*12,LEAF if i%2 else SEA)
-		"Seeds","Berries":
-			for i in 5:
-				oval(x-24+(i%3)*24+11*floori(i/3.0),y-12+29*floori(i/3.0),11 if kind=="Seeds" else 14,15,WOOD if kind=="Seeds" else PINK)
-		"Snail":
-			box(x-44,y+15,87,19,LEAF,9)
-			line(x+30,y+22,x+42,y-10,SEA,10)
-			dot(x+42,y-13,6,INK)
-			dot(x-8,y-4,31,ORANGE)
-			u.draw_arc(Vector2(x-8,y-4),20,0,5.1,26,WOOD,5,true)
-			dot(x-8,y-4,8,WOOD)
 		"Beetle","Spider":
 			var count := 3 if kind=="Beetle" else 4
 			for i in count:
@@ -748,9 +737,7 @@ func sound() -> void:
 		tip("Watch the stretched surface after a hit.")
 		return
 	box(24,21,572,248,SKY)
-	dot(101,176,15,ORANGE)
-	oval(101,144,37,44,SUN)
-	box(51,164,101,15,ORANGE,6)
+	art_icon("bell", 101, 144, 88.0)
 	label("Bell",101,222)
 	oval(528,141,34,53,Color("ffb484"))
 	u.draw_arc(Vector2(525,131),21,-1.7,1.5,20,WOOD,6,true)
@@ -781,14 +768,8 @@ func pitch() -> void:
 
 func bulb(x:float,y:float,lit:bool) -> void:
 	if lit:
-		dot(x,y,54,SAND)
-		for i in 8:
-			var v := Vector2.from_angle(i*PI/4)
-			line(x+v.x*40,y+v.y*40,x+v.x*48,y+v.y*48,ORANGE,4)
-	dot(x,y,34,INK)
-	dot(x,y,30,SUN if lit else SKY)
-	line(x-16,y-16,x+16,y+16)
-	line(x+16,y-16,x-16,y+16)
+		dot(x,y,52,SAND)
+	art_icon("bulb_lit" if lit else "bulb_off", x, y, 74.0)
 
 func circuits() -> void:
 	var y := 91

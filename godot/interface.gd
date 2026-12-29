@@ -7,6 +7,8 @@ const HERO = preload("res://assets/hero.webp")
 const LOGO = preload("res://assets/logo.webp")
 const ICONS = preload("res://assets/icons.webp")
 const AVATARS = preload("res://assets/avatars.webp")
+const STORE_ART = preload("res://assets/store-items.webp")
+const SUBJECT_ART = preload("res://assets/subjects.webp")
 const Mode = preload("mode.gd")
 const Kit = preload("actors/kit.gd")
 const NAVY = Color("061944")
@@ -73,7 +75,7 @@ func keyboard(code,shift):
 			ids.append("dismiss")
 		var idx = ids.find(selected)
 		if idx < 0 and g.state == "lobby" and code in [KEY_DOWN,KEY_UP]:
-			idx = ids.find(g.mode)
+			idx = ids.find("play_" + g.mode)
 		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
 		pointed = ""
 		if selected != prev_selected:
@@ -189,21 +191,48 @@ func art():
 	var extent = HERO.get_size()*scale_factor
 	draw_texture_rect(HERO,Rect2((size-extent)/2-margin,extent),false)
 
-func mode_card(key, title, sub, y, image):
-	var r = Rect2(110,y,465,92)
-	var hot = interact(key,r)
-	var chosen = g.mode==key
-	var rim = WHITE if hot else GOLD if chosen else NAVY
-	slab(Rect2(r.position+Vector2(0,6),r.size),NAVY,24)
-	slab(r.grow(2),NAVY,24)
-	slab(r,Color("136de4") if chosen else Color("12356b"),22,rim,4)
-	draw_line(r.position+Vector2(24,7),r.position+Vector2(441,7),Color("ffffff50"),3)
-	sprite(image,116,y-4,98)
-	txt(title,220,y+10,310,40,34,WHITE,TITLE,0)
-	txt(sub,220,y+50,312,30,19,Color("e0f7ff"),BODY,0)
-	draw_circle(Vector2(536,y+46),15,rim,true,-1,true)
-	if chosen:
-		draw_polyline(PackedVector2Array([Vector2(528,y+46),Vector2(534,y+52),Vector2(544,y+40)]),NAVY,4,true)
+func lobby_card(id: String, title: String, sub: String, y: float, fill: Color, rim_col: Color, icon_kind: int) -> void:
+	var r := Rect2(110.0, y, 465.0, 96.0)
+	var hot: bool = interact(id, r)
+	if hot:
+		r.position.y -= 3.0
+		slab(r.grow(4.0), WHITE, 24)
+	var rim: Color = WHITE if hot else rim_col
+	var body_col: Color = fill.lightened(0.08) if hot else fill
+	slab(Rect2(r.position + Vector2(0.0, 6.0), r.size), NAVY, 24)
+	slab(r.grow(2.0), NAVY, 24)
+	slab(r, body_col, 22, rim, 4)
+	draw_line(r.position + Vector2(24.0, 7.0), r.position + Vector2(441.0, 7.0), Color("ffffff55"), 3.0)
+	if icon_kind == 2:
+		var med := Rect2(r.position.x + 14.0, r.position.y + 11.0, 86.0, 74.0)
+		slab(med, NAVY, 16, GOLD, 2)
+		draw_texture_rect_region(STORE_ART, Rect2(med.position.x + 4.0, med.position.y + 15.0, 78.0, 44.0), Rect2(320.0, 180.0, 320.0, 180.0))
+		txt(title, r.position.x + 112.0, r.position.y + 12.0, 246.0, 38.0, 32, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 112.0, r.position.y + 52.0, 250.0, 28.0, 18, Color("e6fff9"), BODY, 0)
+		var pill := Rect2(r.position.x + 364.0, r.position.y + 26.0, 88.0, 44.0)
+		slab(pill, NAVY, 14, GOLD, 2)
+		var gx := pill.position.x + 20.0
+		var gy := pill.position.y + 22.0
+		var hex := PackedVector2Array()
+		for k in 6:
+			var ang := float(k) * TAU / 6.0 - PI * 0.5
+			hex.append(Vector2(gx + cos(ang) * 10.5, gy + sin(ang) * 10.5))
+		draw_colored_polygon(hex, GOLD)
+		var inner_hex := PackedVector2Array()
+		for k in 6:
+			var ang := float(k) * TAU / 6.0 - PI * 0.5
+			inner_hex.append(Vector2(gx + cos(ang) * 6.5, gy + sin(ang) * 6.5))
+		draw_colored_polygon(inner_hex, CYAN)
+		txt(str(int(data.tokens)), pill.position.x + 34.0, pill.position.y, 48.0, 44.0, 22, GOLD, TITLE, 1, false)
+	else:
+		sprite(icon_kind, r.position.x + 8.0, r.position.y - 2.0, 98.0)
+		txt(title, r.position.x + 110.0, r.position.y + 12.0, 290.0, 38.0, 33, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 110.0, r.position.y + 52.0, 290.0, 28.0, 19, Color("e0f7ff"), BODY, 0)
+		var pc := Vector2(r.position.x + 424.0, r.position.y + 48.0)
+		draw_circle(pc + Vector2(0.0, 3.0), 22.0, NAVY, true, -1, true)
+		draw_circle(pc, 22.0, GOLD, true, -1, true)
+		draw_arc(pc, 22.0, 0.0, TAU, 24, NAVY, 2.5, true)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-6.0, -10.0), pc + Vector2(10.0, 0.0), pc + Vector2(-6.0, 10.0)]), Color("432705"))
 
 func lobby():
 	art()
@@ -227,13 +256,11 @@ func lobby():
 	draw_set_transform(margin)
 	var flag_spec: Dictionary = Mode.of("flag")
 	var run_spec: Dictionary = Mode.of("run")
-	mode_card("flag",flag_spec.title,flag_spec.subtitle,363,0)
-	mode_card("run",run_spec.title,run_spec.subtitle,476,1)
-	btn("play","EXPLORE" if g.exploring else "PLAY",110,597,465,89,"gold",51)
-	var tri = Vector2(220 if g.exploring else 249,639)
-	draw_colored_polygon(PackedVector2Array([tri+Vector2(-12,-19),tri+Vector2(15,0),tri+Vector2(-12,19)]),Color("432705"))
-	btn("controls","Controls",30,731,155,53,"dark",23)
-	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),202,731,315,53,"dark",23)
-	btn("view","V    "+("First person" if data.first else "Third person"),534,731,206,53,"dark",22)
-	btn("boss_battle","Boss Battle",964,727,220,57,"red",25)
-	btn("classroom","Classroom"+("   +" if data.boosts.values().max()>0 else ""),1200,727,209,57,"purple",26)
+	lobby_card("play_flag", flag_spec.title, "Explore  •  800 m arena" if g.exploring else flag_spec.subtitle, 364.0, Color("136de4"), CYAN, 0)
+	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, 478.0, Color("104e9e"), GREEN, 1)
+	lobby_card("store", "Outfit Store", "Try on outfits, hats & wings", 592.0, Color("0a7a78"), GOLD, 2)
+	btn("controls","Controls",30,728,175,56,"dark",23)
+	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),223,728,345,56,"dark",23)
+	btn("view","V    "+("First person" if data.first else "Third person"),586,728,235,56,"dark",22)
+	btn("boss_battle","Boss Battle",839,728,270,56,"red",26)
+	btn("classroom","Classroom"+("   +" if data.boosts.values().max()>0 else ""),1127,728,283,56,"purple",26)

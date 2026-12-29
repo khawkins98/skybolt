@@ -16,8 +16,15 @@ var limbs := []
 var shadow: MeshInstance3D
 var shield: MeshInstance3D
 var grip: Node3D
+var armor_overlay: MeshInstance3D
+var held_tool: MeshInstance3D
+var outfit_node: MeshInstance3D
+var hat_node: MeshInstance3D
+var cape_node: MeshInstance3D
+var cape_clasp_node: MeshInstance3D
 var armour := ShaderMaterial.new()
 var fabric := ShaderMaterial.new()
+var cape_fabric := ShaderMaterial.new()
 var layer := ShaderMaterial.new()
 var tails: Array[Node3D] = []
 var running := 0.0
@@ -30,12 +37,22 @@ var _opacity := 1.0
 var _bubble_ko := false
 var _last_tier := -1
 var _last_charge := Color(-1, -1, -1)
+var _last_armor_tier := 0
+var _last_tool_key := ""
+var _cape_cloth := false
+var _gear := {"outfit": 0, "hat": 0, "cape": 0}
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
+static var _overlay_cache: Dictionary = {}
+static var _tool_cache: Dictionary = {}
+static var _outfit_cache: Dictionary = {}
+static var _hat_cache: Dictionary = {}
+static var _cape_cache: Dictionary = {}
+static var _clasp_cache: Dictionary = {}
 
 
-func build(actor, kit: Kit) -> void:
+func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 	runner = actor
 	scale = kit.body_scale
 	position = runner.pos
@@ -56,6 +73,41 @@ func build(actor, kit: Kit) -> void:
 			grip = Node3D.new()
 			glove.add_child(grip)
 			grip.position = Vector3(0,-.30,-.04)
+			held_tool = MeshInstance3D.new()
+			held_tool.material_override = armour
+			held_tool.position = Vector3(0.06, -0.02, -0.04)
+			held_tool.rotation = Vector3(-0.85, 0.0, -0.18)
+			held_tool.scale = Vector3(1.32, 1.32, 1.32)
+			held_tool.visible = false
+			held_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			grip.add_child(held_tool)
+	armor_overlay = MeshInstance3D.new()
+	armor_overlay.material_override = armour
+	armor_overlay.visible = false
+	armor_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	torso.add_child(armor_overlay)
+	if not runner.zombie and runner.side == 1:
+		outfit_node = MeshInstance3D.new()
+		outfit_node.material_override = armour
+		outfit_node.visible = false
+		outfit_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		torso.add_child(outfit_node)
+		hat_node = MeshInstance3D.new()
+		hat_node.material_override = armour
+		hat_node.position = Vector3(0.0, 0.46, 0.0)
+		hat_node.visible = false
+		hat_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		helmet.add_child(hat_node)
+		cape_node = MeshInstance3D.new()
+		cape_node.visible = false
+		cape_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		torso.add_child(cape_node)
+		cape_clasp_node = MeshInstance3D.new()
+		cape_clasp_node.material_override = armour
+		cape_clasp_node.visible = false
+		cape_clasp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		torso.add_child(cape_clasp_node)
+		apply_gear(gear)
 	shadow = MeshInstance3D.new()
 	var disc := PlaneMesh.new()
 	disc.size = Vector2(1.72,1.42)
@@ -107,6 +159,79 @@ func _scarf(tint: Color) -> void:
 		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		torso.add_child(tail)
 		tails.append(tail)
+
+
+func apply_gear(gear: Dictionary) -> void:
+	if runner == null or runner.zombie or runner.side != 1:
+		return
+	var o_idx := clampi(int(gear.get("outfit", 0)), 0, Kit.OUTFITS.size() - 1)
+	var h_idx := clampi(int(gear.get("hat", 0)), 0, Kit.HATS.size() - 1)
+	var c_idx := clampi(int(gear.get("cape", 0)), 0, Kit.CAPES.size() - 1)
+	_gear = {"outfit": o_idx, "hat": h_idx, "cape": c_idx}
+	if outfit_node:
+		if o_idx > 0:
+			if not _outfit_cache.has(o_idx):
+				_outfit_cache[o_idx] = Kit.outfit_mesh(o_idx)
+			outfit_node.mesh = _outfit_cache[o_idx]
+			outfit_node.visible = true
+		else:
+			outfit_node.visible = false
+	if hat_node:
+		if h_idx > 0:
+			if not _hat_cache.has(h_idx):
+				_hat_cache[h_idx] = Kit.hat_mesh(h_idx)
+			hat_node.mesh = _hat_cache[h_idx]
+			hat_node.visible = true
+		else:
+			hat_node.visible = false
+	if cape_node:
+		if c_idx > 0:
+			var c_spec: Dictionary = Kit.CAPES[c_idx]
+			_cape_cloth = bool(c_spec.get("cloth", false))
+			if _cape_cloth:
+				if not _cape_cache.has("cloth"):
+					var ribbon := PlaneMesh.new()
+					ribbon.size = Vector2(1.12, 0.86)
+					ribbon.subdivide_width = 16
+					ribbon.center_offset = Vector3(0.56, 0.0, 0.0)
+					var data := ribbon.get_mesh_arrays()
+					var pts: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+					for i in pts.size():
+						pts[i] = Vector3(-pts[i].z, 0.0, pts[i].x)
+					data[Mesh.ARRAY_VERTEX] = pts
+					var cloth_mesh := ArrayMesh.new()
+					cloth_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+					_cape_cache["cloth"] = cloth_mesh
+				cape_fabric.shader = CLOTH
+				cape_fabric.set_shader_parameter("tint", c_spec.color)
+				cape_fabric.set_shader_parameter("phase", runner.id * 1.4)
+				cape_node.mesh = _cape_cache["cloth"]
+				cape_node.material_override = cape_fabric
+				cape_node.position = Vector3(0.0, 0.24, 0.46)
+				cape_node.extra_cull_margin = 1.2
+				cape_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+			else:
+				if not _cape_cache.has(c_idx):
+					_cape_cache[c_idx] = Kit.cape_wing_mesh(c_idx)
+				cape_node.mesh = _cape_cache[c_idx]
+				cape_node.material_override = armour
+				cape_node.position = Vector3(0.0, 0.06, 0.46)
+				cape_node.extra_cull_margin = 0.4
+				cape_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cape_node.visible = true
+			if cape_clasp_node:
+				if _cape_cloth:
+					if not _clasp_cache.has(c_idx):
+						_clasp_cache[c_idx] = Kit.cape_clasp_mesh(c_idx)
+					cape_clasp_node.mesh = _clasp_cache[c_idx]
+					cape_clasp_node.visible = true
+				else:
+					cape_clasp_node.visible = false
+		else:
+			_cape_cloth = false
+			cape_node.visible = false
+			if cape_clasp_node:
+				cape_clasp_node.visible = false
 
 
 func _contact(track: RefCounted, p: Vector3) -> void:
@@ -181,7 +306,46 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var tints := [Color.BLACK, Color("6e4a05"), Color("7a184f"), Color("128fa6")]
 		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
 	elif not z:
-		var desired_charge := Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else Color.BLACK)
+		var a_tier: int = clampi(int(runner.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+		if a_tier != _last_armor_tier:
+			_last_armor_tier = a_tier
+			var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
+			armour.set_shader_parameter("armor_tint", t_spec.primary)
+			armour.set_shader_parameter("armor_mix", 0.0 if a_tier == 0 else (0.94 if a_tier == 4 else 0.86))
+			armour.set_shader_parameter("armor_metal", float(t_spec.metal))
+			if a_tier > 0:
+				if not _overlay_cache.has(a_tier):
+					_overlay_cache[a_tier] = Kit.armor_overlay_mesh(a_tier)
+				armor_overlay.mesh = _overlay_cache[a_tier]
+				armor_overlay.visible = true
+			else:
+				armor_overlay.visible = false
+		if held_tool:
+			var tool_kind := "sword" if runner.sword > 0.0 else ("pickaxe" if runner.pickaxe > 0.0 else "")
+			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+			if tool_key != _last_tool_key:
+				_last_tool_key = tool_key
+				if tool_kind.is_empty():
+					held_tool.visible = false
+				else:
+					if not _tool_cache.has(tool_key):
+						_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+					held_tool.mesh = _tool_cache[tool_key]
+					held_tool.visible = true
+		if armor_overlay.visible:
+			if runner.armor_clad > 0.7:
+				var p_clad := clampf((1.25 - float(runner.armor_clad)) / 0.55, 0.0, 1.0)
+				var snap := 1.0 + 0.68 * pow(1.0 - p_clad, 2.2) - 0.14 * sin(p_clad * PI) * (1.0 - p_clad)
+				armor_overlay.scale = Vector3.ONE * snap
+				armor_overlay.position = Vector3(0.0, 0.24 * pow(1.0 - p_clad, 2.0), 0.0)
+			else:
+				armor_overlay.scale = Vector3.ONE
+				armor_overlay.position = Vector3.ZERO
+		var armor_glow: Color = (Kit.ARMOR_TIERS[a_tier].glow * (0.75 if a_tier == 4 else 0.35)) if a_tier > 0 else Color.BLACK
+		if a_tier > 0 and runner.armor_clad > 0.0:
+			var pulse := clampf(float(runner.armor_clad) / 0.9, 0.0, 1.0)
+			armor_glow = armor_glow.lerp(Kit.ARMOR_TIERS[a_tier].trim * 1.35, pulse)
+		var desired_charge := Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else armor_glow)
 		if desired_charge != _last_charge:
 			_last_charge = desired_charge
 			armour.set_shader_parameter("charge", desired_charge)
@@ -230,6 +394,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		for k in 2:
 			tails[k].visible = fade > .33
 			tails[k].rotation = Vector3(-torso.rotation.x + .042*k, -.28+.63*k-.26*tilt, .13*sin(t*6.25+k))
+		if _cape_cloth and cape_node:
+			cape_fabric.set_shader_parameter("time", t)
+			cape_fabric.set_shader_parameter("wind", wind)
+			cape_node.visible = fade > .33
+			cape_node.rotation = Vector3(-torso.rotation.x + 0.08, -0.18 * tilt, 0.05 * sin(t * 5.2 + who))
 	for pair in limbs:
 		var s: int = pair.sign
 		var leg_swing := s*sway
@@ -239,6 +408,8 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		pair.thigh.rotation.z = .04*s*(leap+running)
 		pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
+		var arm_y := .03*s
+		var arm_z := ((.9 if flung_now else .092)+.10*running+.16*leap)*s
 		var elbow := .36 + .42*running
 		if flung_now:
 			arm_swing = -1.6 + 0.5 * s
@@ -246,13 +417,39 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		elif z:
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)
+		elif s == 1 and (runner.sword > 0.0 or runner.pickaxe > 0.0):
+			if runner.swing > 0.0:
+				var sp := clampf(1.0 - float(runner.swing) / 0.32, 0.0, 1.0)
+				if sp < 0.25:
+					var k := sp / 0.25
+					arm_swing = lerpf(0.45, 2.05, k)
+					arm_y = lerpf(-0.18, 0.35, k)
+					arm_z = lerpf(0.32, 0.58, k)
+					elbow = lerpf(0.30, 0.72, k)
+				elif sp < 0.72:
+					var k := (sp - 0.25) / 0.47
+					arm_swing = lerpf(2.05, 0.05, k)
+					arm_y = lerpf(0.35, -0.78, k)
+					arm_z = lerpf(0.58, -0.10, k)
+					elbow = lerpf(0.72, 0.14, k)
+				else:
+					var k := (sp - 0.72) / 0.28
+					arm_swing = lerpf(0.05, 0.45, k)
+					arm_y = lerpf(-0.78, -0.18, k)
+					arm_z = lerpf(-0.10, 0.32, k)
+					elbow = lerpf(0.14, 0.30, k)
+			else:
+				arm_swing = 0.45 + 0.07 * breath
+				arm_y = -0.18
+				arm_z = 0.32
+				elbow = 0.30
 		elif s == 1 and runner.carry:
 			arm_swing = .22 + .02*sway
 			elbow = 1.16
 		else:
 			arm_swing = lerpf(arm_swing,-.90 if s == 1 else 1.13,leap)
 			elbow = lerpf(elbow,.51,leap)
-		pair.arm.rotation = Vector3(arm_swing, .03*s, ((.9 if flung_now else .092)+.10*running+.16*leap)*s)
+		pair.arm.rotation = Vector3(arm_swing, arm_y, arm_z)
 		pair.glove.rotation.x = elbow
 	if flung_now or spawn_fade > 0.35:
 		shadow.visible = false
@@ -265,3 +462,50 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			layer.set_shader_parameter("tint", Color("ffca38") if ko else (Color("6cfaff") if runner.side == 1 else Color("ffc169")))
 		layer.set_shader_parameter("time", t * (2.6 if ko else 1.0))
 		shield.scale = Vector3.ONE * (1.0 + (.08 if ko else .018) * sin(t * (6.0 if ko else 8.0) + who))
+
+
+func pose_preview(t: float, yaw: float) -> void:
+	visible = true
+	position = Vector3.ZERO
+	rotation = Vector3(0.0, yaw, 0.0)
+	if shadow:
+		shadow.visible = false
+	if shield:
+		shield.visible = false
+	if armor_overlay:
+		armor_overlay.visible = false
+	if held_tool:
+		held_tool.visible = false
+	if _opacity != 1.0:
+		armour.set_shader_parameter("opacity", 1.0)
+		_opacity = 1.0
+	if _last_armor_tier != 0:
+		armour.set_shader_parameter("armor_mix", 0.0)
+		_last_armor_tier = 0
+	if _last_charge != Color.BLACK:
+		armour.set_shader_parameter("charge", Color.BLACK)
+		_last_charge = Color.BLACK
+	var who: int = runner.id if runner else 0
+	var breath := sin(t * 2.8 + who)
+	torso.position.y = 0.978 + 0.018 * breath
+	torso.rotation = Vector3(-0.02, 0.04 * sin(t * 1.4), 0.02 * sin(t * 1.1))
+	helmet.rotation = Vector3(0.03 * breath, 0.08 * sin(t * 1.05), 0.025 * sin(t * 1.6))
+	if eyes:
+		var blink := absf(fposmod(t + who * 0.7, 3.8) - 1.9)
+		eyes.scale.y = maxf(0.08, smoothstep(0.02, 0.085, blink))
+	fabric.set_shader_parameter("time", t)
+	fabric.set_shader_parameter("wind", 0.32 + 0.10 * sin(t * 2.1))
+	for k in tails.size():
+		tails[k].visible = true
+		tails[k].rotation = Vector3(0.04 * k, -0.28 + 0.63 * k, 0.10 * sin(t * 4.2 + k))
+	if _cape_cloth and cape_node:
+		cape_fabric.set_shader_parameter("time", t)
+		cape_fabric.set_shader_parameter("wind", 0.36 + 0.12 * sin(t * 2.0))
+		cape_node.visible = true
+		cape_node.rotation = Vector3(0.06, 0.0, 0.04 * sin(t * 3.8))
+	for pair in limbs:
+		var s: int = pair.sign
+		pair.thigh.rotation = Vector3(0.04 * s, 0.0, 0.03 * s)
+		pair.boot.rotation.x = -0.05
+		pair.arm.rotation = Vector3(-0.14 + 0.06 * breath, 0.05 * s, 0.14 * s)
+		pair.glove.rotation.x = 0.34 + 0.04 * breath

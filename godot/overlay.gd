@@ -31,6 +31,14 @@ func _draw():
 			paragraph(message,435,350,570,98)
 			btn("home","Leave",475,485,214,58,"dark")
 			btn("close","Keep playing",710,485,260,58,"gold")
+		"confirm_quit":
+			panel("Quit Skybolt?",660,355)
+			var qmsg := "Your progress is saved. Are you sure you want to close the game?"
+			if g.sim and not g.exploring:
+				qmsg = "Your classroom rewards and discoveries are safe, but this round will end. Are you sure you want to quit?"
+			paragraph(qmsg,435,344,570,108)
+			btn("quit_app","Quit game",475,485,214,58,"dark")
+			btn("close","Keep playing",710,485,260,58,"gold")
 		"finish": results()
 		"classroom": classroom()
 		"encounter": encounter_panel()
@@ -41,6 +49,7 @@ func _draw():
 		"settings": options()
 		"controls": guide()
 		"locker": locker()
+		"store": outfit_store()
 		"worlds","map": region_map()
 		"loading":
 			draw_rect(Rect2(-margin,size),Color("0a204ca8"))
@@ -94,7 +103,7 @@ func options():
 		txt(names[k],413,y,365,45,24,WHITE,BODY,0)
 		btn(k,text,811,y,218,42,"teal" if text=="On" else "dark" if text=="Off" else "blue",21)
 		i+=1
-	paragraph("Rookie mode adds safe edges, kinder tags and a protected first flag delivery.",405,688,630,58,21,PALE)
+	paragraph("Rookie mode adds safe edges, slower rivals and kinder tags.",405,688,630,58,21,PALE)
 
 func guide():
 	panel("Controls",940,680)
@@ -141,14 +150,31 @@ func classroom():
 		var r = Rect2(x,359,280,230)
 		var is_hot = interact(key,r)
 		slab(r,BLUE if is_hot else Color("153f86"),25,WHITE if is_hot else color,4)
-		txt(journal.SUBJECTS[key],x,385,280,46,37)
-		txt(journal.POWERS[key],x,437,280,34,28,color)
-		txt(["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,474,266,37,21,WHITE,BODY)
-		slab(Rect2(x+52,523,176,42),NAVY,20)
+		draw_texture_rect_region(SUBJECT_ART,Rect2(x+102,372,76,76),Rect2(float(i)*256.0,0.0,256.0,256.0))
+		txt(journal.SUBJECTS[key],x,450,280,38,32)
+		txt(journal.POWERS[key],x,486,280,28,23,color)
+		txt(["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
+		slab(Rect2(x+52,544,176,36),NAVY,18)
 		var rest = ceili(data.boosts[key])
-		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,523,176,42,23,color)
+		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,544,176,36,21,color)
 		i+=1
-	btn("close",g.return_label(),546,628,348,58,"dark")
+	if g.sim and not g.exploring and g.mode == "run":
+		var a_tier: int = clampi(int(g.sim.player.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
+		var max_p: int = int(t_spec.plates)
+		var rim_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else CYAN)
+		slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
+		var status_txt: String = "Netherite Armor MAX!" if a_tier == 4 else ("Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit")
+		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
+		if a_tier < 4:
+			var next_short: String = Kit.ARMOR_TIERS[a_tier + 1].short
+			btn("forge_armor", "Forge %s · %dc" % [next_short, g.sim.FORGE_COST], 594, 628, 246, 58, "gold" if data.coins >= g.sim.FORGE_COST else "dark", 20)
+		else:
+			slab(Rect2(594, 628, 246, 58), Color("3c1d59"), 16, Color("ff6b2b"), 3)
+			txt("MAX TIER", 594, 628, 246, 58, 21, GOLD)
+		btn("close", g.return_label(), 852, 628, 300, 58, "dark")
+	else:
+		btn("close",g.return_label(),546,628,348,58,"dark")
 
 func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 	if not g.sim:
@@ -189,12 +215,13 @@ func encounter_panel() -> void:
 		var r := Rect2(x, 330, 280, 236)
 		var is_hot: bool = interact("enc_" + key, r)
 		slab(r, BLUE if is_hot else Color("153f86"), 25, WHITE if is_hot else color, 4)
-		txt(journal.SUBJECTS[key], x, 360, 280, 48, 37)
-		txt(journal.POWERS[key], x, 414, 280, 36, 28, color)
+		draw_texture_rect_region(SUBJECT_ART, Rect2(x + 102, 344, 76, 76), Rect2(float(i) * 256.0, 0.0, 256.0, 256.0))
+		txt(journal.SUBJECTS[key], x, 424, 280, 38, 32)
+		txt(journal.POWERS[key], x, 460, 280, 28, 23, color)
 		var note: String = "Strike boss + free mate" if kind == "boss" else "Unlock gate + free team" if kind == "barrier" else "Free squad + blast"
-		txt(note, x + 10, 458, 260, 40, 21, WHITE, BODY)
-		slab(Rect2(x + 48, 508, 184, 38), NAVY, 18)
-		txt("Untimed puzzle", x + 48, 508, 184, 38, 19, PALE, BODY)
+		txt(note, x + 10, 490, 260, 28, 19, WHITE, BODY)
+		slab(Rect2(x + 48, 522, 184, 34), NAVY, 17)
+		txt("Untimed puzzle", x + 48, 522, 184, 34, 18, PALE, BODY)
 		i += 1
 	var hint_text := "Wrong choices send a standing teammate to Sky Jail — use Hint & Example to free them!" if kind == "boss" else "Take your time. Hints, examples and Read together are ready."
 	txt(hint_text, 270, 576, 900, 36, 20, PALE, BODY)
@@ -360,28 +387,36 @@ func earned():
 	var j = journal
 	var q = j.question
 	var rescued: String = g.freed_mate_name
-	panel("Team boost ready!",828,616 if rescued != "" else 570)
+	var forged: String = g.forged_armor_name
+	var extras := int(rescued != "") + int(forged != "")
+	var panel_h := 570 + extras * 46
+	panel("Team boost ready!",828,panel_h)
 	txt(j.POWERS[j.power]+"    +"+str(j.SECONDS[j.power])+"s",352,245,736,52,43,POWER_COLORS[j.power])
 	slab(Rect2(357,321,726,161),NAVY,22)
 	txt(q.get("target",q.choices[int(q.correct)]),388,328,665,53,29,GOLD)
 	paragraph(q.why,382,389,676,81,25)
-	sprite(3,438,499,52)
-	txt("+5 coins in your bank    •    +20 XP",499,501,505,50,28,GOLD)
+	sprite(3,384,499,48)
+	txt("+5 coins  •  +20 XP  •  +1 token",438,501,616,50,26,GOLD)
+	var btn_y := 584
 	if rescued != "":
-		slab(Rect2(357,551,726,44),Color("15494a"),14,CYAN,2)
-		txt("Freed %s from Sky Jail! (+5 bonus coins)" % rescued,369,551,702,44,23,CYAN)
-		btn("another","One more",380,611,295,60)
-		btn("close",g.return_label(),697,611,365,60,"gold")
-	else:
-		btn("another","One more",380,584,295,60)
-		btn("close",g.return_label(),697,584,365,60,"gold")
+		slab(Rect2(357,551,726,40),Color("15494a"),14,CYAN,2)
+		txt("Freed %s from Sky Jail! (+5 bonus coins)" % rescued,369,551,702,40,22,CYAN)
+		btn_y += 46
+	if forged != "":
+		var fy := 551 + (46 if rescued != "" else 0)
+		var is_neth := forged == "Netherite Armor"
+		slab(Rect2(357,fy,726,40),Color("351d4a") if is_neth else Color("173a6e"),14,Color("ff6b2b") if is_neth else GOLD,2)
+		txt("Upgraded to %s!" % forged,369,fy,702,40,22,Color("ff9f66") if is_neth else GOLD)
+		btn_y += 46
+	btn("another","One more",380,btn_y,295,60)
+	btn("close",g.return_label(),697,btn_y,365,60,"gold")
 
 func counted(amount: int, noun: String) -> String:
 	return "%d %s%s" % [amount,noun,"" if amount==1 else "s"]
 
 func locker():
 	panel(data.player_name+"'s locker",926,748)
-	txt("Level %d    •    %d XP    •    %s    •    %s    •    %s" % [1+int(data.xp/100),data.xp,counted(data.coins,"coin"),counted(data.solved,"puzzle"),counted(data.rounds,"round")],312,130,816,42,24,GOLD)
+	txt("Level %d  •  %d XP  •  %s  •  %s  •  %s  •  %s" % [1+int(data.xp/100),data.xp,counted(data.coins,"coin"),counted(data.tokens,"token"),counted(data.solved,"puzzle"),counted(data.rounds,"round")],304,130,832,42,23,GOLD)
 	txt("Name",318,180,96,46,24,PALE,BODY,0)
 	slab(Rect2(416,180,350,46),NAVY,12,GOLD if g.editing_name else CYAN,3 if g.editing_name else 2)
 	var shown_name: String = (g.name_input + "|") if g.editing_name else data.player_name
@@ -420,7 +455,181 @@ func locker():
 		txt(h.topic,549,y,358,36,21,WHITE,BODY,0)
 		var method: String = {"Solo":"First try","Model":"With picture","Example":"With example","Hint":"With hint","Retry":"After a retry"}.get(h.support,h.support)
 		txt(method,906,y,194,36,21,GOLD,BODY,2)
-	txt("Which clue helped you work it out?",294,690,852,40,21,PALE,BODY)
+	txt("Which clue helped you work it out?",299,688,495,46,21,PALE,BODY,0)
+	btn("store","Outfit Store  •  %s" % counted(data.tokens,"token"),812,686,318,46,"teal",22)
+
+func _draw_token_gem(cx: float, cy: float, r: float) -> void:
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in 8:
+		var a := float(i) * TAU / 8.0 - PI * 0.5
+		outer.append(Vector2(cx + cos(a) * r, cy + sin(a) * r))
+		inner.append(Vector2(cx + cos(a + 0.2) * r * 0.55, cy + sin(a + 0.2) * r * 0.55))
+	draw_colored_polygon(outer, Color("ffbf16"))
+	draw_polyline(outer + PackedVector2Array([outer[0]]), Color("fff39c"), 2.0, true)
+	draw_colored_polygon(inner, Color("57faff"))
+
+func outfit_store() -> void:
+	panel("Outfit Store", 1320, 750)
+	var preview_info: Dictionary = g.store_preview_cost()
+	var preview_cost := int(preview_info.cost)
+	var pgear: Dictionary = g.store_preview_gear
+	var names: Array[String] = [data.player_name, "Pip", "Nova", "Jet"]
+	# Top utility strip: 4 compact member pills, tokens, coins, trade, Done.
+	for i in 4:
+		var mx := 88.0 + float(i) * 148.0
+		var mr := Rect2(mx, 136.0, 138.0, 50.0)
+		var is_sel: bool = g.store_member == i
+		var mhot: bool = interact("member" + str(i), mr)
+		slab(mr, Color("174999") if is_sel else (BLUE if mhot else NAVY), 16, GOLD if is_sel else (WHITE if mhot else Color("2a569c")), 3 if is_sel else 2)
+		runner_avatar(mx + 26.0, 161.0, 38.0, i, false)
+		txt(names[i], mx + 50.0, 136.0, 82.0, 50.0, 19, GOLD if is_sel else WHITE, TITLE, 0)
+	slab(Rect2(690, 136, 148, 50), NAVY, 16, GOLD, 2)
+	_draw_token_gem(714.0, 161.0, 11.0)
+	txt(counted(data.tokens, "token"), 728, 136, 102, 50, 19, GOLD)
+	slab(Rect2(848, 136, 142, 50), NAVY, 16, CYAN, 2)
+	sprite(3, 851, 139, 42)
+	txt("%d coins" % int(data.coins), 893, 136, 90, 50, 19, CYAN)
+	btn("trade_token", "100c → +1 Token", 1002, 136, 232, 50, "gold" if data.coins >= 100 else "dark", 19)
+	btn("close", "Done", 1246, 136, 106, 50, "blue", 20)
+	# Left column: Live 3D Character Dressing Room preview.
+	var frame_rim: Color = GOLD if preview_cost > 0 else CYAN
+	slab(Rect2(88, 200, 436, 392), NAVY, 20, frame_rim, 3)
+	if g.store_preview:
+		draw_texture_rect(g.store_preview.get_texture(), Rect2(91, 203, 430, 386), false)
+	var badge_bg: Color = Color("5a2ab8") if preview_cost > 0 else Color("077875")
+	slab(Rect2(100, 212, 122, 30), badge_bg, 10, GOLD if preview_cost > 0 else CYAN, 2)
+	txt("PREVIEW" if preview_cost > 0 else "EQUIPPED", 100, 212, 122, 30, 16, GOLD if preview_cost > 0 else WHITE)
+	if preview_cost > 0 and int(preview_info.saved) > 0:
+		slab(Rect2(394, 212, 118, 30), Color("155e43"), 10, GREEN, 2)
+		txt("Save %d!" % int(preview_info.saved), 394, 212, 118, 30, 16, GREEN)
+	btn("spin_left", "<", 100, 542, 44, 40, "dark", 22)
+	slab(Rect2(168, 546, 276, 32), Color("061944d8"), 12, Color("2a569c"), 1)
+	txt("Drag or click to spin", 174, 546, 264, 32, 16, PALE, BODY)
+	btn("spin_right", ">", 468, 542, 44, 40, "dark", 22)
+	# Skin swatches for Lucian (member 0) or teammate summary bar.
+	var o_short: String = Kit.OUTFITS[clampi(int(pgear.outfit), 0, Kit.OUTFITS.size() - 1)].short
+	var h_short: String = Kit.HATS[clampi(int(pgear.hat), 0, Kit.HATS.size() - 1)].short
+	var c_short: String = Kit.CAPES[clampi(int(pgear.cape), 0, Kit.CAPES.size() - 1)].short
+	if g.store_member == 0:
+		for s_i in Kit.SKINS.size():
+			var sk: Dictionary = Kit.SKINS[s_i]
+			var sx := 88.0 + float(s_i) * 74.0
+			var sr := Rect2(sx, 602.0, 66.0, 50.0)
+			var s_sel: bool = g.store_preview_skin == s_i
+			var shot: bool = interact("preview_skin" + str(s_i), sr)
+			slab(sr, BLUE if shot else NAVY, 12, GOLD if s_sel else (WHITE if shot else Color("2a569c")), 3 if s_sel else 1)
+			slab(Rect2(sx + 8.0, 609.0, 50.0, 16.0), sk.paint, 6, NAVY, 1)
+			txt(sk.name, sx + 2.0, 626.0, 62.0, 22.0, 13, GOLD if s_sel else WHITE, BODY)
+	else:
+		slab(Rect2(88, 602, 436, 50), Color("0a2352"), 14, Color("2a569c"), 2)
+		txt("%s  •  Suit: %s  ·  Hat: %s  ·  Back: %s" % [names[g.store_member], o_short, h_short, c_short], 96, 602, 420, 50, 17, CYAN, BODY)
+	# Buy & Equip / Reset primary action bar.
+	if preview_cost > 0:
+		var can_afford: bool = int(data.tokens) >= preview_cost
+		var tok_word := "token" if preview_cost == 1 else "tokens"
+		var buy_label := ("Buy & Equip · %d %s" % [preview_cost, tok_word]) if can_afford else ("Need %d %s" % [preview_cost, tok_word])
+		btn("buy_preview", buy_label, 88, 664, 310, 58, "gold" if can_afford else "dark", 20)
+		btn("reset_preview", "Reset", 408, 664, 116, 58, "dark", 20)
+	else:
+		slab(Rect2(88, 664, 436, 58), Color("0e4b4d"), 16, CYAN, 2)
+		txt("Wearing this look! Click any item to try it on.", 98, 664, 416, 58, 18, WHITE, BODY)
+	txt("Suit: %s  ·  Hat: %s  ·  Back: %s" % [o_short, h_short, c_short], 88, 730, 436, 26, 16, PALE, BODY)
+	# Right column: 4 category tabs.
+	var tab_defs := [["sets", "Full Sets"], ["outfits", "Outfits"], ["hats", "Hats"], ["capes", "Capes & Wings"]]
+	for t_i in 4:
+		var tx := 550.0 + float(t_i) * 204.0
+		var tid: String = tab_defs[t_i][0]
+		var tlabel: String = tab_defs[t_i][1]
+		btn("tab_" + tid, tlabel, tx, 200, 190, 48, "gold" if g.store_tab == tid else "dark", 20)
+	# 2x3 item or Full Set grid.
+	var tab: String = g.store_tab
+	if tab == "sets":
+		for i in Kit.SETS.size():
+			var s: Dictionary = Kit.SETS[i]
+			var cx := 550.0 + float(i % 3) * 272.0
+			var cy := 264.0 + float(floori(float(i) / 3.0)) * 238.0
+			var card := Rect2(cx, cy, 258.0, 220.0)
+			var is_previewed: bool = int(pgear.outfit) == int(s.outfit) and int(pgear.hat) == int(s.hat) and int(pgear.cape) == int(s.cape)
+			var eq_gear: Dictionary = data.squad_gear[g.store_member]
+			var is_eq: bool = int(eq_gear.outfit) == int(s.outfit) and int(eq_gear.hat) == int(s.hat) and int(eq_gear.cape) == int(s.cape)
+			var set_info: Dictionary = g.store_set_cost(i)
+			var scost := int(set_info.cost)
+			var can_buy: bool = int(data.tokens) >= scost
+			var hot: bool = interact("pick_item" + str(i), card)
+			var rim: Color = GOLD if (is_eq or is_previewed) else (WHITE if hot else (CYAN if scost == 0 else Color("2a569c")))
+			slab(card, Color("153f86") if is_previewed else (BLUE if hot else NAVY), 20, rim, 4 if (is_eq or is_previewed) else 2)
+			# Triptych collage of Outfit + Hat + Cape/Wings from STORE_ART.
+			slab(Rect2(cx + 14.0, cy + 12.0, 230.0, 120.0), Color("0a2352"), 14, Color("204788"), 1)
+			draw_texture_rect_region(STORE_ART, Rect2(cx + 18.0, cy + 18.0, 128.0, 108.0), Rect2(float(int(s.outfit)) * 320.0, 0.0, 320.0, 180.0))
+			if int(s.hat) > 0:
+				draw_texture_rect_region(STORE_ART, Rect2(cx + 150.0, cy + 18.0, 90.0, 51.0), Rect2(float(int(s.hat)) * 320.0, 180.0, 320.0, 180.0))
+				draw_texture_rect_region(STORE_ART, Rect2(cx + 150.0, cy + 75.0, 90.0, 51.0), Rect2(float(int(s.cape)) * 320.0, 360.0, 320.0, 180.0))
+			else:
+				draw_texture_rect_region(STORE_ART, Rect2(cx + 150.0, cy + 44.0, 90.0, 56.0), Rect2(float(int(s.cape)) * 320.0, 360.0, 320.0, 180.0))
+			if int(set_info.saved) > 0 and scost > 0:
+				txt(s.name, cx + 16.0, cy + 136.0, 152.0, 30.0, 19, GOLD if (is_eq or is_previewed) else WHITE, TITLE, 0)
+				slab(Rect2(cx + 174.0, cy + 139.0, 68.0, 24.0), Color("155e43"), 8, GREEN, 1)
+				txt("Save %d" % int(set_info.saved), cx + 174.0, cy + 139.0, 68.0, 24.0, 14, GREEN)
+			else:
+				txt(s.name, cx + 10.0, cy + 136.0, 238.0, 30.0, 21, GOLD if (is_eq or is_previewed) else WHITE)
+			var pill := Rect2(cx + 18.0, cy + 170.0, 222.0, 36.0)
+			if is_eq and scost == 0:
+				slab(pill, GOLD, 12)
+				txt("EQUIPPED", pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, Color("452306"), TITLE, 1, false)
+			elif is_previewed and scost > 0:
+				slab(pill, Color("5a2ab8"), 12, GOLD, 2)
+				txt("PREVIEW · %d %s" % [scost, "tok" if scost == 1 else "toks"], pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, GOLD)
+			elif scost == 0:
+				slab(pill, Color("077875"), 12)
+				txt("Equip Set", pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, WHITE)
+			else:
+				slab(pill, Color("1663dd") if can_buy else Color("0d1f42"), 12, GOLD if can_buy else Color("334c75"), 2 if can_buy else 1)
+				_draw_token_gem(pill.position.x + 26.0, pill.position.y + 18.0, 9.0)
+				txt("%d %s" % [scost, "token" if scost == 1 else "tokens"], pill.position.x + 38.0, pill.position.y, pill.size.x - 44.0, pill.size.y, 17, GOLD if can_buy else Color("7e97bd"))
+	else:
+		var catalog: Array = Kit.OUTFITS if tab == "outfits" else (Kit.HATS if tab == "hats" else Kit.CAPES)
+		var slot_key := "outfit" if tab == "outfits" else ("hat" if tab == "hats" else "cape")
+		var unlocked_list: Array = data.unlocked[tab]
+		var cur_equipped: int = int(data.squad_gear[g.store_member][slot_key])
+		var cur_preview: int = int(pgear[slot_key])
+		for i in catalog.size():
+			var item: Dictionary = catalog[i]
+			var cx := 550.0 + float(i % 3) * 272.0
+			var cy := 264.0 + float(floori(float(i) / 3.0)) * 238.0
+			var card := Rect2(cx, cy, 258.0, 220.0)
+			var is_owned := unlocked_list.has(i)
+			var is_eq := cur_equipped == i and is_owned
+			var is_prev := cur_preview == i and not is_owned
+			var cost := int(item.cost)
+			var can_buy: bool = int(data.tokens) >= cost
+			var hot: bool = interact("pick_item" + str(i), card)
+			var rim: Color = GOLD if (is_eq or is_prev) else (WHITE if hot else (CYAN if is_owned else Color("2a569c")))
+			slab(card, Color("153f86") if (is_eq or is_prev) else (BLUE if hot else NAVY), 20, rim, 4 if (is_eq or is_prev) else 2)
+			slab(Rect2(cx + 19.0, cy + 12.0, 220.0, 122.0), Color("0a2352"), 14, Color("204788"), 1)
+			if tab == "outfits" or i > 0:
+				var art_row := 0 if tab == "outfits" else (1 if tab == "hats" else 2)
+				draw_texture_rect_region(STORE_ART, Rect2(cx + 21.0, cy + 14.0, 216.0, 118.0), Rect2(float(i) * 320.0, float(art_row) * 180.0, 320.0, 180.0))
+			else:
+				var ic := Vector2(cx + 129.0, cy + 73.0)
+				draw_arc(ic, 28.0, 0.0, TAU, 28, Color("7f9ec4"), 5.0, true)
+				draw_line(ic + Vector2(-19.0, 19.0), ic + Vector2(19.0, -19.0), Color("7f9ec4"), 5.0, true)
+			txt(item.name, cx + 10.0, cy + 136.0, 238.0, 30.0, 21, GOLD if (is_eq or is_prev) else WHITE)
+			var pill := Rect2(cx + 18.0, cy + 170.0, 222.0, 36.0)
+			if is_prev:
+				slab(pill, Color("5a2ab8"), 12, GOLD, 2)
+				txt("PREVIEW · %d %s" % [cost, "tok" if cost == 1 else "toks"], pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, GOLD)
+			elif is_eq:
+				slab(pill, GOLD, 12)
+				txt("EQUIPPED", pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, Color("452306"), TITLE, 1, false)
+			elif is_owned:
+				slab(pill, Color("077875"), 12)
+				txt("Equip", pill.position.x, pill.position.y, pill.size.x, pill.size.y, 17, WHITE)
+			else:
+				slab(pill, Color("1663dd") if can_buy else Color("0d1f42"), 12, GOLD if can_buy else Color("334c75"), 2 if can_buy else 1)
+				_draw_token_gem(pill.position.x + 26.0, pill.position.y + 18.0, 9.0)
+				txt("%d %s" % [cost, "token" if cost == 1 else "tokens"], pill.position.x + 38.0, pill.position.y, pill.size.x - 44.0, pill.size.y, 17, GOLD if can_buy else Color("7e97bd"))
+	txt("Click any item or Full Set to try it on live  •  +1 token/puzzle  •  +2/round or boss", 550, 730, 802, 26, 17, PALE, BODY)
 
 func region_map():
 	var live = g.sim != null
@@ -477,7 +686,10 @@ func results():
 			stats = "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
 	txt(stats,349,240,742,60,37,GOLD)
 	paragraph(line,373,306,694,83,27)
-	txt("+%s     •     %s" % [counted(g.reward,"coin"),counted(g.practice_count,"puzzle")],362,410,716,55,31,GREEN)
+	var gain_line := "+%s     •     %s" % [counted(g.reward,"coin"),counted(g.practice_count,"puzzle")]
+	if g.round_tokens > 0:
+		gain_line += "     •     +%s" % counted(g.round_tokens,"token")
+	txt(gain_line,330,410,780,55,30,GREEN)
 	txt("Which shortcut or clue helped most?",360,482,720,52,22,PALE,BODY)
 	btn("home","Lobby",384,570,283,66)
 	btn("play","Play again",689,570,369,66,"gold")

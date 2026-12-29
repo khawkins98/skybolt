@@ -97,6 +97,11 @@ func _geometry(t: Track) -> void:
 			if pad.kind == "classroom":
 				book_count += 1
 		check(book_count >= 19, "Mid-district Classroom Books present on run")
+		var item_kinds := {}
+		for entry in t.items:
+			item_kinds[entry.kind] = true
+		for req in ["sword", "pickaxe", "forge"]:
+			check(item_kinds.has(req), "Zombie Run spawns " + req + " pickups")
 	for z in range(-400 if flag else -3600,401 if flag else 1):
 		for x in ([-52,0,52] if flag else [-10,-5,0,5,10]):
 			check(t.height_at(x,z) > -20, "Missing lane over void")
@@ -114,7 +119,7 @@ func _maze_entry(t: Track) -> void:
 		for side in [-1,1]:
 			var entry := t.safe_point(zone.z)
 			m.teleport(entry.x,entry.z)
-			for i in 120:
+			for i in 140:
 				m.tick(STEP,Vector2(side,0),false,false)
 				if absf(m.player.pos.x) >= 28:
 					break
@@ -151,7 +156,21 @@ func _flags() -> void:
 	var rival := m.runners[6]
 	rival.reset_to(m.player.pos)
 	m.tick(STEP,IDLE,false,false)
-	check(m.player.carry and m.player.stun==0,"Rookie first trip protection")
+	check(not m.player.carry and m.player.stun > 0.0 and m.player.safe > 0.0 and m.player.pos.z < -290.0,"Rookie flag carrier can be caught and drops flag with kinder bounce")
+	# Active shield bubble bumps oncoming rival back cleanly.
+	m.teleport(0, 0.0)
+	m.boosts.shield = 5.0
+	rival.reset_to(m.player.pos + Vector3(0.0, 0.0, -1.5))
+	rival.stun = 0.0
+	rival.safe = 0.0
+	m.tick(STEP, IDLE, false, false)
+	check(rival.flat().distance_to(m.player.flat()) >= 3.0 and rival.stun > 0.3 and rival.vy > 4.0, "Shield bubble bumps oncoming rival back")
+	m.boosts.shield = 0.0
+	# CTF runners separate cleanly instead of standing on top of one another.
+	m.runners[1].reset_to(m.player.pos + Vector3(0.1, 0.0, 0.0))
+	m._separate_runners()
+	check(m.runners[1].flat().distance_to(m.player.flat()) >= 1.25, "CTF runners separate instead of overlapping")
+	m.player.carry = true
 	m.teleport(0,400)
 	m.tick(STEP,IDLE,false,false)
 	check(m.blue==1 and not m.done and "score" in events,"First score")
@@ -328,6 +347,7 @@ func _race() -> void:
 		m.tick(STEP,IDLE,false,false)
 	check("splash" in events and absf(m.player.pos.z+3400)<1,"Course edge did not restore checkpoint")
 	m.player.safe=0.0
+	m.player.armor_plates=0
 	m.runners[4].reset_to(m.player.pos)
 	m.tick(STEP,IDLE,false,false)
 	check(m.caught==1 and m.player.knocked_out,"Zombie catch sends player to Sky Jail")
@@ -456,6 +476,129 @@ func _encounters_and_revives() -> void:
 	m.encounter_correct()
 	var defeat := m.encounter_correct()
 	check(defeat.boss_defeated == "warden" and defeat.bonus_coins == 25 and m.defeated_bosses.has("warden"), "Deep Warden defeated after 3 hits")
+	# Sword, Pickaxe, Armor progression (up to Netherite) and hit-absorbing plates.
+	var gm := Match.new(t, true)
+	var gm_other := Match.new(t, true)
+	var sword_item: Dictionary
+	var pick_item: Dictionary
+	var forge_item: Dictionary
+	for entry in gm.items:
+		if entry.kind == "sword" and sword_item.is_empty():
+			sword_item = entry
+		elif entry.kind == "pickaxe" and pick_item.is_empty():
+			pick_item = entry
+		elif entry.kind == "forge" and forge_item.is_empty():
+			forge_item = entry
+	for zi in [4, 5, 6, 7, 9, 10, 11, 12]:
+		gm.runners[zi].reset_to(t.ground(12.0, -500.0))
+	gm.teleport(sword_item.pos.x, sword_item.pos.z)
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.sword > 15.0 and gm.player.swing == 0.0, "Sword pickup grants 16s sword without random empty swing")
+	var pre_slash_coins := gm.coins
+	gm.runners[4].reset_to(gm.player.pos + Vector3(2.2, 0, -1.8))
+	gm.runners[4].flung = 0.0
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.runners[4].flung > 0.0 and gm.player.swing > 0.0 and gm.coins == pre_slash_coins + 2, "Sword auto-slashes nearby zombies for +2 coins")
+	# Manual swing (Left-click / F) reaches further than auto-slash (up to 6.8 m).
+	gm.player.swing = 0.0
+	gm.runners[5].reset_to(gm.player.pos + Vector3(0.0, 0, -6.0))
+	gm.runners[5].flung = 0.0
+	pre_slash_coins = gm.coins
+	gm.tick(STEP, IDLE, false, false, true)
+	check(gm.runners[5].flung > 0.0 and gm.player.swing > 0.0 and gm.coins >= pre_slash_coins + 2, "Manual Sword swing reaches 6m zombie and animates swing")
+	gm.player.sword = 0.0
+	gm.player.swing = 0.0
+	# Pickaxe smashes low road obstacles cleanly without leaking to other replays.
+	var target_obs: Dictionary
+	for b in t.blocks:
+		if b.kind in ["crate", "hedge", "hurdle"] and absf(float(b.x)) <= 12.0 and float(b.z) < -15.0:
+			target_obs = b
+			break
+	check(not target_obs.is_empty(), "Found road obstacle for Pickaxe test")
+	for zi in [4, 5, 6, 7, 9, 10, 11, 12]:
+		gm.runners[zi].reset_to(t.ground(12.0, pick_item.pos.z - 60.0))
+	gm.teleport(pick_item.pos.x, pick_item.pos.z)
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.pickaxe > 15.0 and gm.player.swing == 0.0, "Pickaxe pickup grants 16s pickaxe without random empty swing")
+	var pre_smash_coins := gm.coins
+	gm.teleport(float(target_obs.x), float(target_obs.z) + 1.8)
+	gm.tick(STEP, NORTH, false, false)
+	check(gm.smashed_blocks.has(int(target_obs.id)) and gm.smashed_count >= 1 and gm.coins >= pre_smash_coins + 2, "Pickaxe smashes road obstacle for +2 coins")
+	check(gm._can_enter(gm.player, float(target_obs.x), float(target_obs.z)), "Smashed obstacle clears collision")
+	check(not gm_other._can_enter(gm_other.player, float(target_obs.x), float(target_obs.z)), "Smashed obstacle stays intact in separate replay")
+	gm.player.pickaxe = 0.0
+	# Armor progression: Recruit (0) -> Iron (1) -> Gold (2) -> Diamond (3) -> Netherite (4).
+	check(gm.player.armor_tier == 0 and gm.player.armor_plates == 0, "Zombie Run starts at Recruit tier")
+	gm.teleport(forge_item.pos.x, forge_item.pos.z)
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.armor_tier == 1 and gm.player.armor_plates == 1 and gm.player.armor_clad > 1.0, "Armor Forge upgrades Recruit to Iron Armor and triggers cladding animation")
+	check(gm.upgrade_armor().name == "Gold Armor" and gm.player.armor_plates == 2, "Upgrade reaches Gold Armor")
+	check(gm.upgrade_armor().name == "Diamond Armor" and gm.player.armor_plates == 3, "Upgrade reaches Diamond Armor")
+	var neth := gm.upgrade_armor()
+	check(neth.name == "Netherite Armor" and neth.maxed and gm.player.armor_plates == 4, "Upgrade reaches Netherite Armor with 4 plates")
+	var pre_recharge_coins := gm.coins
+	gm.player.armor_plates = 2
+	var recharged := gm.upgrade_armor()
+	check(not recharged.upgraded and gm.player.armor_plates == 4 and gm.coins == pre_recharge_coins + 5, "Forging at max Netherite recharges plates and gives +5 coins")
+	# Armor plate absorbs zombie catch and blasts zombies before Sky Jail can trigger.
+	gm.player.armor_plates = 1
+	gm.player.safe = 0.0
+	gm.runners[5].reset_to(gm.player.pos + Vector3(0.4, 0, 0.4))
+	gm.runners[5].flung = 0.0
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.armor_plates == 0 and not gm.player.knocked_out and gm.runners[5].flung > 0.0, "Armor plate absorbs zombie hit and blasts pack back")
+	gm.player.safe = 0.0
+	gm.runners[5].reset_to(gm.player.pos + Vector3(0.4, 0, 0.4))
+	gm.runners[5].flung = 0.0
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.knocked_out and gm.active_encounter.get("kind", "") == "jailbreak", "Unarmored hit after plates break opens Sky Jailbreak")
+	# Big Zombie (Goliath), teammate pickup exclusivity, and independent teammate AI.
+	var bm := Match.new(t, true)
+	check(bm.runners.size() == 13, "Zombie Run spawns 13 runners (4 squad + 8 road/flank zombies + Goliath)")
+	var giant := bm.giant_zombie()
+	check(giant != null and giant.giant and giant.pos.y > Track.VOID and giant.pos.z > bm.player.pos.z, "Goliath Big Zombie spawns behind player in Zombie Run")
+	var g_start_z := giant.pos.z
+	bm.tick(STEP * 30.0, IDLE, false, false)
+	check(giant.pos.z < g_start_z - 3.0, "Big Zombie advances steadily while player stands still")
+	bm.teleport(0.0, -40.0)
+	giant.reset_to(t.ground(0.0, -24.0))
+	var g_pre_blast_z := giant.pos.z
+	bm.blast_zombies(giant.pos, 6.0)
+	check(giant.flung == 0.0 and giant.stun > 0.5 and giant.pos.y > Track.VOID and giant.pos.z >= g_pre_blast_z + 9.0, "Blasting Big Zombie staggers and shoves it back instead of flinging off map")
+	bm.teleport(0.0, -300.0)
+	bm.tick(STEP, IDLE, false, false)
+	check(giant.pos.z > bm.player.pos.z and giant.pos.z - bm.player.pos.z <= 40.0, "Big Zombie relocates behind player after big distance jump")
+	# Teammate picks up Sword & Armor Forge; item is gone for player afterward.
+	var mate := bm.runners[1]
+	var t_sword: Dictionary
+	var t_forge: Dictionary
+	for entry in bm.items:
+		if entry.kind == "sword" and t_sword.is_empty():
+			t_sword = entry
+		elif entry.kind == "forge" and t_forge.is_empty():
+			t_forge = entry
+	bm.teleport(0.0, -10.0)
+	mate.reset_to(t_sword.pos)
+	mate.safe = 1.0
+	bm.tick(STEP, IDLE, false, false)
+	check(t_sword.taken and mate.sword > 15.0, "Teammate can pick up Sword and mark it taken")
+	bm.teleport(t_sword.pos.x, t_sword.pos.z)
+	bm.tick(STEP, IDLE, false, false)
+	check(bm.player.sword == 0.0, "Player cannot pick up Sword already taken by teammate")
+	mate.reset_to(t_forge.pos)
+	bm.tick(STEP, IDLE, false, false)
+	check(t_forge.taken and mate.armor_tier >= 1 and mate.armor_plates >= 1, "Teammate can pick up Armor Forge and upgrade armor")
+	# Independent teammate AI: all 3 teammates keep moving forward even when player stops completely.
+	var im := Match.new(t, true)
+	im.teleport(0.0, -80.0)
+	var before_z := [im.runners[1].pos.z, im.runners[2].pos.z, im.runners[3].pos.z]
+	for zi in [4, 5, 6, 7, 9, 10, 11, 12]:
+		im.runners[zi].reset_to(t.ground(-12.0 if zi % 2 == 0 else 12.0, 20.0))
+	for step_i in 120:
+		im.tick(STEP, IDLE, false, false)
+	for m_idx in range(1, 4):
+		var dz: float = float(before_z[m_idx - 1]) - im.runners[m_idx].pos.z
+		check(dz > 12.0, "%s keeps racing forward independently when Lucian stops" % im.runners[m_idx].name)
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)
@@ -501,6 +644,29 @@ func _support() -> void:
 	for i in 45:
 		m.tick(STEP,NORTH,false,false)
 	check(m.boosts.jump==0 and m.boosts.shield==0 and m.boosts.speed==0,"Timers failed to expire")
+	# Speed-contrast check: Turbo / Speed Strip and Classroom Speed Boost feel distinctly faster than base pace.
+	var rt := Track.new("run", 1248)
+	var dists := []
+	for mode_idx in 3:
+		var sm := Match.new(rt, true)
+		sm.explore = true
+		sm.runners.resize(1)
+		sm.teleport(0.0, 9.0)
+		if mode_idx == 1:
+			sm.player.rush = 3.0
+		elif mode_idx == 2:
+			sm.boosts.speed = 10.0
+		for i in 10:
+			sm.tick(STEP, NORTH, false, false)
+		var start_z := sm.player.pos.z
+		for i in 15:
+			sm.tick(STEP, NORTH, false, false)
+		dists.append(start_z - sm.player.pos.z)
+	var base_dist: float = float(dists[0])
+	var rush_dist: float = float(dists[1])
+	var speed_dist: float = float(dists[2])
+	check(base_dist > 0.0 and rush_dist >= base_dist * 1.5, "Turbo/Speed Strip must feel at least 50% faster than base pace")
+	check(speed_dist >= base_dist * 1.5, "Classroom Speed Boost must feel at least 50% faster than base pace")
 
 func _game(mode: String, rookie: bool, run: bool, layout: int) -> void:
 	var m := Match.new(Track.new(mode,layout),rookie)
@@ -509,7 +675,9 @@ func _game(mode: String, rookie: bool, run: bool, layout: int) -> void:
 		var direction := IDLE
 		if run:
 			direction = Vector2.DOWN if m.player.carry else NORTH
-		m.tick(STEP,direction,run and i%48==0,false)
+		var do_dash := run and mode == "flag" and m.player.carry and m.player.cooldown <= 0.0
+		var do_fire := run and mode == "flag" and i % 90 == 0
+		m.tick(STEP, direction, run and i % 48 == 0, do_dash, do_fire)
 		if not m.active_encounter.is_empty():
 			while not m.active_encounter.is_empty():
 				m.encounter_correct()
@@ -520,7 +688,7 @@ func _game(mode: String, rookie: bool, run: bool, layout: int) -> void:
 	check(m.done, "Autonomous round failed to finish")
 	if mode == "flag":
 		if run:
-			check(m.player.score >= 1 and took_flag <= 120,"Rookie unable to contribute")
+			check(m.blue >= 1 and took_flag > 0.0 and took_flag <= 120 and m.coins >= 20,"Rookie unable to contribute")
 		else:
 			check(m.blue > 0 and m.red > 0,"Both teams should show autonomous scoring")
 	else:

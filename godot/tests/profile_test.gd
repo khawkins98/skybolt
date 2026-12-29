@@ -23,9 +23,11 @@ func _initialize() -> void:
 	var fresh := Journal.new()
 	check(fresh.profile.writable and fresh.profile.saved,"New profile persists")
 	check(fresh.data.route > 0 and fresh.data.year == 3,"Fresh defaults")
+	check(fresh.data.tokens == 0 and fresh.data.unlocked == {"outfits":[0], "hats":[0], "capes":[0]} and fresh.data.squad_gear.size() == 4,"Fresh store and squad gear defaults")
 	blocked_write(fresh)
 	legacy_profile()
 	partial_profile()
+	store_profile()
 	renamed_topic()
 	protected_profiles()
 	check(DirAccess.remove_absolute(Journal.save_path) == OK,"Remove scratch profile")
@@ -61,7 +63,7 @@ func legacy_profile() -> void:
 	var timers: Dictionary = j.data.boosts
 	j.begin("shield")
 	check(j.answer(j.task.order.find(int(j.question.correct))),"Award a puzzle after migration")
-	check(timers.shield == 35 and j.data.xp == 270 and j.data.coins == 105,"Share timers and progress")
+	check(timers.shield == 35 and j.data.xp == 270 and j.data.coins == 105 and j.data.tokens == 1,"Share timers, coins, XP and tokens")
 	timers.speed -= 0.5
 	j.write()
 	var reload := Journal.new()
@@ -102,6 +104,38 @@ func partial_profile() -> void:
 	check(j.data.discoveries == {"run8":["Keep"]} and j.data.records.is_empty(),"Clean malformed world data")
 	j.begin("speed")
 	check(j.data.history.is_empty() and not j.question.is_empty(),"The classroom still opens")
+
+func store_profile() -> void:
+	fixture(JSON.stringify({"version":Profile.VERSION, "solved":13, "coins":75}))
+	var retro := Journal.new()
+	check(retro.data.tokens == 6,"Existing learners with 13 puzzles receive 6 starter tokens")
+	fixture(JSON.stringify({"version":Profile.VERSION, "solved":2, "coins":20}))
+	var retro_min := Journal.new()
+	check(retro_min.data.tokens == 3,"Existing learners with solved puzzles receive at least 3 starter tokens")
+	fixture(JSON.stringify({"version":Profile.VERSION, "solved":13, "tokens":0}))
+	var spent := Journal.new()
+	check(spent.data.tokens == 0,"Explicit zero tokens is preserved and not re-granted")
+	fixture(JSON.stringify({
+		"version":Profile.VERSION,
+		"tokens":4,
+		"unlocked":{"outfits":[0, 2, 99, -1, 1.5], "hats":[1, 1], "capes":[0, 5]},
+		"squad_gear":[
+			{"outfit":2, "hat":1, "cape":3},
+			{"outfit":4, "hat":99, "cape":5},
+			"bad_entry",
+			{"outfit":-1, "hat":1.5, "cape":0}
+		]
+	}))
+	var repaired := Journal.new()
+	check(repaired.data.tokens == 4,"Persist valid tokens")
+	check(repaired.data.unlocked.outfits == [0, 2] and repaired.data.unlocked.hats == [0, 1] and repaired.data.unlocked.capes == [0, 5],"Sanitize unlocked lists and always keep default 0")
+	check(repaired.data.squad_gear[0] == {"outfit":2, "hat":1, "cape":0},"Locked equipped cape falls back to 0")
+	check(repaired.data.squad_gear[1] == {"outfit":0, "hat":0, "cape":5},"Locked outfit and invalid hat fall back to 0")
+	check(repaired.data.squad_gear[2] == {"outfit":0, "hat":0, "cape":0},"Malformed squad entry falls back to defaults")
+	check(repaired.data.squad_gear[3] == {"outfit":0, "hat":0, "cape":0},"Negative and float gear indices fall back to 0")
+	repaired.write()
+	var reloaded := Journal.new()
+	check(reloaded.data.tokens == 4 and reloaded.data.squad_gear[0].hat == 1 and reloaded.data.squad_gear[1].cape == 5,"Store tokens, unlocks and squad gear survive reload")
 
 func renamed_topic() -> void:
 	fixture(JSON.stringify({"history":[{"id":"m3-groups-1","year":3,"topic":"Former title","subject":"Maths","support":"Retry"}]}))

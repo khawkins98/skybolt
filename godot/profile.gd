@@ -4,15 +4,23 @@ extends RefCounted
 ## data.boosts by reference, so restore the fields once before handing them out.
 const VERSION := 2
 const HISTORY_LIMIT := 900
+const GEAR_LIMIT := 6
 
 var data := {
 	"version":VERSION,
 	"player_name":"Lucian", "skin":0,
-	"xp":0, "coins":0, "rounds":0, "solved":0, "year":3, "scarf":0,
+	"xp":0, "coins":0, "tokens":0, "rounds":0, "solved":0, "year":3, "scarf":0,
 	"easy":true, "turn":true, "quality":true, "music":true, "voice":true,
 	"muted":false, "first":false, "sensitivity":1.0, "history":[], "records":{},
 	"boosts":{"speed":0.0, "shield":0.0, "jump":0.0}, "route":0,
-	"discoveries":{}, "fullscreen":false
+	"discoveries":{}, "fullscreen":false,
+	"unlocked":{"outfits":[0], "hats":[0], "capes":[0]},
+	"squad_gear":[
+		{"outfit":0, "hat":0, "cape":0},
+		{"outfit":0, "hat":0, "cape":0},
+		{"outfit":0, "hat":0, "cape":0},
+		{"outfit":0, "hat":0, "cape":0}
+	]
 }
 ## A protected file remains read-only. A transient write error can be retried.
 var writable := true
@@ -80,6 +88,11 @@ func _restore(stored: Variant) -> bool:
 	for field in ["xp","coins","rounds","solved"]:
 		if _whole(stored.get(field)):
 			data[field] = int(stored[field])
+	if stored.has("tokens"):
+		if _whole(stored.get("tokens")):
+			data.tokens = int(stored.tokens)
+	elif data.solved > 0:
+		data.tokens = maxi(3, floori(float(data.solved) / 2.0))
 	if _whole(stored.get("year")) and int(stored.year) in [3,4]:
 		data.year = int(stored.year)
 	if _whole(stored.get("route")) and stored.route <= 999999:
@@ -110,6 +123,30 @@ func _restore(stored: Variant) -> bool:
 					if place is String and not place.is_empty() and not places.has(place):
 						places.append(place)
 				data.discoveries[key] = places
+	if stored.get("unlocked") is Dictionary:
+		for cat in ["outfits", "hats", "capes"]:
+			var clean := [0]
+			var raw: Variant = stored.unlocked.get(cat)
+			if raw is Array:
+				for item in raw:
+					if _whole(item):
+						var idx := int(item)
+						if idx >= 0 and idx < GEAR_LIMIT and not clean.has(idx):
+							clean.append(idx)
+			data.unlocked[cat] = clean
+	if stored.get("squad_gear") is Array:
+		var slot_map := {"outfit": "outfits", "hat": "hats", "cape": "capes"}
+		for i in mini(4, stored.squad_gear.size()):
+			var entry: Variant = stored.squad_gear[i]
+			if not entry is Dictionary:
+				continue
+			for slot_key in slot_map:
+				var cat: String = slot_map[slot_key]
+				var raw_idx: Variant = entry.get(slot_key)
+				if _whole(raw_idx):
+					var idx := int(raw_idx)
+					if idx >= 0 and idx < GEAR_LIMIT and data.unlocked[cat].has(idx):
+						data.squad_gear[i][slot_key] = idx
 	return true
 
 func write() -> void:

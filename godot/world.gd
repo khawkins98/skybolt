@@ -53,6 +53,8 @@ var _race: bool
 var _last_focus := INF
 var _work: Array[Callable] = []
 var _ceilings: Array[Dictionary] = []
+var _breakable_nodes: Dictionary = {}
+var _smashed_ids: Dictionary = {}
 
 func build(track: RefCounted) -> void:
 	_track = track
@@ -98,6 +100,10 @@ func focus_on(point: Vector3) -> void:
 					for i in range(list.size()-1,-1,-1):
 						if list[i].get_parent() == previous:
 							list.remove_at(i)
+				for bid in _breakable_nodes.keys():
+					var node: Node3D = _breakable_nodes[bid]
+					if not is_instance_valid(node) or node.get_parent() == previous:
+						_breakable_nodes.erase(bid)
 				previous.queue_free()
 				_active.erase(chunk.z)
 		elif distance<=396.0:
@@ -442,6 +448,16 @@ func _tree(x: float,y: float,z: float,w: float,h: float,palette: Array,far := fa
 		if not far and _rng.randf()>0.61:
 			_box(x+dx,py-0.27,z+dz,0.32,0.39,0.32,0xff4934,layer)
 
+func sync_smashed(smashed: Dictionary) -> void:
+	for bid in smashed:
+		var id := int(bid)
+		_smashed_ids[id] = true
+		if _breakable_nodes.has(id):
+			var node: Node3D = _breakable_nodes[id]
+			if is_instance_valid(node):
+				node.queue_free()
+			_breakable_nodes.erase(id)
+
 func _solid(b: Dictionary) -> void:
 	var x: float = b.x
 	var z: float = b.z
@@ -449,6 +465,17 @@ func _solid(b: Dictionary) -> void:
 	var w: float = b.w
 	var d: float = b.d
 	var h: float = b.h
+	var breakable: bool = _race and b.kind in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0 and b.has("id")
+	var bid: int = int(b.get("id", -1))
+	if breakable and _smashed_ids.has(bid):
+		return
+	var saved_root: Node3D = _root
+	if breakable:
+		var holder := Node3D.new()
+		holder.name = "Obs_%d" % bid
+		_zone.add_child(holder)
+		_breakable_nodes[bid] = holder
+		_root = holder
 	var slope := _slope_at(z)
 	var drop := absf(slope) * d * 0.5 + 0.25 if absf(slope) > 0.001 else 0.0
 	if b.kind!="tree":
@@ -490,6 +517,7 @@ func _solid(b: Dictionary) -> void:
 				var px := x+(j+0.5)*w/count-w/2
 				for s in SIDES:
 					_box(px+0.17*s,y+h*0.5-0.33,z,0.22,0.66,d+0.048,LEMON,Layer.GLOW,s*0.7)
+	_root = saved_root
 
 func _forest_palette() -> Array:
 	if _kind=="snow" or _kind=="forest" and _rng.randf()>0.4: return PINES

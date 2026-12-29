@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Every runner uses the same locomotion and timing, including autonomous runners.
-const NAMES := ["Lucian", "Pip", "Nova", "Jet", "Blaze", "Rex", "Ruby", "Ace"]
+const NAMES := ["Lucian", "Pip", "Nova", "Jet", "Blaze", "Rex", "Ruby", "Ace", "Goliath", "Chomp", "Moss", "Fang", "Grim"]
 
 var id: int
 var name: String
@@ -28,6 +28,7 @@ var score := 0
 var resets := 0
 var carry := false
 var zombie := false
+var giant := false
 var lane := 0.0
 var role := ""
 var stalled := 0.0
@@ -49,6 +50,12 @@ var alert := 0.0
 var search_timer := 0.0
 var last_seen := Vector2.ZERO
 var reveal_timer := 0.0
+var sword := 0.0
+var pickaxe := 0.0
+var swing := 0.0
+var armor_tier := 0
+var armor_plates := 0
+var armor_clad := 0.0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -82,6 +89,7 @@ func reset_to(spot: Vector3) -> void:
 	alert = 0.0
 	search_timer = 0.0
 	reveal_timer = 0.0
+	swing = 0.0
 
 func revive() -> void:
 	knocked_out = false
@@ -97,6 +105,10 @@ func revive() -> void:
 	alert = 0.0
 	search_timer = 0.0
 	reveal_timer = 0.0
+	sword = 0.0
+	pickaxe = 0.0
+	swing = 0.0
+	armor_clad = 0.0
 	stun = 0.0
 	safe = maxf(safe, 4.0)
 	rush = maxf(rush, 2.5)
@@ -122,4 +134,8 @@ func advance_timers(dt: float) -> void:
 	spotted = maxf(0.0, spotted - dt)
 	search_timer = maxf(0.0, search_timer - dt)
 	reveal_timer = maxf(0.0, reveal_timer - dt)
+	sword = maxf(0.0, sword - dt)
+	pickaxe = maxf(0.0, pickaxe - dt)
+	swing = maxf(0.0, swing - dt)
+	armor_clad = maxf(0.0, armor_clad - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0
