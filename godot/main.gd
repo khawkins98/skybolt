@@ -40,7 +40,9 @@ var active_zone := -1
 var reward := 0
 var record := false
 var frozen_round := false
-var next_zone := 0
+var return_page := "lobby"
+var reading_parts: Array[Dictionary] = []
+var reading_index := 0
 var last_click_page := ""
 var seed_input := ""
 var practice_count := 0
@@ -236,20 +238,26 @@ func finish():
 	journal.write()
 	change("finish")
 
-func classroom():
+func classroom() -> void:
+	return_page = state
 	audio.say("classroom")
 	change("classroom")
 
-func back():
+func return_label() -> String:
+	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby"}[return_page]
+
+func back() -> void:
 	match state:
 		"play":
 			change("pause")
-		"pause","map":
+		"pause":
 			change("play")
+		"map":
+			change(return_page)
 		"classroom","question","success":
 			audio.stop()
-			change("play" if sim else "lobby")
-		"topics":
+			change(return_page)
+		"topics","read":
 			change("question")
 		"quit":
 			change("pause")
@@ -273,7 +281,7 @@ func action(id: String):
 			journal.write()
 			_dispose()
 			change("lobby")
-		"close","resume":
+		"close","resume","dismiss":
 			back()
 		"controls","locker","pause","settings","quit","topics":
 			change(id)
@@ -281,6 +289,7 @@ func action(id: String):
 			seed_input = ""
 			change("worlds")
 		"map":
+			return_page = state
 			change("map")
 		"roll","apply":
 			if id == "roll":
@@ -318,7 +327,17 @@ func action(id: String):
 			audio.stop()
 		"Listen":
 			if not audio.read(journal.narration()):
-				notify("Turn on voice and install an English system voice to listen.",3)
+				reading_parts = journal.reading_parts()
+				reading_index = 0
+				change("read")
+		"prev_part":
+			reading_index = maxi(0,reading_index-1)
+			ui.selected = "next_part"
+		"next_part":
+			if reading_index + 1 == reading_parts.size():
+				back()
+			else:
+				reading_index += 1
 		"subjects":
 			audio.stop()
 			change("classroom")
@@ -350,7 +369,7 @@ func action(id: String):
 					sim.teleport(dest.x,dest.z)
 					align_camera()
 					discover()
-					change("play")
+					change(return_page)
 					notify(zone.name)
 	ui.queue_redraw()
 
@@ -378,6 +397,8 @@ func _input(e):
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
 				_: keys[key] = true
+		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
+			action("prev_part" if key==KEY_LEFT else "next_part")
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
 		elif state=="worlds" and key>=KEY_0 and key<=KEY_9:

@@ -28,6 +28,15 @@ func exercise():
 	app.set_process(false)
 	check(app.ui.counted(1,"puzzle")=="1 puzzle" and app.ui.counted(2,"coin")=="2 coins","Locker labels")
 	app.action("muted")
+	await process_frame
+	await process_frame
+	key(KEY_DOWN)
+	check(app.ui.selected=="run","One Down from the flag game reaches the race")
+	key(KEY_ENTER)
+	check(app.mode=="run","Enter selects the race")
+	key(KEY_UP)
+	key(KEY_ENTER)
+	check(app.mode=="flag","Up selects the flag game")
 	app.action("worlds")
 	for digit in [KEY_1,KEY_2,KEY_4,KEY_8,KEY_ENTER]:
 		key(digit)
@@ -70,6 +79,14 @@ func exercise():
 	check(j.task.show=="Hint","Repeated hint stays visible")
 	app.action("Example")
 	check(j.task.show=="Example","Worked example")
+	app.action("Listen")
+	check(app.state=="read" and app.reading_parts.size()==4,"Muted reading has a question, example and two remaining choices")
+	key(KEY_RIGHT)
+	check(app.reading_parts[app.reading_index].text==j.question.example,"Reading keeps the example available")
+	for card in app.reading_parts:
+		check(card.label != "Choice %d" % (wrong+1),"Retired answers excluded from reading")
+	key(KEY_ESCAPE)
+	check(app.state=="question" and j.task.show=="Example" and j.task.missed==[wrong],"Reading returns to the same attempt")
 	key(KEY_1+wrong)
 	check(j.task.missed.size()==1,"Repeated miss ignored")
 	key(KEY_ESCAPE)
@@ -111,7 +128,32 @@ func exercise():
 	key(KEY_M)
 	check(app.state=="map","Map shortcut from pause")
 	key(KEY_M)
+	check(app.state=="pause","Leaving the map preserves an existing pause")
+	var frozen := float(app.sim.elapsed)
+	key(KEY_E)
+	await process_frame
+	await process_frame
+	check(app.ui.selected=="speed","First subject has keyboard focus")
+	key(KEY_RIGHT)
+	key(KEY_RIGHT)
+	check(app.ui.selected=="jump","Two Right presses reach science")
+	key(KEY_ENTER)
+	check(app.state=="question" and j.power=="jump","Enter opens science")
 	key(KEY_ESCAPE)
+	check(app.state=="pause","Closing a question from pause is safe")
+	key(KEY_E)
+	await process_frame
+	await process_frame
+	app.ui.click(Vector2(1146,126)+app.ui.margin)
+	check(app.state=="pause","Classroom X retains its own click target")
+	key(KEY_E)
+	app.action("shield")
+	app.action("answer"+str(j.task.order.find(int(j.question.correct))))
+	check(app.state=="success","Answering from pause succeeds")
+	key(KEY_ESCAPE)
+	app._process(30)
+	check(app.state=="pause" and app.sim.elapsed==frozen and app.sim.boosts.shield==35,"Rewards and runners wait for Resume")
+	bank += 5
 	app.action("quit")
 	app.action("home")
 	var reload = Journal.new()

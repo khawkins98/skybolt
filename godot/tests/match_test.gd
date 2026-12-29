@@ -16,7 +16,10 @@ var events: Array[String] = []
 func _init() -> void:
 	for mode in ["flag","run"]:
 		for layout in [0,1,7,1248,8127,9999]:
-			_geometry(Track.new(mode,layout))
+			var track := Track.new(mode,layout)
+			_geometry(track)
+			if mode=="run":
+				_maze_entry(track)
 		_explore(mode)
 	_flags()
 	_race()
@@ -75,6 +78,26 @@ func _geometry(t: Track) -> void:
 			for b in t.around(z):
 				if absf(b.x-x) < b.w*0.5+0.45 and absf(b.z-z) < b.d*0.5+0.45:
 					check(b.h <= 1.5, "Unjumpable object across main route")
+
+func _maze_entry(t: Track) -> void:
+	var m := Match.new(t)
+	m.explore = true
+	m.runners.resize(1)
+	for zone in t.zones:
+		if zone.kind != "maze":
+			continue
+		for side in [-1,1]:
+			var entry := t.safe_point(zone.z)
+			m.teleport(entry.x,entry.z)
+			for i in 120:
+				m.tick(STEP,Vector2(side,0),false,false)
+				if absf(m.player.pos.x) >= 28:
+					break
+			check(side*m.player.pos.x >= 28,"Maze entrance blocked in %s" % zone.name)
+			for i in 150:
+				m.tick(STEP,Vector2(-side,0),false,false)
+				if absf(m.player.pos.x)<1: break
+			check(absf(m.player.pos.x)<1,"Cannot return from %s" % zone.name)
 
 func _explore(mode: String) -> void:
 	var m := Match.new(Track.new(mode,741))

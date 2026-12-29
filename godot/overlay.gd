@@ -23,6 +23,7 @@ func _draw():
 		"finish": results()
 		"classroom": classroom()
 		"question": quiz()
+		"read": read_together()
 		"topics": topic_list()
 		"success": earned()
 		"settings": options()
@@ -102,7 +103,7 @@ func classroom():
 		var rest = ceili(data.boosts[key])
 		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,523,176,42,23,color)
 		i+=1
-	btn("close","Resume game" if g.sim else "Back to lobby",546,628,348,58,"dark")
+	btn("close",g.return_label(),546,628,348,58,"dark")
 
 func quiz():
 	var j = journal
@@ -135,9 +136,25 @@ func quiz():
 	btn("Listen","Listen",512,693,178,53,"dark",24)
 	btn("Example","Example",710,693,201,53,"blue",24)
 	btn("Hint","Hint",931,693,204,53,"gold",24)
-	if g.announce_left>0 and g.announcement.begins_with("Turn on voice"):
-		slab(Rect2(309,581,822,77),NAVY,15)
-		paragraph(g.announcement,328,581,784,77,22)
+
+func read_together() -> void:
+	panel("Read together",990,630)
+	var reason := "No English voice is available on this device."
+	if data.muted:
+		reason = "Sound is muted in Settings."
+	elif not data.voice:
+		reason = "Reading aloud is off in Settings."
+	txt(reason,278,194,884,52,24,PALE,BODY)
+	var part: Dictionary = g.reading_parts[g.reading_index]
+	var total: int = g.reading_parts.size()
+	slab(Rect2(282,259,876,272),NAVY,22)
+	txt("%s     •     %d of %d" % [part.label,g.reading_index+1,total],310,275,820,48,30,GOLD)
+	paragraph(part.text,311,331,818,174,38)
+	txt("Use the arrow keys to read one part at a time.",270,545,900,40,22,PALE,BODY)
+	btn("close","Back to puzzle",294,605,259,63,"dark")
+	if g.reading_index > 0:
+		btn("prev_part","Previous",574,605,216,63)
+	btn("next_part","Next part" if g.reading_index+1<total else "Try the puzzle",811,605,335,63,"gold")
 
 func topic_list():
 	panel("Choose a topic",856,651)
@@ -157,7 +174,7 @@ func earned():
 	sprite(3,438,499,52)
 	txt("+5 coins in your bank    •    +20 XP",499,501,505,50,28,GOLD)
 	btn("another","One more",380,584,295,60)
-	btn("close","Back to game" if g.sim else "Back to lobby",697,584,365,60,"gold")
+	btn("close",g.return_label(),697,584,365,60,"gold")
 
 func counted(amount: int, noun: String) -> String:
 	return "%d %s%s" % [amount,noun,"" if amount==1 else "s"]
@@ -175,7 +192,7 @@ func locker():
 		slab(Rect2(x+19,250,147,21),[GOLD,GREEN,Color("ff50ad"),Color("aa62ff")][i],8)
 		txt(["Sun","Lime","Berry","Grape"][i] if can else str(thresholds[i])+" coins",x,275,185,38,22)
 	txt("Scarf colours unlock as you collect coins.",299,333,842,37,21,PALE,BODY)
-	txt("Recent practice",293,395,854,43,32)
+	txt("Recently solved",293,395,854,43,32)
 	if data.history.is_empty():
 		txt("Visit the classroom to start your practice log.",291,478,858,53,23,PALE,BODY)
 	for i in mini(5,data.history.size()):
@@ -184,7 +201,8 @@ func locker():
 		slab(Rect2(311,y,818,36),NAVY,11)
 		txt("Y%d  %s"%[h.year,h.subject],330,y,210,36,21,PALE,BODY,0)
 		txt(h.topic,549,y,358,36,21,WHITE,BODY,0)
-		txt(h.support,906,y,194,36,21,GOLD,BODY,2)
+		var method: String = {"Solo":"First try","Example":"With example","Hint":"With hint","Retry":"After a retry"}.get(h.support,h.support)
+		txt(method,906,y,194,36,21,GOLD,BODY,2)
 	txt("Which clue helped you work it out?",294,682,852,42,22,PALE,BODY)
 
 func region_map():
@@ -219,7 +237,7 @@ func region_map():
 		draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,REGION_COLORS[zone.kind])
 		txt(("%02d    "%(i+1))+zone.name,x+54,y,cw-77,ch-10,23 if n>8 else 26,WHITE,TITLE,0)
 	if live:
-		btn("resume","Back to game",539,662,362,65,"gold",28)
+		btn("resume",g.return_label(),539,662,362,65,"gold",28)
 	else:
 		txt("No rivals, zombies or timer." if g.exploring else "Play with your team.",229,665,540,59,24,WHITE,BODY,0)
 		btn("play","Explore" if g.exploring else "Play this world",818,660,384,63,"gold",28)

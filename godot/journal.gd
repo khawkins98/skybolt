@@ -127,10 +127,18 @@ func answer(slot: int) -> bool:
 	write()
 	return true
 
-func narration():
-	var result = question.prompt
-	for idx in task.order:
-		result += ". " + question.choices[idx]
+func reading_parts() -> Array[Dictionary]:
+	# Preserve the shuffled answer numbers and skip choices already ruled out.
+	var parts: Array[Dictionary] = [{"label":"Question","text":question.prompt}]
 	if task.show != "":
-		result += ". " + question[task.show.to_lower()]
+		parts.append({"label":task.show,"text":question[task.show.to_lower()]})
+	for slot in task.order.size():
+		if not task.missed.has(slot):
+			parts.append({"label":"Choice %d" % (slot+1),"text":question.choices[task.order[slot]]})
+	return parts
+
+func narration() -> String:
+	var result := ""
+	for part in reading_parts():
+		result += part.label + ". " + part.text + ". "
 	return result.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")

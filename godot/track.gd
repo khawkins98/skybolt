@@ -299,6 +299,9 @@ func _race_line(start: int,district: int) -> void:
 	var path := 2
 	for row in range(7):
 		var z := -start-21-26*row
+		# Leave a cross street from the map arrival point to both mazes.
+		if row == 3 and zones[district].kind == "maze":
+			z += 4
 		var previous := path
 		path = _rng.randi_range(maxi(0,path-2),mini(4,path+2))
 		if row == 0 and district == 0:

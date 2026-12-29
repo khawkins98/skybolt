@@ -70,4 +70,23 @@ Try a first hand-off, a race recovery, finding another way around a maze, return
 
 ## Later passes
 
-Append a dated entry for each actual pass with the goal, observations, change, recheck, build status and remaining uncertainties.
+### 29 December 2026 · Schedule audit at 06:48 CET
+
+The scheduler recorded one attempt for the 02:30 slot. It ended before play because the Skybolt repository was missing in its environment, and the task paused. No overnight playthrough, changes or builds resulted. The previous commit was 2622e9d at 02:08 CET. The schedule remains paused. A future scheduled task needs verified access to this local checkout, game executable and display tools.
+
+### 29 December 2026 · Catch-up work from 06:48 CET
+
+These six checks ran together in the accessible workspace. Three fresh simulated participants operated the packaged Linux build at commit 2622e9d on separate 1280 × 720 X11 displays with disposable profiles. Three more checks drove the Godot simulation directly. No human players or children took part.
+
+| Goal | Evidence and response |
+| --- | --- |
+| Keyboard-only Zombie Run | The participant reached the race, earned 50 seconds of Super jump and cleared the crates. Down initially focused the locker, and reaching Zombie Run took five presses. One Down now reaches Zombie Run. Classroom starts with Maths focused. Two Right presses reach Science. |
+| Reading and retry | The participant solved the Year 3 location question on retry and received the shield and a related question. Listen [covered the example](playtests/listen-before.jpg) and suggested turning on a setting that was already on. The Linux test environment lacked libspeechd.so.2. The new [Read together screen](playtests/read-together.jpg) shows the prompt, open help and remaining choices at the player's pace. Esc restores the question. The locker now says “Recently solved” and “After a retry”. Spoken playback on a machine with voices remains unverified. |
+| Interruption | Controls returned to Pause. Classroom's X ignored clicks, and Esc restarted the match before the player was ready. The X shared its target with a lower button. Independent buttons and tracking where the panel opened now keep the [classroom paused](playtests/classroom-paused.jpg) until [the player resumes](playtests/returned-to-pause.jpg). The map honours the same rule. The regression test confirms the clock and a newly earned shield stay frozen. |
+| Flag hand-off | On 1248 the simulated Rookie stood still for 25 seconds before running the centre route and jumping every 48 ticks. Pip handed the flag over at 109.40 and 264.08 seconds. The player scored twice, winning 2–1 after 328.20 seconds. The rerun matched. |
+| Race recovery | A standard runner on 1248 steered off the edge after gate one, returned at 200 m and finished the full 3.6 km in 210.12 simulated seconds with seven bumps. The rerun matched. |
+| Maze approach | On race world 1248 a straight side trip from the centre stopped against hurdles at 7.3 m in Mirror Labyrinth and 2.2 m in Garden Maze. Shifted the hurdle row four metres to clear the crossing. Regression tests now run to both side pads and back in all 13 maze districts on six seeded race courses. |
+
+The Godot 4.8 checker compiled all 17 scripts. The 120-frame startup test, 958 integration checks and 159,102 simulation checks passed. The full suite included three more end-to-end matches. The scripted game times do not represent real player times. Linux software rendering and silent test audio limit conclusions about performance and speech.
+
+Rebuilt Windows x64, universal macOS and Linux x64. All three archives passed the CPU and game-content checks. In the rebuilt Linux executable I confirmed that the open English example was accessible through Read together and that clicking the classroom X returned to Pause. The system speech query still logs a missing synthesiser on this Linux host. The game continues with the visual alternative. Windows and macOS were checked as packages only.

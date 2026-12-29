@@ -35,7 +35,7 @@ func setup(root):
 
 func reset():
 	targets.clear()
-	selected = ""
+	selected = {"classroom":"speed","pause":"resume","read":"next_part"}.get(g.state,"")
 	pointed = ""
 	queue_redraw()
 
@@ -58,8 +58,15 @@ func keyboard(code,shift):
 		return
 	if code in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_TAB]:
 		var move := -1 if code in [KEY_UP,KEY_LEFT] or shift else 1
+		# The X and bottom button both need independent mouse targets. Tab
+		# reaches the X last, after useful actions on the current panel.
+		if ids.has("dismiss"):
+			ids.erase("dismiss")
+			ids.append("dismiss")
 		var idx = ids.find(selected)
-		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else 0]
+		if idx < 0 and g.state == "lobby" and code in [KEY_DOWN,KEY_UP]:
+			idx = ids.find(g.mode)
+		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
 		pointed = ""
 	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		if selected in ids:
@@ -136,7 +143,7 @@ func btn(id:String,title:String,x,y,w,h=58,kind="blue",fs=26):
 	draw_line(r.position+Vector2(13,2),r.position+Vector2(r.size.x-13,2),Color(1,1,1,0.38),3,true)
 	txt(title,r.position.x+7,r.position.y,r.size.x-14,r.size.y,fs,Color("452306") if kind=="gold" else WHITE,TITLE,1,kind!="gold")
 
-func panel(title:String,w:int,h:int,close_id:="close"):
+func panel(title:String,w:int,h:int,close_id:="dismiss"):
 	draw_rect(Rect2(-margin,size),Color("041438af"))
 	var r := Rect2(720-w/2,405-h/2,w,h)
 	slab(Rect2(r.position+Vector2(0,9),r.size),NAVY,32)

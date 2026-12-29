@@ -72,6 +72,8 @@ func read(text: String):
 	if settings.muted or not settings.voice:
 		return false
 	stop()
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		return false
 	var voices = DisplayServer.tts_get_voices_for_language("en")
 	if voices.is_empty():
 		return false

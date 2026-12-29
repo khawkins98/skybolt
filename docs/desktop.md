@@ -25,7 +25,7 @@ For the team game, turn Free roam off, choose Capture the Flag and press Play. T
 | Esc | Pause, close or return |
 | F11 | Switch full screen on or off |
 
-Use Tab or arrow keys and Enter to choose menu buttons. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Flag reaches Zombie Run. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
 
 ## Your team
 
@@ -39,8 +39,8 @@ Use Tab or arrow keys and Enter to choose menu buttons. Settings lets you adjust
 
 Pick Year 3 or Year 4. Maths gives all of Blue Team 45 seconds of speed, English gives 35 seconds of shielding and Science gives 50 seconds of higher jumps. Collect more time with another puzzle or go straight back to the game. Timers, teammates and opponents wait while you think.
 
-Select a topic above a question or leave it on Auto for practice and review. Use Hint or Example whenever you like. A missed answer is set aside and a clue appears. Every solved puzzle adds 5 coins and 20 XP, including after help. Listen uses an English system voice where available. The announcer and music are built in.
+Select a topic above a question or leave it on Auto for practice and review. Use Hint or Example whenever you like. A missed answer is set aside and a clue appears. Every solved puzzle adds 5 coins and 20 XP, including after help. Listen uses an English system voice where available. If speech is unavailable, Read together shows the question, any open clue and the remaining choices in large text. Use Left and Right at your own pace. Esc returns to the same question. The announcer and music are built in.
 
-Select Lucian's portrait to see XP, colours you can unlock and recent practice. A grown-up can ask which clue helped. Solo means a correct first try without opening help. The log also records Hint, Example and Retry. These are clues for what to practise together, not a grade.
+Select Lucian's portrait to see XP, colours you can unlock and recent practice. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 
 The bank holds your saved coins. Run shows coins to collect by finishing this round. Leaving a team round early keeps classroom rewards, unused boosts and discoveries. The game saves locally on this computer in Godot's user folder as skybolt_v2.json. The older browser game has a separate save.
