@@ -164,15 +164,16 @@ func height_at(x: float, z: float) -> float:
 			if z >= 0.0:
 				return 0.0 if ax <= 24.0 else VOID
 			if z <= -adventure_length:
-				return 0.0 if ax <= 14.0 else VOID
+				return 0.0 if ax <= 18.0 else VOID
 			var zi := clampi(floori(-z / checkpoint_spacing), 0, 8)
 			if zi in CAMP_ZONES:
 				return 0.0 if ax <= 24.0 else VOID
 			var z_local := -z - float(zi) * checkpoint_spacing
 			var side := adventure_trail_side(zi)
-			var on_road := ax <= 14.0
-			var on_trail := x * side >= 13.99 and x * side <= 33.01 and z_local >= 23.99 and z_local <= 176.01
-			if not on_road and not on_trail:
+			var on_nave := ax <= 18.0
+			var on_wing := x * side >= 17.5 and x * side <= 36.5 and z_local >= 18.0 and z_local <= 182.0
+			var on_alcove := x * (-side) >= 17.5 and x * (-side) <= 27.5 and z_local >= 64.0 and z_local <= 136.0
+			if not on_nave and not on_wing and not on_alcove:
 				return VOID
 			var section := floori(-z / 40.0)
 			return lerpf(_elevations[section], _elevations[section + 1], -z / 40.0 - section)
@@ -502,7 +503,7 @@ func _build_race() -> void:
 		_elevations.push_back(_rng.randi_range(-3,6))
 		_elevations.push_back(0.0)
 	_surface(0,5,28,10,"road")
-	_pad(-7,1,"classroom")
+	_pad(-10.5,-10.0,"classroom")
 	for district in range(18):
 		var start := district * 200
 		if district > 0:
@@ -606,15 +607,15 @@ func _build_adventure() -> void:
 			for _s in range(5):
 				_elevations.push_back(0.0)
 		else:
-			_elevations.push_back(0.0 if zi == 8 else _rng.randi_range(-4, 6))
-			_elevations.push_back(_rng.randi_range(-2, 5))
-			_elevations.push_back(_rng.randi_range(-4, 5))
-			_elevations.push_back(_rng.randi_range(-2, 4))
+			_elevations.push_back(0.0 if zi == 8 else _rng.randi_range(-2, 3))
+			_elevations.push_back(_rng.randi_range(-2, 3))
+			_elevations.push_back(_rng.randi_range(-2, 3))
+			_elevations.push_back(_rng.randi_range(-2, 3))
 			_elevations.push_back(0.0)
 	var scout_tips := [
-		"Ahead: sprint the Safe Road, or branch onto the Treasure Trail to smash Cracked Walls for chests and Slippery Oil!",
-		"Welcome to The Nether! Big Piglin prowls ahead: drop Slippery Oil (R) and raid Treasure Trails for Forge upgrades!",
-		"Final stage: The End! Stock up on Shields and Oil before facing the Deep Warden at 1600 m and the Ender Dragon at 1800 m!",
+		"Explore the dungeon rooms! Smash crates & cracked walls with your Pickaxe for chests, and drop Slippery Oil (R) when surrounded!",
+		"Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
+		"Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
 	]
 	var safe_item_a := ["oil_flask", "turbo", "aegis", "forge", "oil_flask", "key"]
 	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "oil_flask"]
@@ -642,68 +643,110 @@ func _build_adventure() -> void:
 			_star(0.0, -start - 162.0)
 			if ci == 0:
 				_item(6.0, -42.0, "oil_flask")
+			# Village Camp structures, trees & cozy rustic block clusters framing the walkable square
+			# while keeping stalls (-17.2/+17.2, _origin-12), fountain (0, _origin+3.5), campfires & brook bridges clear.
+			for side_x: float in [-19.5, 19.5]:
+				_block(side_x, -start - 26.0, 5.4, 5.4, 6.4, "house")
+				_block(side_x, -start - 154.0, 5.4, 5.4, 6.4, "house")
+			for side_x: float in [-17.5, 17.5]:
+				_block(side_x, -start - 14.0, 1.6, 1.6, 8.0, "tree")
+				_block(side_x, -start - 134.0, 1.6, 1.6, 8.0, "tree")
+				_block(side_x, -start - 174.0, 1.6, 1.6, 8.0, "tree")
+			_block(-6.5, -start - 60.0, 2.4, 2.2, 1.25, "crate")
+			_block(7.5, -start - 58.0, 2.8, 1.8, 1.15, "hedge")
+			_block(-7.5, -start - 144.0, 2.8, 2.2, 1.15, "rubble")
+			_block(7.5, -start - 144.0, 2.4, 2.2, 1.25, "crate")
+			_block(-15.0, -start - 134.0, 2.8, 2.2, 1.15, "rubble")
+			_block(15.0, -start - 134.0, 2.4, 2.2, 1.25, "crate")
+			_block(16.0, -start - 68.0, 2.8, 1.8, 1.15, "hedge")
+			_block(-14.0, -start - 68.0, 2.8, 1.8, 1.15, "hedge")
 			continue
 		var side := adventure_trail_side(zi)
 		for section in range(5):
-			_surface(0.0, -start - 20.0 - float(section) * 40.0, 28.0, 40.0, "road")
-		_surface(side * 23.5, -start - 32.0, 19.0, 16.0, "trail")
-		_surface(side * 23.5, -start - 60.0, 19.0, 40.0, "trail")
-		_surface(side * 23.5, -start - 100.0, 19.0, 40.0, "trail")
-		_surface(side * 23.5, -start - 140.0, 19.0, 40.0, "trail")
-		_surface(side * 23.5, -start - 168.0, 19.0, 16.0, "trail")
-		_pad(-side * 7.0, -start - 100.0, "classroom")
-		_pad(-side * 5.0, -start - 18.0, "speed")
-		_pad(-side * 5.0, -start - 178.0, "jump")
-		var path := 2
-		var hurdle_rows := [36.0, 62.0, 128.0, 152.0, 170.0]
-		for row_i in hurdle_rows.size():
-			var z_local: float = hurdle_rows[row_i]
-			var rz := -start - z_local
-			path = _rng.randi_range(maxi(0, path - 1), mini(4, path + 1))
-			var gaps := [path]
-			while gaps.size() < 3:
-				var lane := _rng.randi_range(0, 4)
-				if lane not in gaps:
-					gaps.append(lane)
-			var bonus_placed := false
-			for lane in range(5):
-				if lane not in gaps:
-					var lx := (lane - 2) * 5.0
-					var obs_kind: String = ["crate", "hedge", "hurdle"][(zi + row_i + lane) % 3]
-					_block(lx, rz, 4.4, 2.0, 1.25 if obs_kind == "crate" else 1.15, obs_kind)
-					if row_i == 2 and not bonus_placed:
-						_star(lx, rz, true, 2.5)
-						bonus_placed = true
-			_star((path - 2) * 5.0, rz)
-		_star(0.0, -start - 10.0)
+			_surface(0.0, -start - 20.0 - float(section) * 40.0, 36.0, 40.0, "dungeon")
+		_surface(side * 27.0, -start - 29.0, 19.0, 22.0, "trail")
+		_surface(side * 27.0, -start - 60.0, 19.0, 40.0, "trail")
+		_surface(side * 27.0, -start - 100.0, 19.0, 40.0, "trail")
+		_surface(side * 27.0, -start - 140.0, 19.0, 40.0, "trail")
+		_surface(side * 27.0, -start - 171.0, 19.0, 22.0, "trail")
+		_surface(-side * 22.5, -start - 72.0, 10.0, 16.0, "alcove")
+		_surface(-side * 22.5, -start - 100.0, 10.0, 40.0, "alcove")
+		_surface(-side * 22.5, -start - 128.0, 10.0, 16.0, "alcove")
+		_pad(-side * 8.0, -start - 100.0, "classroom")
+		_pad(-side * 6.0, -start - 18.0, "speed")
+		_pad(-side * 6.0, -start - 178.0, "jump")
+		# Full-size side builds + carved stone pillars framing the Lookout Alcove & Treasure Wing.
+		_block(-side * 15.2, -start - 44.0, 4.6, 4.6, 6.8, "tower")
+		_block(-side * 15.2, -start - 156.0, 4.6, 4.6, 6.8, "house")
+		_block(side * 14.2, -start - 48.0, 2.6, 2.6, 4.6, "pillar")
+		_block(side * 14.2, -start - 152.0, 2.6, 2.6, 4.6, "pillar")
+		_block(-side * 14.2, -start - 68.0, 2.6, 2.6, 4.6, "pillar")
+		_block(-side * 14.2, -start - 132.0, 2.6, 2.6, 4.6, "pillar")
+		# Weathered dungeon ruins right inside the playable clearing (safe margin outside [-10,-5,0,5,10]).
+		_block(side * 7.5, -start - 44.0, 3.0, 3.0, 3.8, "ruin")
+		_block(side * 7.5, -start - 96.0, 3.0, 3.0, 4.0, "ruin")
+		_block(-side * 7.5, -start - 148.0, 3.0, 3.0, 3.6, "ruin")
+		_block(-side * 2.5, -start - 118.0, 2.6, 2.6, 3.4, "ruin")
+		# Blocky biome trees inside and framing the play area.
+		for tz_local: float in [70.0, 166.0]:
+			_block(side * 7.5, -start - tz_local, 1.6, 1.6, 7.8, "tree")
+			_block(-side * 7.5, -start - tz_local, 1.6, 1.6, 7.8, "tree")
+		_block(-side * 15.5, -start - 76.0, 1.6, 1.6, 8.2, "tree")
+		_block(-side * 15.5, -start - 124.0, 1.6, 1.6, 8.2, "tree")
+		_block(side * 15.5, -start - 26.0, 1.6, 1.6, 8.2, "tree")
+		_block(side * 15.5, -start - 172.0, 1.6, 1.6, 8.2, "tree")
+		# Low climbable & smashable dungeon block clusters (rubble, hedges & crates).
+		var rubble_spots := [
+			Vector2(-side * 2.5, 58.0), Vector2(side * 2.5, 114.0),
+			Vector2(-side * 12.2, 128.0), Vector2(side * 22.8, 162.0),
+		]
+		for rs in rubble_spots:
+			_block(rs.x, -start - rs.y, 2.8, 2.2, 1.15, "rubble")
+		var hedge_spots := [
+			Vector2(-side * 7.5, 128.0), Vector2(side * 7.5, 126.0),
+			Vector2(side * 12.8, 66.0), Vector2(-side * 12.8, 86.0),
+		]
+		for hs in hedge_spots:
+			_block(hs.x, -start - hs.y, 2.8, 1.8, 1.15, "hedge")
+		var crate_spots := [
+			Vector2(-side * 14.0, 34.0), Vector2(-side * 14.0, 37.0),
+			Vector2(-side * 14.5, 84.0), Vector2(-side * 14.5, 118.0),
+			Vector2(side * 13.8, 158.0), Vector2(-side * 22.0, 74.0),
+			Vector2(-side * 22.0, 126.0), Vector2(side * 23.0, 34.0),
+			Vector2(side * 3.0, 62.0), Vector2(-side * 3.0, 152.0),
+		]
+		for cs in crate_spots:
+			_block(cs.x, -start - cs.y, 2.4, 2.2, 1.25, "crate")
+		_star(0.0, -start - 12.0)
 		_star(0.0, -start - 190.0)
-		# Divider wall keeps players entering/exiting the Treasure Trail via the forks.
-		for dz in [60.0, 74.0, 88.0, 102.0, 116.0, 130.0]:
-			_block(side * 15.2, -start - dz, 2.0, 14.0, 4.2, "wall")
-		_block(side * 15.2, -start - 142.0, 2.0, 10.0, 4.2, "wall")
-		# Two breakable cracked-wall doorways squarely across each Treasure Trail.
+		# Divider wall keeps players entering/exiting the Treasure Wing via generous doorways.
+		for dz in [62.0, 78.0, 94.0, 110.0, 126.0, 138.0]:
+			_block(side * 18.6, -start - dz, 2.0, 14.0, 4.2, "wall")
+		# Two breakable cracked-wall doorways squarely across each Treasure Wing.
 		for dz in [74.0, 126.0]:
-			_block(side * 18.1, -start - dz, 3.8, 2.6, 4.6, "wall")
-			_block(side * 24.0, -start - dz, 8.0, 2.2, 3.2, "cracked_wall")
-			_block(side * 30.5, -start - dz, 5.0, 2.6, 4.6, "wall")
-		for cpos in [Vector2(26.0, 54.0), Vector2(24.5, 100.0), Vector2(24.0, 144.0)]:
+			_block(side * 20.9, -start - dz, 3.6, 2.6, 4.6, "wall")
+			_block(side * 26.5, -start - dz, 8.0, 2.2, 3.2, "cracked_wall")
+			_block(side * 33.4, -start - dz, 5.6, 2.6, 4.6, "wall")
+		# 3 treasure chests per dungeon zone: 2 in the Treasure Wing, 1 in the opposite Lookout Alcove.
+		var chest_spots := [Vector2(side * 27.5, 52.0), Vector2(-side * 22.5, 100.0), Vector2(side * 27.5, 148.0)]
+		for cpos in chest_spots:
 			var loot: String = CHEST_LOOT[chests.size() % CHEST_LOOT.size()]
 			var gold := _rng.randi_range(15, 30)
-			_chest(side * cpos.x, -start - cpos.y, gold, loot)
-		_oil_puddle(side * 4.5, -start - 84.0, 3.6)
-		_oil_puddle(side * 22.0, -start - 42.0, 3.6)
-		_oil_puddle(side * 25.5, -start - 114.0, 3.6)
-		_item(-side * 5.0, -start - 48.0, safe_item_a[d_idx])
+			_chest(cpos.x, -start - cpos.y, gold, loot)
+		_oil_puddle(side * 5.0, -start - 84.0, 3.6)
+		_oil_puddle(side * 26.0, -start - 40.0, 3.6)
+		_oil_puddle(side * 26.5, -start - 106.0, 3.6)
+		_item(-side * 6.0, -start - 46.0, safe_item_a[d_idx])
 		_item(0.0, -start - 140.0, safe_item_b[d_idx])
-		_item(side * 21.0, -start - 36.0, trail_item_a[d_idx])
-		_item(side * 21.0, -start - 112.0, trail_item_b[d_idx])
+		_item(side * 25.0, -start - 28.0, trail_item_a[d_idx])
+		_item(side * 26.5, -start - 96.0, trail_item_b[d_idx])
 		var trail_stars := [
-			Vector2(17.5, 32.0), Vector2(22.5, 46.0), Vector2(24.0, 64.0),
-			Vector2(24.0, 84.0), Vector2(26.5, 92.0), Vector2(22.5, 108.0),
-			Vector2(24.0, 118.0), Vector2(24.0, 136.0), Vector2(21.5, 156.0),
-			Vector2(16.5, 168.0),
+			Vector2(side * 21.0, 32.0), Vector2(side * 26.0, 46.0), Vector2(side * 26.5, 64.0),
+			Vector2(side * 26.5, 86.0), Vector2(side * 28.5, 96.0), Vector2(side * 25.5, 112.0),
+			Vector2(side * 26.5, 136.0), Vector2(side * 23.0, 158.0),
+			Vector2(-side * 22.5, 84.0), Vector2(-side * 22.5, 116.0),
 		]
 		for ts in trail_stars:
-			_star(side * ts.x, -start - ts.y, ts.y == 92.0 or ts.y == 136.0)
+			_star(ts.x, -start - ts.y, ts.y == 96.0 or ts.y == 136.0)
 		d_idx += 1
-	_surface(0.0, -adventure_length - 7.5, 28.0, 15.0, "road")
+	_surface(0.0, -adventure_length - 7.5, 36.0, 15.0, "dungeon")

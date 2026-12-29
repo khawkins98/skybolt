@@ -78,6 +78,12 @@ var store_preview_skin := 0
 var store_dragging := false
 var store_drag_x := 0.0
 var round_tokens := 0
+var iso_zoom := false
+var iso_mouse_pos := Vector2(720.0, 405.0)
+var iso_aim_world := Vector3.ZERO
+var iso_aim_valid := false
+var iso_cam_pos := Vector3.ZERO
+var pad_grace := 0.0
 
 func _reset_quiz_context() -> void:
 	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
@@ -157,11 +163,13 @@ func change(page: String) -> void:
 	if stage:
 		stage.process_mode = Node.PROCESS_MODE_INHERIT if state=="play" else Node.PROCESS_MODE_DISABLED
 	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if state=="play" else Input.MOUSE_MODE_VISIBLE
+		var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (state == "play" and not is_iso) else Input.MOUSE_MODE_VISIBLE
 	audio.sync(page not in ["play","lobby"])
 
 func _dispose():
 	_reset_quiz_context()
+	audio.unbind_stage()
 	if stage:
 		stage.queue_free()
 	stage = null
@@ -196,8 +204,13 @@ func launch():
 	practice_count = 0
 	forged_armor_name = ""
 	round_tokens = 0
+	pad_grace = 0.0
+	iso_zoom = false
+	iso_aim_valid = false
+	iso_cam_pos = Vector3.ZERO
 	stage = Node3D.new()
 	add_child(stage)
+	audio.bind_stage(stage)
 	camera = Camera3D.new()
 	camera.far = 590
 	_update_camera_near()
@@ -216,10 +229,11 @@ func launch():
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
-	if Mode.of(mode).has_rear_view and not exploring:
+	if mode in ["run", "adventure"] and not exploring:
 		bosses = load("res://bosses.gd").new()
 		stage.add_child(bosses)
 		bosses.build(track)
+	if Mode.of(mode).has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
 		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -262,10 +276,11 @@ func launch():
 func align_camera():
 	yaw = 0
 	view = 0
-	pitch = -0.075 if prefs.first else -0.22
+	pitch = -0.14 if (sim and sim.boss_rush) else (-0.075 if prefs.first else -0.22)
 	pitch_view = pitch
 	boom = 6.1
 	shake = 0.0
+	iso_cam_pos = Vector3.ZERO
 	if camera:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
@@ -297,8 +312,12 @@ func notify(message: String, life := 2.2):
 	announce_left = life
 
 func event(key: String, message: String, actor):
+	var is_other: bool = actor != null and sim != null and actor != sim.player
 	if key in ["star","dash","tag","jumpFX","splash","bolt","shock","cloak","slash","smash","forge","armor_block","sword_get","pickaxe_get","shield_bump"]:
-		audio.fx(key)
+		if is_other:
+			audio.play_3d(key, actor.pos, 0.0 if key == "shock" else -2.5, 1.0, 46.0 if key == "shock" else 38.0, 6.5 if key == "shock" else 5.5)
+		else:
+			audio.fx(key)
 		if key == "shield_bump" and sim and (actor == sim.player or actor.pos.distance_to(sim.player.pos) < 8.0):
 			shake = maxf(shake, 0.14)
 		elif key == "shock":
@@ -316,8 +335,13 @@ func event(key: String, message: String, actor):
 			audio.say("pickaxe")
 		elif key == "armor_block":
 			shake = maxf(shake, 0.32)
+		elif key == "splash" and sim and actor == sim.player:
+			pad_grace = 1.8
 	elif key == "blast":
-		audio.fx("tag")
+		if is_other:
+			audio.play_3d("tag", actor.pos, -3.0, 1.0, 38.0, 5.5)
+		else:
+			audio.fx("tag")
 	elif key == "hit_player":
 		audio.fx("hit")
 		danger_flash = maxf(danger_flash, 0.78)
@@ -329,9 +353,15 @@ func event(key: String, message: String, actor):
 		if party and actor:
 			party.burst(actor, 32)
 	elif key == "creeper_hiss":
-		audio.fx("creeper_hiss")
+		if is_other:
+			audio.play_3d("creeper_hiss", actor.pos, 0.5, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("creeper_hiss")
 	elif key == "creeper_boom":
-		audio.fx("creeper_boom")
+		if is_other:
+			audio.play_3d("creeper_boom", actor.pos, 0.5, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("creeper_boom")
 		shake = maxf(shake, 0.48)
 		if party and actor:
 			party.shockwave_ring(actor.pos, 8.5, Color("66ff66"))
@@ -347,7 +377,10 @@ func event(key: String, message: String, actor):
 		if party and sim:
 			party.burst(sim.player, 28)
 	elif key == "oil_splash":
-		audio.fx("oil_splash")
+		if is_other:
+			audio.play_3d("oil_splash", actor.pos, -1.5, 1.0, 38.0, 5.5)
+		else:
+			audio.fx("oil_splash")
 		if party and actor:
 			if party.has_method("oil_burst"):
 				party.oil_burst(actor.pos)
@@ -389,6 +422,12 @@ func event(key: String, message: String, actor):
 			party.burst(actor, 40)
 		if prefs.turn:
 			yaw = 0.0
+	elif key == "hit_mob":
+		if is_other:
+			audio.play_3d("hit", actor.pos, -1.5, 1.18, 36.0, 5.5)
+		else:
+			audio.fx("hit")
+		shake = maxf(shake, 0.14)
 	elif key == "ko_rival":
 		audio.fx("ko")
 		shake = maxf(shake, 0.26)
@@ -410,7 +449,10 @@ func event(key: String, message: String, actor):
 	elif key in ["grab","score","checkpoint"]:
 		audio.say(key)
 	elif key=="pad":
-		audio.fx("dash")
+		if is_other:
+			audio.play_3d("dash", actor.pos, -2.5, 1.0, 38.0, 5.5)
+		else:
+			audio.fx("dash")
 	if key in ["tag", "hit_player", "blast"] and actor and actor.zapped > 0.0:
 		audio.fx("zap")
 		if party:
@@ -481,6 +523,7 @@ func classroom() -> void:
 	_reset_quiz_context()
 	freed_mate_name = ""
 	forged_armor_name = ""
+	encounter_banner = ""
 	return_page = state
 	audio.say("classroom")
 	change("classroom")
@@ -664,19 +707,29 @@ func _on_trader_quiz_correct(_q, word := "") -> void:
 	encounter_banner = str(res.get("msg", "Got +2 Slippery Oil for free!")) if bool(res.get("ok", false)) else str(res.get("msg", "Oil flasks are already full!"))
 	change("stall")
 
-func _on_scout_riddle_correct(_q, word: String, camp: int) -> void:
+func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
 	if not sim:
 		change("lobby")
 		return
 	var earned: int = int(sim.complete_scout_riddle(camp))
 	audio.cheer(word)
-	encounter_banner = "Scout Riddle solved! +%d Run Gold!" % earned if earned > 0 else "Riddle already solved for this camp!"
+	var why_txt: String = str(q.get("why", "")) if q is Dictionary else ""
+	if earned > 0:
+		encounter_banner = ("Scout Riddle solved! +%d Gold — %s" % [earned, why_txt]) if not why_txt.is_empty() else ("Scout Riddle solved! +%d Run Gold!" % earned)
+	else:
+		encounter_banner = "Riddle already solved for this camp!"
 	change("stall")
 
 func action(id: String):
 	if state == "loading":
 		return
-	audio.fx("click")
+	var ui_sound := "click"
+	if id in ["close", "dismiss", "cancel_name", "close_stall", "home", "quit"]:
+		ui_sound = "back"
+	elif id in ["music", "voice", "muted", "easy", "turn", "quality", "fullscreen", "sensitivity", "expedition", "view", "year3", "year4", "tab_sets", "tab_outfits", "tab_hats", "tab_capes", "spin_left", "spin_right", "reset_preview"] or id.begins_with("skin") or id.begins_with("scarf") or id.begins_with("preview_skin") or id.begins_with("member") or id.begins_with("pick_item"):
+		ui_sound = "toggle"
+	if id != "muted":
+		audio.play_ui(ui_sound)
 	match id:
 		"flag","run","adventure":
 			mode = id
@@ -792,6 +845,8 @@ func action(id: String):
 		"music","voice","muted","easy","turn","quality","fullscreen":
 			prefs[id] = not prefs[id]
 			apply_preferences()
+			if id == "muted" and not prefs.muted:
+				audio.play_ui("toggle")
 		"sensitivity":
 			var steps: Array[float] = [0.4, 0.7, 1.0, 1.3]
 			var next_sens: float = steps[0]
@@ -834,12 +889,26 @@ func action(id: String):
 		"classroom":
 			classroom()
 		"forge_armor":
-			if sim and not exploring and mode in ["run", "adventure"] and sim.player.armor_tier < 4 and prefs.coins >= sim.FORGE_COST:
-				prefs.coins -= sim.FORGE_COST
-				sim.upgrade_armor()
-				journal.write()
-				var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
-				audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+			if sim and not exploring and mode in ["run", "adventure"] and sim.player.armor_tier < 4:
+				if mode == "adventure":
+					var res: Dictionary = sim.buy_blacksmith("armor", false)
+					if bool(res.get("ok", false)):
+						encounter_banner = str(res.get("msg", "Forged armor!"))
+						var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+						audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+					else:
+						audio.fx("retry")
+						encounter_banner = str(res.get("msg", "Need more Run Gold!"))
+				elif prefs.coins >= sim.FORGE_COST:
+					prefs.coins -= sim.FORGE_COST
+					sim.upgrade_armor()
+					journal.write()
+					encounter_banner = ""
+					var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+					audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+				else:
+					audio.fx("retry")
+					encounter_banner = "Need %d more Bank coins to forge!" % (int(sim.FORGE_COST) - int(prefs.coins))
 		"year3","year4":
 			prefs.year = int(id[-1])
 			journal.write()
@@ -1057,13 +1126,21 @@ func _input(e):
 					name_input += ch
 					ui.queue_redraw()
 		elif key == KEY_ESCAPE:
+			audio.play_ui("back")
 			back()
 		elif state=="play":
 			match key:
 				KEY_E: classroom()
 				KEY_M: action("map")
-				KEY_V: toggle_view()
-				KEY_Q: yaw += PI
+				KEY_V:
+					if Mode.of(mode).get("isometric", false):
+						iso_zoom = not iso_zoom
+						notify("Close isometric" if iso_zoom else "Wide isometric", 1.2)
+					else:
+						toggle_view()
+				KEY_Q:
+					if not Mode.of(mode).get("isometric", false):
+						yaw += PI
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
@@ -1105,7 +1182,9 @@ func _input(e):
 			ui.keyboard(key,e.shift_pressed)
 	elif e is InputEventMouseMotion:
 		if state=="play":
-			if mouse_settle <= 0.0:
+			if Mode.of(mode).get("isometric", false):
+				iso_mouse_pos = e.position
+			elif mouse_settle <= 0.0:
 				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
 				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
 				yaw += dx * 0.00105 * prefs.sensitivity
@@ -1178,14 +1257,40 @@ func _process(dt):
 		ui.queue_redraw()
 
 func advance(dt: float):
-	yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
-	view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
-	pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
-	var motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
-	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
-	var aim_vec := Vector2(sin(view), -cos(view))
-	started = started or motion.length_squared()>0.0 or jump or dash or fire
+	pad_grace = maxf(0.0, pad_grace - dt)
+	var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
 	var p = sim.player
+	var motion := Vector2.ZERO
+	var aim_vec := Vector2.ZERO
+	if is_iso:
+		var cam_fwd := Vector2(-camera.global_basis.z.x, -camera.global_basis.z.z)
+		cam_fwd = cam_fwd.normalized() if cam_fwd.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+		var cam_right := Vector2(camera.global_basis.x.x, camera.global_basis.x.z)
+		cam_right = cam_right.normalized() if cam_right.length_squared() > 0.0001 else Vector2(1.0, 0.0)
+		motion = (cam_right * float(axis(KEY_D, KEY_A) + axis(KEY_RIGHT, KEY_LEFT)) + cam_fwd * float(axis(KEY_W, KEY_S) + axis(KEY_UP, KEY_DOWN))).limit_length()
+		var ray_o := camera.project_ray_origin(iso_mouse_pos)
+		var ray_d := camera.project_ray_normal(iso_mouse_pos)
+		iso_aim_valid = absf(ray_d.y) > 0.001
+		if iso_aim_valid:
+			var t_hit: float = (float(p.pos.y) + 0.5 - ray_o.y) / ray_d.y
+			if t_hit > 0.0 and t_hit < 200.0:
+				iso_aim_world = ray_o + ray_d * t_hit
+			else:
+				iso_aim_valid = false
+		if iso_aim_valid:
+			var delta_aim := Vector2(iso_aim_world.x - p.pos.x, iso_aim_world.z - p.pos.z)
+			if delta_aim.length_squared() > 0.05:
+				aim_vec = delta_aim.normalized()
+		if aim_vec == Vector2.ZERO and motion.length_squared() > 0.01:
+			aim_vec = motion.normalized()
+	else:
+		yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
+		view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
+		pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
+		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
+		aim_vec = Vector2(sin(view), -cos(view))
+	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
+	started = started or motion.length_squared()>0.0 or jump or dash or fire
 	accumulator += dt
 	while accumulator >= STEP:
 		if started:
@@ -1199,7 +1304,7 @@ func advance(dt: float):
 	if mode in ["run", "adventure"] and not sim.smashed_blocks.is_empty():
 		arena.sync_smashed(sim.smashed_blocks)
 	follow(dt)
-	party.update(dt,camera,prefs.first)
+	party.update(dt,camera,prefs.first if not is_iso else false,audio)
 	if bosses:
 		bosses.update(dt, sim)
 	discover()
@@ -1210,12 +1315,36 @@ func advance(dt: float):
 	for pad in track.pads_near(p.pos.z):
 		if pad.kind=="classroom" and p.pos.distance_to(Vector3(pad.x,pad.y,pad.z))<2.65:
 			touching = true
-	if touching and not on_pad:
+	if touching and not on_pad and pad_grace <= 0.0:
 		classroom()
 	on_pad = touching
 
 func follow(dt: float):
 	var p = sim.player
+	if bool(Mode.of(mode).get("isometric", false)):
+		var dist_scale := 0.72 if iso_zoom else 1.0
+		var iso_offset := Vector3(19.5, 26.5, 27.0) * dist_scale
+		var lead := Vector3(p.velocity.x, 0.0, p.velocity.y) * 0.14
+		if lead.length() > 2.5:
+			lead = lead.normalized() * 2.5
+		var look_target: Vector3 = p.pos + Vector3.UP * 0.9 + lead
+		var target_cam: Vector3 = look_target + iso_offset
+		iso_cam_pos = target_cam if (dt >= 0.2 or iso_cam_pos == Vector3.ZERO) else iso_cam_pos.lerp(target_cam, 1.0 - exp(-8.0 * dt))
+		camera.position = iso_cam_pos
+		camera.near = 0.5
+		camera.look_at(look_target)
+		camera.fov = lerpf(camera.fov, 43.0 if iso_zoom else 41.0, 1.0 - exp(-10.0 * dt))
+		if shake > 0.0:
+			var s2_i: float = shake * shake
+			camera.h_offset = sin(timer * 58.0) * s2_i * 0.28
+			camera.v_offset = cos(timer * 49.0) * s2_i * 0.22
+		else:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+		if map_camera:
+			map_camera.position = Vector3(p.pos.x, p.pos.y + 62.0, p.pos.z + 20.0)
+			map_camera.look_at(Vector3(p.pos.x, p.pos.y, p.pos.z - 6.0))
+		return
 	var forward := Vector3(sin(view),0,-cos(view))
 	var look := forward*cos(pitch_view)+Vector3.UP*sin(pitch_view)
 	var eye: Vector3 = p.pos + Vector3.UP * (1.26 if p.crouch else 1.60)
@@ -1281,9 +1410,13 @@ func follow(dt: float):
 		avg_x = (avg_x / float(active_count)) if active_count > 0 else p.pos.x
 		var rear_g: float = track.height_at(avg_x, target_pos.z)
 		var front_y: float = rear_g if rear_g > Track.VOID else p.pos.y
-		var front := Vector3(avg_x, front_y, target_pos.z)
+		var front_z: float = minf(target_pos.z, 6.0) if active_count == 0 else target_pos.z
+		var front := Vector3(avg_x, front_y, front_z)
 		var is_dragon: bool = tracked_giant and sim.giant_era() == 2
 		var rear_z: float = front.z - (15.5 if is_dragon else (12.2 if tracked_giant else 7.2))
+		if active_count == 0:
+			rear_z = minf(front.z - 10.0, 2.0)
+			front = Vector3(p.pos.x, p.pos.y, minf(p.pos.z - 6.0, -2.0))
 		var rear_ground: float = track.height_at(avg_x, rear_z)
 		var lift := 5.6 if is_dragon else (4.8 if tracked_giant else 3.8)
 		var cam_y: float = maxf(front.y + lift, (rear_ground + 3.2) if rear_ground > Track.VOID else front.y + lift)

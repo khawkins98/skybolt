@@ -72,6 +72,7 @@ var oil_charges := 0
 var oiled := 0.0
 var slow_timer := 0.0
 var slip_timer := 0.0
+var hit_flash := 0.0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -137,6 +138,7 @@ func revive() -> void:
 	oiled = 0.0
 	slow_timer = 0.0
 	slip_timer = 0.0
+	hit_flash = 0.0
 	stun = 0.0
 	safe = maxf(safe, 4.0)
 	rush = maxf(rush, 2.5)
@@ -174,4 +176,5 @@ func advance_timers(dt: float) -> void:
 	oiled = maxf(0.0, oiled - dt)
 	slow_timer = maxf(0.0, slow_timer - dt)
 	slip_timer = maxf(0.0, slip_timer - dt)
+	hit_flash = maxf(0.0, hit_flash - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0

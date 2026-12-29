@@ -63,21 +63,22 @@ static func render(u):
 				u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
 				var gap := INF
 				var closest_giant := false
-				for behind_only in [true, false]:
-					for a in m.runners:
-						if a.zombie and a.flung <= 0.0 and (not behind_only or a.pos.z >= position.z - 2.0):
-							var d := position.distance_to(a.pos)
-							if d < gap:
-								gap = d
-								closest_giant = a.giant
-					if gap < INF:
-						break
+				for a in m.runners:
+					if a.zombie and a.flung <= 0.0 and a.pos.z >= position.z - 2.0:
+						var d := position.distance_to(a.pos)
+						if a.giant and d <= 30.0:
+							gap = d
+							closest_giant = true
+							break
+						if d < gap:
+							gap = d
+							closest_giant = a.giant
 				if game.rear_view:
 					u.slab(Rect2(1164,20,251,144),INK,8)
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
 				u.slab(Rect2(1184,141,212,43),INK,22)
 				var pursuer: String = m.giant_name() if closest_giant else "Zombies"
-				var z_label := "Zombies   Blasted!" if gap == INF else ("%s   %d m" % [pursuer, roundi(gap)])
+				var z_label := "Clear behind!" if gap == INF else ("%s   %d m" % [pursuer, roundi(gap)])
 				var z_col: Color = u.RED if (closest_giant and gap <= 15.0) else (u.GREEN if (gap == INF or gap > 10.0) else u.GOLD)
 				u.txt(z_label,1192,141,196,43,18 if closest_giant else 19,z_col)
 				var tier: int = m.zone_tier(position.z)
@@ -90,7 +91,7 @@ static func render(u):
 				var c_idx: int = track.camp_index(position.z)
 				var adv_len: float = maxf(1.0, track.course_length())
 				var adv_frac: float = clampf(-position.z / adv_len, 0.0, 1.0)
-				var stg: int = clampi(int(m.active_stage) if int(m.active_stage) > 0 else (1 if adv_frac < 0.34 else (2 if adv_frac < 0.67 else 3)), 1, 3)
+				var stg: int = clampi(int(m.giant_era()) + 1, 1, 3)
 				var stg_names: Array[String] = ["", "Overworld", "Nether", "End"]
 				var stage_text: String = ("Camp %d" % (maxi(0, c_idx) + 1)) if in_camp else ("Stage %d • %s" % [stg, stg_names[stg]])
 				var stage_col: Color = u.GREEN if in_camp else (Color("ff8c42") if stg == 2 else (Color("e07aff") if stg == 3 else u.CYAN))
@@ -100,45 +101,22 @@ static func render(u):
 				u.progress(adv_frac, 694, 42, 188, 21, stage_col)
 				u.txt("%d%%" % roundi(adv_frac * 100.0), 890, 22, 62, 62, 20, u.WHITE)
 				if in_camp:
-					goal = "Visit stalls or head to Stage Gate"
+					goal = "Visit stalls or enter Stage Gate"
 					target.z = -minf(adv_len, maxf(-position.z + 40.0, (m.checkpoint + 1) * track.checkpoint_spacing))
-					u.slab(Rect2(1164, 24, 251, 52), Color("0d4a34eb"), 18, u.GREEN, 2)
-					u.txt("Village Camp • Safe", 1172, 24, 235, 52, 20, u.GREEN)
+				elif adv_frac >= 0.85 or (not m.defeated_bosses.has("dragon") and -position.z >= adv_len - 180.0):
+					goal = "Boss ahead!"
+					target.z = -adv_len
 				else:
-					if adv_frac >= 0.85 or (not m.defeated_bosses.has("dragon") and -position.z >= adv_len - 180.0):
-						goal = "Boss ahead!"
-						target.z = -adv_len
-					else:
-						goal = "Next checkpoint"
-						target.z = -minf(adv_len, (m.checkpoint + 1) * track.checkpoint_spacing)
-					var adv_gap := INF
-					var adv_giant := false
-					for behind_only in [true, false]:
-						for a in m.runners:
-							if a.zombie and a.flung <= 0.0 and (not behind_only or a.pos.z >= position.z - 2.0):
-								var d := position.distance_to(a.pos)
-								if d < adv_gap:
-									adv_gap = d
-									adv_giant = a.giant
-						if adv_gap < INF:
-							break
-					if game.rear_view:
-						u.slab(Rect2(1164, 20, 251, 144), INK, 8)
-						u.draw_texture_rect(game.rear_view.get_texture(), Rect2(1168, 24, 243, 136), false)
-					u.slab(Rect2(1184, 141, 212, 43), INK, 22)
-					var adv_pursuer: String = m.giant_name() if adv_giant else "Zombies"
-					var adv_z_label := "Zombies   Blasted!" if adv_gap == INF else ("%s   %d m" % [adv_pursuer, roundi(adv_gap)])
-					var adv_z_col: Color = u.RED if (adv_giant and adv_gap <= 15.0) else (u.GREEN if (adv_gap == INF or adv_gap > 10.0) else u.GOLD)
-					u.txt(adv_z_label, 1192, 141, 196, 43, 18 if adv_giant else 19, adv_z_col)
-					u.slab(Rect2(1176, 189, 228, 34), INK, 15, stage_border, 2 if stg >= 2 else 0)
-					u.txt(stage_text, 1184, 189, 212, 34, 17, stage_col)
+					goal = "Explore & raid chests"
+					target.z = -1600.0 if not m.defeated_bosses.has("warden") else -adv_len
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
 	var heading = atan2(delta.x,-delta.z)-game.view
 	var dist = roundi(Vector2(delta.x,delta.z).length())
 	var adv_camp: bool = not game.exploring and game.mode == "adventure" and track.is_safe_camp(position.z)
-	var title = goal if (game.exploring or adv_camp) else goal+"    •    "+str(dist)+" m"
+	var adv_dungeon: bool = not game.exploring and game.mode == "adventure"
+	var title = goal if (game.exploring or adv_camp) else (goal+"    •    "+str(dist)+" m" if not adv_dungeon else (goal+"    •    Boss "+str(dist)+" m" if goal == "Explore & raid chests" else goal+"    •    "+str(dist)+" m"))
 	var obj_rect := Rect2(476, 97, 488, 46) if game.mode == "adventure" else Rect2(514, 97, 412, 46)
 	u.slab(obj_rect, INK, 22)
 	u.txt(title, obj_rect.position.x + 12, 98, obj_rect.size.x - 24, 43, 21 if game.mode == "adventure" else 23)
@@ -225,8 +203,29 @@ static func render(u):
 			var filled := hi < cur_hp
 			u.slab(Rect2(sx, 167, seg_w, 18), hp_border if filled else Color("ffffff20"), 6, Color("001039aa"), 1)
 		var on_blue: bool = position.z >= 0.0
-		u.slab(Rect2(26, 204, 292, 38), INK if on_blue else Color("561224eb"), 16, u.CYAN if on_blue else u.RED, 2)
-		u.txt("Blue Turf  •  Safe" if on_blue else "Red Turf  •  Danger!", 36, 204, 272, 38, 19, u.CYAN if on_blue else Color("ff8096"))
+		var blue_stolen: bool = m.flags[1].state != "home"
+		var turf_txt := "Red Turf  •  Danger!"
+		var turf_col: Color = Color("ff8096")
+		var turf_border: Color = u.RED
+		var turf_bg: Color = Color("561224eb")
+		if on_blue:
+			if blue_stolen:
+				turf_txt = "Blue Side  •  Flag Taken!"
+				turf_col = Color("ff8096")
+				turf_border = u.RED
+				turf_bg = Color("561224eb")
+			elif p.spotted > 0.0:
+				turf_txt = "Blue Side  •  Alert!"
+				turf_col = u.GOLD
+				turf_border = u.GOLD
+				turf_bg = Color("52360aeb")
+			else:
+				turf_txt = "Blue Turf  •  Safe"
+				turf_col = u.CYAN
+				turf_border = u.CYAN
+				turf_bg = INK
+		u.slab(Rect2(26, 204, 292, 38), turf_bg, 16, turf_border, 2)
+		u.txt(turf_txt, 36, 204, 272, 38, 19, turf_col)
 		if p.cloak > 0.0:
 			u.slab(Rect2(26, 248, 292, 42), Color("35176eeb"), 16, u.CYAN, 2)
 			u.txt("CLOAKED  •  %ds" % ceili(p.cloak), 36, 248, 272, 42, 20, u.CYAN)
@@ -248,36 +247,62 @@ static func render(u):
 	if game.prefs.first:
 		u.draw_circle(Vector2(720,405),4,INK)
 		u.draw_circle(Vector2(720,405),2.5,u.WHITE)
+	if not game.exploring and game.mode == "adventure" and game.iso_aim_valid and game.camera:
+		if not game.camera.is_position_behind(game.iso_aim_world):
+			var rp: Vector2 = game.camera.unproject_position(game.iso_aim_world) - u.margin
+			if rp.x > 40.0 and rp.x < 1400.0 and rp.y > 40.0 and rp.y < 760.0:
+				var aim_col: Color = u.GOLD if game.fire else u.CYAN
+				u.draw_arc(rp, 16.0, 0.0, TAU, 24, Color(aim_col.r, aim_col.g, aim_col.b, 0.78), 2.5, true)
+				u.draw_circle(rp, 3.0, aim_col)
 	if not game.started:
-		u.slab(Rect2(429,629,582,87),INK,25)
-		u.txt("W A S D    Move to start     •     Mouse    Look",437,636,566,40,25)
-		var intro: String = "Find every district. Use Esc to bank your coins." if game.exploring else spec.intro_hint
-		u.txt(intro,447,674,546,30,19,u.PALE,u.BODY)
+		u.slab(Rect2(400,629,640,87),INK,25)
+		var start_ctrl := "W A S D  Move 360°  •  Mouse  Aim Sword" if game.mode == "adventure" else "W A S D    Move to start     •     Mouse    Look"
+		u.txt(start_ctrl,412,636,616,40,23 if game.mode == "adventure" else 25)
+		var intro: String = "Find every district. Use Esc to bank your coins." if game.exploring else ("Boss Battle! Run ahead to Deep Warden — solve 3 puzzles to strike!" if m.boss_rush else spec.intro_hint)
+		u.txt(intro,418,674,604,30,18 if (m.boss_rush or game.mode == "adventure") else 19,u.PALE,u.BODY)
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
 		u.txt(game.announcement,470,202,500,47,24,u.GOLD)
-	elif not game.exploring and game.mode in ["run", "adventure"] and not adv_camp and absf(angle_difference(game.view, 0.0)) > 2.0:
+	elif not game.exploring and game.mode == "run" and absf(angle_difference(game.view, 0.0)) > 2.0:
 		u.slab(Rect2(453,202,534,48),INK,21,u.GOLD,2)
 		u.txt("Facing backward! Press Q to face forward",470,202,500,47,22,u.GOLD)
 	var center_y := 256.0 if game.announce_left > 0.0 else 202.0
-	if adv_camp:
+	if adv_camp and game.announce_left <= 0.0 and p.armor_clad <= 0.0:
 		u.slab(Rect2(420, center_y, 600, 44), Color("0d4a34eb"), 18, u.GREEN, 2)
 		u.txt("SAFE VILLAGE • Visit stalls or enter Stage Gate", 434, center_y, 572, 44, 20, u.GREEN)
 		center_y += 52.0
+	if not game.exploring and game.mode in ["run", "adventure"] and p.armor_clad > 0.0 and p.armor_tier > 0:
+		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
+		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
+		var clad_border: Color = Color("ff6b2b") if clad_tier == 4 else clad_spec.trim
+		var clad_bg: Color = Color("2b1b3df0") if clad_tier == 4 else Color("0d224aeb")
+		u.slab(Rect2(470, center_y, 500, 56), clad_bg, 18, clad_border, 3)
+		var clad_txt: String = str(clad_spec.name).to_upper() + "!"
+		u.txt(clad_txt, 488, center_y, 356, 56, 25, clad_border, u.TITLE, 0)
+		for pip in 4:
+			var cpx := 870.0 + float(pip) * 24.0
+			var c_active := pip < int(p.armor_plates)
+			var c_valid := pip < int(clad_spec.plates)
+			var c_col: Color = clad_border if c_active else (Color("ffffff38") if c_valid else Color("ffffff12"))
+			u.draw_circle(Vector2(cpx, center_y + 28.0), 8.0 if c_active else 6.5, c_col)
+			if c_valid:
+				u.draw_arc(Vector2(cpx, center_y + 28.0), 8.0, 0, TAU, 12, clad_border if c_active else Color("ffffff50"), 1.6)
+		center_y += 64.0
 	if not game.exploring and game.mode == "adventure" and float(p.slow_timer) > 0.0 and not p.knocked_out:
 		var spulse := 0.5 + 0.5 * sin(game.timer * 12.0)
 		var scol: Color = u.GOLD.lerp(u.RED, spulse)
-		var slow_y: float = maxf(center_y, 318.0 if (p.armor_clad > 0.0 and p.armor_tier > 0) else center_y)
-		u.slab(Rect2(420, slow_y, 600, 44), Color("4f240aeb").lerp(Color("5c0f1eeb"), spulse * 0.6), 18, scol, 2)
-		u.txt("SLOWED! Drop Oil (R) or stay near squad", 434, slow_y, 572, 44, 20, scol)
+		u.slab(Rect2(420, center_y, 600, 44), Color("4f240aeb").lerp(Color("5c0f1eeb"), spulse * 0.6), 18, scol, 2)
+		u.txt("SLOWED! Drop Oil (R) or stay near squad", 434, center_y, 572, 44, 20, scol)
+		center_y += 52.0
 	if p.knocked_out:
-		u.slab(Rect2(400,262,640,56),Color("633800eb"),18,u.GOLD,3)
-		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!",416,262,608,56,24,u.GOLD)
+		u.slab(Rect2(400, center_y, 640, 56), Color("633800eb"), 18, u.GOLD, 3)
+		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!", 416, center_y, 608, 56, 24, u.GOLD)
 	elif not game.exploring and game.mode == "flag" and p.zapped > 0.0:
 		var pulse_z := 0.65 + 0.35 * sin(game.timer * 24.0)
 		var zap_col := Color(0.30, 0.92, 1.0, 0.20 * pulse_z)
 		u.draw_rect(Rect2(-u.margin, u.size), zap_col)
-		var sc := Vector2(720.0, 318.0)
+		var zap_y := center_y
+		var sc := Vector2(720.0, zap_y + 106.0)
 		for ring_i in 2:
 			var pts := PackedVector2Array()
 			var base_a: float = game.timer * 7.0 + float(ring_i) * PI
@@ -287,27 +312,12 @@ static func render(u):
 				var rad := 8.0 + frac * 42.0
 				pts.append(sc + Vector2(cos(ang), sin(ang)) * rad)
 			u.draw_polyline(pts, u.CYAN if ring_i == 0 else u.GOLD, 4.5, true)
-		u.slab(Rect2(560, 212, 320, 48), Color("0a2e5ceb"), 18, u.CYAN, 3)
-		u.txt("ZAPPED!  %.1fs" % p.zapped, 560, 212, 320, 48, 24, u.GOLD)
+		u.slab(Rect2(560, zap_y, 320, 48), Color("0a2e5ceb"), 18, u.CYAN, 3)
+		u.txt("ZAPPED!  %.1fs" % p.zapped, 560, zap_y, 320, 48, 24, u.GOLD)
 	elif not game.exploring and game.mode == "flag" and p.stun > 0.0:
-		u.slab(Rect2(580, 212, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
-		u.txt("STUNNED!  %.1fs" % p.stun, 580, 212, 280, 44, 22, u.GOLD)
-	elif not game.exploring and game.mode in ["run", "adventure"] and p.armor_clad > 0.0 and p.armor_tier > 0:
-		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
-		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
-		var clad_border: Color = Color("ff6b2b") if clad_tier == 4 else clad_spec.trim
-		var clad_bg: Color = Color("2b1b3df0") if clad_tier == 4 else Color("0d224aeb")
-		u.slab(Rect2(470,256,500,56),clad_bg,18,clad_border,3)
-		var clad_txt: String = str(clad_spec.name).to_upper() + "!"
-		u.txt(clad_txt,488,256,356,56,25,clad_border,u.TITLE,0)
-		for pip in 4:
-			var cpx := 870.0 + float(pip) * 24.0
-			var c_active := pip < int(p.armor_plates)
-			var c_valid := pip < int(clad_spec.plates)
-			var c_col: Color = clad_border if c_active else (Color("ffffff38") if c_valid else Color("ffffff12"))
-			u.draw_circle(Vector2(cpx, 284.0), 8.0 if c_active else 6.5, c_col)
-			if c_valid:
-				u.draw_arc(Vector2(cpx, 284.0), 8.0, 0, TAU, 12, clad_border if c_active else Color("ffffff50"), 1.6)
+		var stun_y := center_y
+		u.slab(Rect2(580, stun_y, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
+		u.txt("STUNNED!  %.1fs" % p.stun, 580, stun_y, 280, 44, 22, u.GOLD)
 	if not game.exploring and game.mode in ["run", "adventure"]:
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
@@ -322,16 +332,21 @@ static func render(u):
 			var tx: float = 38.0 + float(jailed_ids.size()) * 50.0 + 6.0
 			u.txt("Sky Jail: %s" % ", ".join(jailed_list), tx, 659, 496.0 - tx, 24, 18, u.GOLD, u.TITLE, 0)
 			u.txt("Grab a Book, Key, or press E to free!", tx, 685, 496.0 - tx, 22, 15, u.WHITE, u.BODY, 0)
-	var sh_left: float = maxf(float(m.boosts.shield), float(p.safe) if float(p.safe) >= 1.2 else 0.0)
-	if sh_left > 0.0 and game.started:
-		var sh_max: float = 35.0 if float(m.boosts.shield) > 0.0 else 6.0
-		var sh_frac: float = clampf(sh_left / sh_max, 0.0, 1.0)
-		var fading: bool = sh_left <= 5.0
-		var flick: float = 0.65 + 0.35 * sin(game.timer * 14.0) if fading else 1.0
-		var sh_col: Color = Color(1.0, 0.75, 0.18, flick) if fading else u.CYAN
-		u.slab(Rect2(540, 668, 360, 44), Color("4a2e00eb") if fading else INK, 16, sh_col, 2)
-		u.txt(("SHIELD FADING!  %ds" if fading else "SHIELD  %ds") % ceili(sh_left), 554, 668, 178, 44, 18, sh_col, u.TITLE, 0)
-		u.progress(sh_frac, 738, 682, 144, 16, sh_col)
+	var real_sh: float = float(m.boosts.shield)
+	if real_sh > 0.0 and game.started:
+		var sh_frac: float = clampf(real_sh / 35.0, 0.0, 1.0)
+		var fading: bool = real_sh <= 5.0
+		var flick: float = 0.72 + 0.28 * sin(game.timer * 12.0) if fading else 1.0
+		var sh_border: Color = Color(1.0, 0.78, 0.22, flick) if fading else u.CYAN
+		var sh_txt_col: Color = Color("ffe36e") if fading else u.CYAN
+		u.slab(Rect2(540, 668, 360, 44), Color("4a2e00eb") if fading else INK, 16, sh_border, 2)
+		u.txt(("SHIELD FADING!  %ds" if fading else "SHIELD  %ds") % ceili(real_sh), 554, 668, 178, 44, 18, sh_txt_col, u.TITLE, 0)
+		u.progress(sh_frac, 738, 682, 144, 16, sh_txt_col)
+	elif float(p.safe) >= 1.2 and game.started:
+		var safe_left: float = float(p.safe)
+		u.slab(Rect2(590, 668, 260, 40), INK, 16, u.CYAN, 2)
+		u.txt("SAFE  %ds" % ceili(safe_left), 602, 668, 108, 40, 18, u.CYAN, u.TITLE, 0)
+		u.progress(clampf(safe_left / 5.0, 0.0, 1.0), 716, 681, 118, 14, u.CYAN)
 	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.NAVY,3)
 	u.keycap("E",41,739,41)
 	u.txt("Classroom",92,731,149,45,25)
@@ -376,15 +391,15 @@ static func render(u):
 			x+=62
 	elif game.mode == "adventure" and not game.exploring:
 		var adv_hints := [
-			["LMB/F", "Slash/Break", 60, 88],
-			["R", "Oil", 24, 30],
+			["LMB/F", "Slash/Break", 60, 92],
+			["R/RMB", "Oil", 58, 30],
+			["Shift", "Dodge", 52, 50],
 			["Space", "Jump", 58, 46],
-			["Shift", "Dash", 52, 44],
-			["E", "Classroom", 24, 80],
+			["V", "Zoom", 24, 46],
 			["M", "Map", 24, 38],
 		]
-		x = 758
-		u.slab(Rect2(x, 727, 658, 55), INK, 19)
+		x = 716
+		u.slab(Rect2(x, 727, 700, 55), INK, 19)
 		var hx := float(x + 10)
 		for pair in adv_hints:
 			var kw: float = float(pair[2])
@@ -394,7 +409,7 @@ static func render(u):
 			var hcol: Color = u.WHITE
 			if pair[1] == "Oil":
 				hcol = Color("e87bff") if int(p.oil_charges) > 0 else Color("829bc1")
-			elif pair[1] == "Dash" and p.cooldown > 0.0:
+			elif pair[1] == "Dodge" and p.cooldown > 0.0:
 				hcol = Color("829bc1")
 			u.txt(pair[1], hx, 733, lw, 44, 16, hcol, u.TITLE, 0)
 			hx += lw + 8.0
@@ -411,10 +426,38 @@ static func render(u):
 			u.txt(pair[1],x,733,60,44,21 if not has_tool else 19,hint_col,u.TITLE,0)
 			x+=56
 
+static func _in_hud_zone(sp: Vector2, game) -> bool:
+	if Rect2(14.0, 14.0, 324.0, 348.0).has_point(sp):
+		return true
+	if Rect2(1148.0, 10.0, 286.0, 302.0).has_point(sp):
+		return true
+	var top_h: float = 315.0 if game.announce_left > 0.0 else 210.0
+	if Rect2(396.0, 14.0, 648.0, top_h).has_point(sp):
+		return true
+	return false
+
 static func nameplates(u):
 	var game = u.g
 	for a in game.sim.runners:
-		if a.id==0 or a.zombie or a.knocked_out:
+		if a.id==0 or a.knocked_out:
+			continue
+		if a.zombie:
+			if game.mode != "adventure" or a.flung > 0.0 or (not a.giant and a.hp >= a.max_hp):
+				continue
+			var zpt: Vector3 = a.pos + Vector3.UP * (5.2 if a.giant else 2.55)
+			if game.camera.is_position_behind(zpt):
+				continue
+			var zsp: Vector2 = game.camera.unproject_position(zpt) - u.margin
+			if zsp.y < 100.0 or zsp.y > 710.0 or absf(zsp.x - 720.0) > 650.0 or _in_hud_zone(zsp, game):
+				continue
+			var bw_z := 92.0 if a.giant else 54.0
+			var bh_z := 12.0 if a.giant else 8.0
+			var frac_z := clampf(float(a.hp) / float(maxi(1, int(a.max_hp))), 0.0, 1.0)
+			if a.giant:
+				u.slab(Rect2(zsp.x - bw_z * 0.5 - 6.0, zsp.y - 28.0, bw_z + 12.0, 20.0), INK, 8, u.GOLD, 1)
+				u.txt(game.sim.giant_name(), zsp.x - bw_z * 0.5 - 6.0, zsp.y - 28.0, bw_z + 12.0, 20.0, 12, u.GOLD)
+			u.slab(Rect2(zsp.x - bw_z * 0.5, zsp.y - bh_z * 0.5, bw_z, bh_z), INK, 4)
+			u.slab(Rect2(zsp.x - bw_z * 0.5 + 2.0, zsp.y - bh_z * 0.5 + 2.0, maxf(2.0, (bw_z - 4.0) * frac_z), bh_z - 4.0), Color("ff9f15") if a.giant else u.RED, 3)
 			continue
 		var point = a.pos+Vector3.UP*2.7
 		var distance = game.camera.position.distance_to(point)
@@ -423,7 +466,7 @@ static func nameplates(u):
 		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and distance > 10.0)):
 			continue
 		var screen = game.camera.unproject_position(point)-u.margin
-		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630:
+		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630 or _in_hud_zone(screen, game):
 			continue
 		var x = screen.x-40
 		var y = screen.y-30
@@ -482,7 +525,7 @@ static func item_labels(u) -> void:
 		if dist < 2.5 or dist > 28.0 or game.camera.is_position_behind(ipos):
 			continue
 		var sp: Vector2 = game.camera.unproject_position(ipos) - u.margin
-		if sp.x < 70.0 or sp.x > 1370.0 or sp.y < 140.0 or sp.y > 670.0:
+		if sp.x < 70.0 or sp.x > 1370.0 or sp.y < 140.0 or sp.y > 670.0 or _in_hud_zone(sp, game):
 			continue
 		var spec: Array = labels.get(str(entry.kind), [str(entry.kind).to_upper(), u.WHITE])
 		var ltxt: String = str(spec[0])
@@ -502,7 +545,7 @@ static func item_labels(u) -> void:
 			if ndist < 2.0 or ndist > 28.0 or game.camera.is_position_behind(npos):
 				continue
 			var nsp: Vector2 = game.camera.unproject_position(npos) - u.margin
-			if nsp.x < 70.0 or nsp.x > 1370.0 or nsp.y < 140.0 or nsp.y > 670.0:
+			if nsp.x < 70.0 or nsp.x > 1370.0 or nsp.y < 140.0 or nsp.y > 670.0 or _in_hud_zone(nsp, game):
 				continue
 			var nkind: String = str(npc.get("kind", npc.get("type", "scout")))
 			var nspec: Array = npc_specs.get(nkind, ["VILLAGER", u.GOLD])
@@ -520,7 +563,7 @@ static func item_labels(u) -> void:
 			if cdist < 2.0 or cdist > 28.0 or game.camera.is_position_behind(cpos):
 				continue
 			var csp: Vector2 = game.camera.unproject_position(cpos) - u.margin
-			if csp.x < 70.0 or csp.x > 1370.0 or csp.y < 140.0 or csp.y > 670.0:
+			if csp.x < 70.0 or csp.x > 1370.0 or csp.y < 140.0 or csp.y > 670.0 or _in_hud_zone(csp, game):
 				continue
 			var ctxt := "TREASURE CHEST"
 			var cw := 152.0
@@ -682,25 +725,54 @@ static func minimap(u):
 		u.draw_texture_rect(game.map_view.get_texture(), inner, false)
 		var vp_size := Vector2(game.map_view.size)
 		var cam: Camera3D = game.map_camera
-		# Project home/dropped flags first so runner heads stay clear on top.
-		for fside in [1, -1]:
-			var f: Dictionary = game.sim.flags[fside]
-			if f.state == "carried":
-				continue
-			var fpos := _project_overview(cam, vp_size, inner, game.sim.flag_world_pos(fside) + Vector3.UP * 2.0, true)
-			if fpos.x > -1000.0:
-				var ring_c: Color = u.GOLD if f.state == "dropped" else (u.CYAN if fside == 1 else Color("ff8096"))
-				u.draw_circle(fpos, 11.0 if f.state == "dropped" else 9.0, Color(ring_c.r, ring_c.g, ring_c.b, 0.42 if f.state == "dropped" else 0.25))
-				_draw_mini_flag(u, fpos.x + 1.0, fpos.y, fside, f.state == "dropped")
-		# Red rivals first, then Blue teammates, then Lucian on top.
-		for a in game.sim.runners:
-			if a.side != -1 or a.cloak > 0.0 or (a.hidden and not a.carry):
-				continue
-			var rp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.6, a.held_flag != 0)
-			if rp.x > -1000.0:
-				_draw_red_head(u, rp.x, rp.y, 24.0, a.held_flag != 0)
-				if a.held_flag != 0:
-					_draw_mini_flag(u, rp.x + 14.0, rp.y - 10.0, a.held_flag, true)
+		# Project mode-specific landmarks first so runner heads stay clear on top.
+		if game.mode == "flag":
+			for fside in [1, -1]:
+				var f: Dictionary = game.sim.flags[fside]
+				if f.state == "carried":
+					continue
+				var fpos := _project_overview(cam, vp_size, inner, game.sim.flag_world_pos(fside) + Vector3.UP * 2.0, true)
+				if fpos.x > -1000.0:
+					var ring_c: Color = u.GOLD if f.state == "dropped" else (u.CYAN if fside == 1 else Color("ff8096"))
+					u.draw_circle(fpos, 11.0 if f.state == "dropped" else 9.0, Color(ring_c.r, ring_c.g, ring_c.b, 0.42 if f.state == "dropped" else 0.25))
+					_draw_mini_flag(u, fpos.x + 1.0, fpos.y, fside, f.state == "dropped")
+		elif game.mode == "adventure":
+			var ch_list: Array = game.sim.chests if not game.sim.chests.is_empty() else game.track.chests
+			for ch in ch_list:
+				if ch.get("opened", false):
+					continue
+				var chp := _project_overview(cam, vp_size, inner, ch.pos + Vector3.UP * 0.6, false)
+				if chp.x > -1000.0:
+					u.draw_rect(Rect2(chp.x - 5.0, chp.y - 5.0, 10.0, 10.0), u.GOLD)
+					u.draw_rect(Rect2(chp.x - 3.0, chp.y - 3.0, 6.0, 6.0), Color("8a4d0e"))
+			var npc_cols := {"blacksmith": Color("ff9f43"), "trader": Color("d86bff"), "scout": u.CYAN}
+			for npc in game.track.npcs:
+				var np := _project_overview(cam, vp_size, inner, npc.pos + Vector3.UP * 1.0, false)
+				if np.x > -1000.0:
+					var nc: Color = npc_cols.get(str(npc.kind), u.GREEN)
+					var dia := PackedVector2Array([np + Vector2(0, -7), np + Vector2(7, 0), np + Vector2(0, 7), np + Vector2(-7, 0)])
+					u.draw_colored_polygon(dia, nc)
+					u.draw_polyline(dia + PackedVector2Array([dia[0]]), u.NAVY, 1.5, true)
+			for a in game.sim.runners:
+				if not a.zombie or a.flung > 0.0:
+					continue
+				var zp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.2, false)
+				if zp.x > -1000.0:
+					if a.giant:
+						u.draw_circle(zp, 8.5, Color("ff5c2b"))
+						u.draw_arc(zp, 8.5, 0, TAU, 16, u.GOLD, 2.0)
+					else:
+						u.draw_circle(zp, 4.5, u.RED)
+		# Red rivals first (CTF), then Blue teammates, then Lucian on top.
+		if game.mode == "flag":
+			for a in game.sim.runners:
+				if a.side != -1 or a.cloak > 0.0 or (a.hidden and not a.carry):
+					continue
+				var rp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.6, a.held_flag != 0)
+				if rp.x > -1000.0:
+					_draw_red_head(u, rp.x, rp.y, 24.0, a.held_flag != 0)
+					if a.held_flag != 0:
+						_draw_mini_flag(u, rp.x + 14.0, rp.y - 10.0, a.held_flag, true)
 		for a in game.sim.runners:
 			if a.side != 1 or a.id == 0:
 				continue

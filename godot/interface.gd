@@ -40,7 +40,7 @@ func setup(root):
 
 func reset():
 	targets.clear()
-	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","read":"next_part"}.get(g.state,"")
+	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","read":"next_part","confirm_quit":"close","quit":"close"}.get(g.state,"")
 	pointed = ""
 	queue_redraw()
 
@@ -54,6 +54,8 @@ func hover(pos):
 			pointed = id
 			break
 	if pointed != prev_pointed or selected != prev_selected:
+		if pointed != prev_pointed and pointed != "" and g and g.audio:
+			g.audio.play_ui("hover")
 		queue_redraw()
 
 func click(pos):
@@ -79,6 +81,8 @@ func keyboard(code,shift):
 		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
 		pointed = ""
 		if selected != prev_selected:
+			if selected != "" and g and g.audio:
+				g.audio.play_ui("hover")
 			queue_redraw()
 	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		if selected in ids:
@@ -97,6 +101,8 @@ func interact(id:String,r:Rect2):
 func slab(r:Rect2,c:Color,radius:int=18,border:Color=NAVY,width:int=0):
 	var key := "%s-%d-%s-%d" % [c.to_html(),radius,border.to_html(),width]
 	if not paints.has(key):
+		if paints.size() > 128:
+			paints.clear()
 		var style := StyleBoxFlat.new()
 		style.bg_color = c
 		style.set_corner_radius_all(radius)

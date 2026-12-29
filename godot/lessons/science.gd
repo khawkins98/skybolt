@@ -273,6 +273,20 @@ func bones() -> void:
 ## Compact field-guide portraits, all centred on a common anchor.
 ## Keep Spider and Beetle vector so the interactive leg-count clue stays exact.
 func portrait(kind:String,x:float,y:float) -> void:
+	if kind == "Snail":
+		# Flat borderless vector snail matching Spider and Beetle in Year 4 sorting.
+		line(x - 36, y + 20, x + 36, y + 20, Color("e6c28f"), 16)
+		dot(x + 30, y + 12, 11, Color("e6c28f"))
+		line(x + 34, y + 4, x + 42, y - 16, Color("c99e67"), 3)
+		line(x + 28, y + 4, x + 32, y - 18, Color("c99e67"), 3)
+		dot(x + 42, y - 17, 4, INK)
+		dot(x + 32, y - 19, 4, INK)
+		dot(x - 6, y - 1, 29, Color("c96f32"))
+		dot(x - 6, y - 1, 24, Color("e8924f"))
+		u.draw_arc(Vector2(x - 6, y - 1), 16, 0.2, TAU - 0.5, 22, Color("8a4116"), 4.0, true)
+		u.draw_arc(Vector2(x - 6, y - 1), 8, 1.0, TAU + 0.2, 16, Color("8a4116"), 3.5, true)
+		dot(x - 6, y - 1, 3.5, Color("8a4116"))
+		return
 	if ICON_CELL.has(kind):
 		art_icon(kind, x, y, 96.0)
 		return

@@ -968,6 +968,42 @@ func _adventure() -> void:
 	m.encounter_correct()
 	check(not m.player.knocked_out and m.player.hp == 3 and m.player.pos.z > -420.0 and m.player.pos.z <= -370.0, "Checkpoint rally restores full hearts and falls back ~100 m")
 	check(m.run_gold == saved_gold and m.player.sword_tier == saved_sword and m.player.pickaxe_tier == saved_pick and m.player.armor_tier == saved_armor and m.player.oil_charges == saved_oil, "Checkpoint rally keeps all Run Gold, tools, armor and oil")
+	# Isometric dungeon invariants: zero hurdles, 1-indexed active_stage, multi-hit melee & sword tier scaling.
+	var hurdle_count := 0
+	for blk in t.blocks:
+		if blk.kind == "hurdle":
+			hurdle_count += 1
+	check(hurdle_count == 0, "Adventure dungeon mode has zero racing hurdle blocks")
+	check(m.active_stage == 1, "Adventure starts at 1-indexed active_stage == 1")
+	m.teleport(0.0, -900.0)
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_stage == 2, "Adventure Nether updates active_stage == 2")
+	m.teleport(0.0, -1450.0)
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_stage == 3, "Adventure End updates active_stage == 3")
+	var dm := Match.new(t, true)
+	dm.teleport(0.0, -248.0)
+	dm.player.sword_tier = 1
+	var mob: Runner = dm.runners[4]
+	mob.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
+	mob.hp = 2
+	mob.max_hp = 2
+	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
+	check(mob.hp == 1 and mob.flung <= 0.0 and mob.hit_flash > 0.0, "T1 sword deals 1 damage and triggers hit_flash on 2-HP zombie")
+	dm.player.swing = 0.0
+	mob.blast_time = 0.0
+	mob.stun = 0.0
+	mob.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
+	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
+	check(mob.hp == 0 and mob.flung > 0.0, "Second T1 sword cleave kills and flings zombie")
+	dm.player.sword_tier = 2
+	dm.player.swing = 0.0
+	var mob2: Runner = dm.runners[5]
+	mob2.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
+	mob2.hp = 2
+	mob2.max_hp = 2
+	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
+	check(mob2.hp == 0 and mob2.flung > 0.0, "Upgraded T2 sword one-shots a 2-HP dungeon zombie")
 	# Adventure giant era transitions + End bosses at -1600 and -1800.
 	m.teleport(0.0, -300.0)
 	check(m.giant_era() == 0, "Act 1 Overworld giant is Big Zombie")

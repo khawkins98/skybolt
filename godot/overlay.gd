@@ -154,7 +154,7 @@ func classroom():
 		draw_texture_rect_region(SUBJECT_ART,Rect2(x+102,372,76,76),Rect2(float(i)*256.0,0.0,256.0,256.0))
 		txt(journal.SUBJECTS[key],x,450,280,38,32)
 		txt(journal.POWERS[key],x,486,280,28,23,color)
-		txt(["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
+		txt(["Move faster in dungeons","Block mob hits & grabs","Higher vault & dodge"][i] if g.mode == "adventure" else ["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
 		slab(Rect2(x+52,544,176,36),NAVY,18)
 		var rest = ceili(data.boosts[key])
 		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,544,176,36,21,color)
@@ -168,11 +168,18 @@ func classroom():
 		var status_txt: String = "Netherite Armor MAX!" if a_tier == 4 else ("Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit")
 		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
 		if a_tier < 4:
+			var adv_forge: bool = g.mode == "adventure"
+			var forge_price: int = int(g.sim.blacksmith_price("armor")) if adv_forge else int(g.sim.FORGE_COST)
+			var forge_funds: int = int(g.sim.run_gold) if adv_forge else int(data.coins)
 			var next_short: String = Kit.ARMOR_TIERS[a_tier + 1].short
-			btn("forge_armor", "Forge %s · %dc" % [next_short, g.sim.FORGE_COST], 594, 628, 246, 58, "gold" if data.coins >= g.sim.FORGE_COST else "dark", 20)
+			var forge_label := ("Forge %s · %d Gold" if adv_forge else "Forge %s · %dc") % [next_short, forge_price]
+			btn("forge_armor", forge_label, 594, 628, 246, 58, "gold" if forge_funds >= forge_price else "dark", 20)
 		else:
 			slab(Rect2(594, 628, 246, 58), Color("3c1d59"), 16, Color("ff6b2b"), 3)
 			txt("MAX TIER", 594, 628, 246, 58, 21, GOLD)
+		if g.encounter_banner != "":
+			slab(Rect2(288, 594, 864, 30), Color("4a2e00eb"), 10, GOLD, 2)
+			txt(g.encounter_banner, 300, 594, 840, 30, 17, GOLD, BODY)
 		btn("close", g.return_label(), 852, 628, 300, 58, "dark")
 	else:
 		btn("close",g.return_label(),546,628,348,58,"dark")
@@ -299,8 +306,9 @@ func stall_panel() -> void:
 			btn("quiz_scout_riddle", "Scout Riddle (+25 Gold)", 330, 528, 370, 58, "gold", 23)
 			btn("close_stall", "Back to village", 720, 528, 360, 58, "dark", 23)
 		else:
-			slab(Rect2(330, 598, 780, 38), Color("124c38"), 12, GREEN, 2)
-			txt("Scout Riddle complete! (+25 Gold earned)", 344, 598, 752, 38, 19, GREEN, BODY)
+			if g.encounter_banner == "":
+				slab(Rect2(330, 598, 780, 38), Color("124c38"), 12, GREEN, 2)
+				txt("Scout Riddle complete! (+25 Gold earned)", 344, 598, 752, 38, 19, GREEN, BODY)
 			btn("close_stall", "Back to village", 546, 528, 348, 58, "gold", 23)
 
 func _squad_strip(x: float, y: float, w: float, h: float) -> void:
@@ -684,7 +692,8 @@ func outfit_store() -> void:
 	else:
 		slab(Rect2(88, 664, 436, 58), Color("0e4b4d"), 16, CYAN, 2)
 		txt("Wearing this look! Click any item to try it on.", 98, 664, 416, 58, 18, WHITE, BODY)
-	txt("Suit: %s  ·  Hat: %s  ·  Back: %s" % [o_short, h_short, c_short], 88, 730, 436, 26, 16, PALE, BODY)
+	if g.store_member == 0:
+		txt("Suit: %s  ·  Hat: %s  ·  Back: %s" % [o_short, h_short, c_short], 88, 730, 436, 26, 16, PALE, BODY)
 	# Right column: 4 category tabs.
 	var tab_defs := [["sets", "Full Sets"], ["outfits", "Outfits"], ["hats", "Hats"], ["capes", "Capes & Wings"]]
 	for t_i in 4:
@@ -797,21 +806,43 @@ func region_map():
 		slab(Rect2(732,205,329,56),NAVY,15)
 		txt("Type a world number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
 		btn("apply","Load",1078,204,132,54,"blue",24)
-	var rows = ceili(n/3.0) if n>8 else ceili(n/2.0)
-	var cols = 3 if n>8 else 2
-	var cw = int(994/cols)
-	var ch = int(354/rows)
-	for i in n:
-		var zone = g.track.zones[i]
-		var x = 227+i%cols*cw
-		var y = 283+floori(float(i)/cols)*ch
-		var active = live and i==g.active_zone
-		var visited = g.travel_seen.has(zone.name)
-		var rect = Rect2(x,y,cw-10,ch-10)
-		var hot = live and g.exploring and visited and interact("warp"+str(i),rect)
-		slab(rect,BLUE if hot else OCEAN if visited else NAVY,13,GOLD if active else CYAN,3 if active or visited else 0)
-		draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,REGION_COLORS.get(zone.kind,CYAN))
-		txt(("%02d    "%(i+1))+zone.name,x+54,y,cw-77,ch-10,23 if n>8 else 26,WHITE,TITLE,0)
+	var show_ctf_map: bool = live and g.mode == "flag" and g.map_view != null
+	if show_ctf_map:
+		slab(Rect2(227, 272, 360, 360), NAVY, 18, CYAN, 3)
+		draw_texture_rect(g.map_view.get_texture(), Rect2(233, 278, 348, 348), false)
+		txt("Live Arena Overview", 227, 636, 360, 26, 18, PALE, BODY)
+		for i: int in n:
+			var zone = g.track.zones[i]
+			var rx: int = 612
+			var ry: int = 284 + i * 116
+			var rw := 598
+			var rh := 100
+			var active = live and i == g.active_zone
+			var visited = g.travel_seen.has(zone.name)
+			var rect = Rect2(rx, ry, rw, rh)
+			var hot = live and g.exploring and visited and interact("warp" + str(i), rect)
+			slab(rect, BLUE if hot else OCEAN if visited else NAVY, 15, GOLD if active else CYAN, 3 if active or visited else 0)
+			var dot_col: Color = BLUE if i == 0 else (RED if i == n - 1 else REGION_COLORS.get(zone.kind, CYAN))
+			draw_circle(Vector2(rx + 36, ry + rh * 0.5), 14, dot_col)
+			var side_tag := "  •  Blue Base" if i == 0 else ("  •  Red Base" if i == n - 1 else "  •  Mid-field")
+			txt(("%02d    " % (i + 1)) + zone.name + side_tag, rx + 66, ry, rw - 82, rh, 26, WHITE, TITLE, 0)
+	else:
+		var rows = ceili(n/3.0) if n>8 else ceili(n/2.0)
+		var cols = 3 if n>8 else 2
+		var cw = int(994/cols)
+		var ch = int(354/rows)
+		for i in n:
+			var zone = g.track.zones[i]
+			var x = 227+i%cols*cw
+			var y = 283+floori(float(i)/cols)*ch
+			var active = live and i==g.active_zone
+			var visited = g.travel_seen.has(zone.name)
+			var rect = Rect2(x,y,cw-10,ch-10)
+			var hot = live and g.exploring and visited and interact("warp"+str(i),rect)
+			slab(rect,BLUE if hot else OCEAN if visited else NAVY,13,GOLD if active else CYAN,3 if active or visited else 0)
+			var dot_col: Color = (BLUE if i == 0 else (RED if i == n - 1 else REGION_COLORS.get(zone.kind, CYAN))) if g.mode == "flag" else REGION_COLORS.get(zone.kind, CYAN)
+			draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,dot_col)
+			txt(("%02d    "%(i+1))+zone.name,x+54,y,cw-77,ch-10,23 if n>8 else 26,WHITE,TITLE,0)
 	if live:
 		btn("resume",g.return_label(),539,662,362,65,"gold",28)
 	else:
