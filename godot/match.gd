@@ -283,13 +283,13 @@ func blacksmith_price(kind: String) -> int:
 
 func buy_blacksmith(kind: String, free_from_puzzle := false) -> Dictionary:
 	if kind not in ["armor", "sword", "pickaxe"]:
-		return {"ok": false, "reason": "unknown", "kind": kind}
+		return {"ok": false, "reason": "unknown", "kind": kind, "msg": "Unknown upgrade!"}
 	var current_tier := player.armor_tier if kind == "armor" else (player.sword_tier if kind == "sword" else player.pickaxe_tier)
 	if current_tier >= 4:
-		return {"ok": false, "reason": "maxed", "tier": 4, "kind": kind}
+		return {"ok": false, "reason": "maxed", "tier": 4, "kind": kind, "msg": "Already at max tier!"}
 	var price := blacksmith_price(kind)
 	if not free_from_puzzle and run_gold < price:
-		return {"ok": false, "reason": "gold", "price": price, "kind": kind}
+		return {"ok": false, "reason": "gold", "price": price, "kind": kind, "msg": "Need %d Run Gold! Or try a Free Forge puzzle." % price}
 	if not free_from_puzzle:
 		run_gold -= price
 	var new_tier := current_tier
@@ -312,7 +312,7 @@ func buy_blacksmith(kind: String, free_from_puzzle := false) -> Dictionary:
 			label = "%s Pickaxe" % str(Kit.ARMOR_TIERS[clampi(new_tier, 0, 4)].short)
 			msg = "Forged %s! Smash walls even faster!" % label
 	cue.emit("anvil_buy", msg, player)
-	return {"ok": true, "tier": new_tier, "kind": kind, "name": label}
+	return {"ok": true, "tier": new_tier, "kind": kind, "name": label, "msg": msg}
 
 func trader_price(kind: String) -> int:
 	match kind:
@@ -326,14 +326,14 @@ func trader_price(kind: String) -> int:
 
 func buy_trader(kind: String, free_from_puzzle := false) -> Dictionary:
 	if kind not in ["oil", "heart", "shield"]:
-		return {"ok": false, "reason": "unknown", "kind": kind}
+		return {"ok": false, "reason": "unknown", "kind": kind, "msg": "Unknown item!"}
 	if kind == "oil" and player.oil_charges >= 5:
-		return {"ok": false, "reason": "full"}
+		return {"ok": false, "reason": "full", "msg": "Oil flasks are already full (5/5)!"}
 	if kind == "heart" and player.hp >= player.max_hp:
-		return {"ok": false, "reason": "full"}
+		return {"ok": false, "reason": "full", "msg": "Hearts are already full!"}
 	var price := trader_price(kind)
 	if not free_from_puzzle and run_gold < price:
-		return {"ok": false, "reason": "gold", "price": price, "kind": kind}
+		return {"ok": false, "reason": "gold", "price": price, "kind": kind, "msg": "Need %d Run Gold!" % price}
 	if not free_from_puzzle:
 		run_gold -= price
 	var label := ""
@@ -352,7 +352,7 @@ func buy_trader(kind: String, free_from_puzzle := false) -> Dictionary:
 			label = "Shield Bubble (35s)"
 			msg = "Shield Bubble ready for 35s!"
 	cue.emit("anvil_buy", msg, player)
-	return {"ok": true, "kind": kind, "name": label}
+	return {"ok": true, "kind": kind, "name": label, "msg": msg}
 
 func complete_scout_riddle(camp: int) -> int:
 	if scout_riddles_done.has(camp):
