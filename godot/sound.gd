@@ -64,6 +64,11 @@ func setup(profile: Dictionary):
 	effects["creeper_hiss"] = noise_sweep(0.55, 0.20, 0.85, 0.0, 0.0)
 	effects["creeper_boom"] = noise_sweep(0.42, 0.95, 0.05, 180.0, 38.0)
 	effects["stage_shift"] = chime([[293.66, 0.0, 0.16], [440.0, 0.06, 0.20], [587.33, 0.12, 0.28], [880.0, 0.18, 0.34]])
+	effects["oil_splash"] = noise_sweep(0.28, 0.55, 0.12, 160.0, 80.0)
+	effects["chest_open"] = chime([[523.25, 0.0, 0.14], [659.25, 0.06, 0.16], [783.99, 0.12, 0.20]])
+	effects["anvil_buy"] = chime([[440.0, 0.0, 0.12], [880.0, 0.04, 0.18]])
+	effects["slow_grab"] = chime([[240.0, 0.0, 0.16], [190.0, 0.08, 0.20]])
+	effects["villager"] = chime([[392.0, 0.0, 0.10], [493.88, 0.07, 0.14]])
 	sync(false)
 	say("welcome")
 

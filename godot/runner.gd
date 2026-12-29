@@ -66,6 +66,12 @@ var swing := 0.0
 var armor_tier := 0
 var armor_plates := 0
 var armor_clad := 0.0
+var sword_tier := 0
+var pickaxe_tier := 0
+var oil_charges := 0
+var oiled := 0.0
+var slow_timer := 0.0
+var slip_timer := 0.0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -105,6 +111,9 @@ func reset_to(spot: Vector3) -> void:
 	blast_vel = Vector2.ZERO
 	blast_time = 0.0
 	creeper_fuse = 0.0
+	oiled = 0.0
+	slow_timer = 0.0
+	slip_timer = 0.0
 
 func revive() -> void:
 	knocked_out = false
@@ -125,6 +134,9 @@ func revive() -> void:
 	swing = 0.0
 	armor_clad = 0.0
 	creeper_fuse = 0.0
+	oiled = 0.0
+	slow_timer = 0.0
+	slip_timer = 0.0
 	stun = 0.0
 	safe = maxf(safe, 4.0)
 	rush = maxf(rush, 2.5)
@@ -159,4 +171,7 @@ func advance_timers(dt: float) -> void:
 	pickaxe = maxf(0.0, pickaxe - dt)
 	swing = maxf(0.0, swing - dt)
 	armor_clad = maxf(0.0, armor_clad - dt)
+	oiled = maxf(0.0, oiled - dt)
+	slow_timer = maxf(0.0, slow_timer - dt)
+	slip_timer = maxf(0.0, slip_timer - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0

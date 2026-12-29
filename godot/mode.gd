@@ -49,6 +49,29 @@ const SPECS := {
 		"has_records": true,
 		"checkpoint_rescue": true,
 	},
+	"adventure": {
+		"id": "adventure",
+		"title": "Adventure Mode",
+		"subtitle": "3 stages • Villages, loot & oil",
+		"map_caption": "3-stage dungeon adventure",
+		"controls_goal": "Explore 3 stages with safe village camps between runs! Visit the Blacksmith and Oil Trader, follow safe or winding treasure paths, smash cracked walls, drop Slippery Oil (R) to shake zombies, and clear the End bosses.",
+		"controls_pairs": [
+			["W A S D", "Run"], ["Mouse", "Look around"],
+			["Space", "Jump"], ["L-click / F", "Sword / Break"],
+			["R / R-click", "Slippery Oil"], ["Shift", "Dash & blast"],
+			["V / Q", "View / Turn"], ["E / M", "Classroom / Map"],
+			["1  2  3", "Choose answer"], ["Esc", "Pause or close"],
+		],
+		"intro_hint": "Visit the Blacksmith & Villagers, then head through the Stage Gate!",
+		"districts": 9,
+		"player_pace": 14.5,
+		"has_flags": false,
+		"has_rear_view": true,
+		"has_minimap": false,
+		"has_auto_turn": false,
+		"has_records": true,
+		"checkpoint_rescue": true,
+	},
 }
 
 static func of(id: String) -> Dictionary:

@@ -1075,3 +1075,21 @@ static func dragon_wing_mesh(side: int) -> ArrayMesh:
 	g.box(Vector3(s * 7.8, -0.02, 1.7), Vector3(3.2, 0.28, 2.9), Color("7b2cd1"), 0.05, 0.30, 0.45)
 	g.box(Vector3(s * 4.4, 0.02, 3.95), Vector3(8.2, 0.30, 0.46), neon, 0.04, 0.2, 0.85)
 	return g.bake()
+
+
+static func npc_mesh(_kind: String) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	g.box(Vector3(0, 0.9, 0), Vector3(0.7, 1.4, 0.5), GOLD, 0.06)
+	return g.bake()
+
+
+static func chest_mesh(_opened: bool) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	g.box(Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 0.8), Color("8f5b34"), 0.06)
+	return g.bake()
+
+
+static func oil_flask_mesh() -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	g.disc(Vector3(0, 0.35, 0), 0.32, 0.65, Color("201830"), Vector3(PI * 0.5, 0, 0), 0.16)
+	return g.bake()

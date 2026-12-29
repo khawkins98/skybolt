@@ -55,6 +55,13 @@ var boss_rush := false
 var checkpoint := 0
 var caught := 0
 var done := false
+var run_gold := 0
+var chests: Array[Dictionary] = []
+var oil_slicks: Array[Dictionary] = []
+var active_stall: Dictionary = {}
+var scout_riddles_done: Dictionary = {}
+var last_adv_checkpoint_z := 0.0
+var active_stage := 0
 var _hint_wait := 0.0
 var _last_giant_era := 0
 
@@ -66,13 +73,13 @@ func _init(course: Track, rookie: bool = true) -> void:
 	# Multiple replays may share the same procedural geometry, never pickup state.
 	stars = track.pickups.duplicate(true)
 	items = track.items.duplicate(true)
-	var count := 13 if mode == "run" else 8
+	var count := 13 if mode in ["run", "adventure"] else 8
 	for i in range(count):
 		var actor := Runner.new(i)
 		match mode:
 			"flag":
 				_place_flag_runner(actor)
-			"run":
+			"run", "adventure":
 				_place_racer(actor)
 			_:
 				push_error("Unknown Skybolt mode: " + mode)
@@ -85,7 +92,7 @@ func _init(course: Track, rookie: bool = true) -> void:
 		for i in range(1, runners.size()):
 			runners[i].max_hp = 3
 			runners[i].hp = 3
-	elif mode == "run":
+	elif mode in ["run", "adventure"]:
 		player.max_hp = 3
 		player.hp = 3
 	for fside in [1, -1]:
@@ -171,6 +178,27 @@ func giant_era(z_pos: float = NAN) -> int:
 func giant_name(era: int = -1) -> String:
 	var idx := giant_era() if era < 0 else era
 	return ["Big Zombie", "Big Piglin", "Ender Dragon"][clampi(idx, 0, 2)]
+
+func use_oil() -> bool:
+	return false
+
+func close_stall() -> void:
+	active_stall = {}
+
+func blacksmith_price(_kind: String) -> int:
+	return 20
+
+func buy_blacksmith(_kind: String, _free_from_puzzle := false) -> Dictionary:
+	return {"ok": false}
+
+func trader_price(_kind: String) -> int:
+	return 15
+
+func buy_trader(_kind: String, _free_from_puzzle := false) -> Dictionary:
+	return {"ok": false}
+
+func complete_scout_riddle(_camp: int) -> int:
+	return 0
 
 func _damage_run_player(attacker: Runner, source_name: String) -> void:
 	if player.armor_plates > 0:
