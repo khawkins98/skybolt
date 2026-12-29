@@ -28,6 +28,7 @@ var travel_seen: Array = []
 var keys := {}
 var jump := false
 var dash := false
+var fire := false
 var yaw := 0.0
 var view := 0.0
 var pitch := -0.22
@@ -120,6 +121,7 @@ func change(page: String) -> void:
 				keys[code] = true
 	dash = false
 	jump = false
+	fire = false
 	state = page
 	modal_timer = 0
 	ui.reset()
@@ -156,6 +158,7 @@ func launch():
 	on_pad = false
 	jump = false
 	dash = false
+	fire = false
 	record = false
 	frozen_round = false
 	announce_left = 0
@@ -250,10 +253,16 @@ func notify(message: String, life := 2.2):
 	announce_left = life
 
 func event(key: String, message: String, actor):
-	if key in ["star","dash","tag","jumpFX","splash"]:
+	if key in ["star","dash","tag","jumpFX","splash","bolt","shock","cloak"]:
 		audio.fx(key)
+		if key == "shock":
+			shake = maxf(shake, 0.38)
 	elif key == "blast":
 		audio.fx("tag")
+	elif key == "hit_player":
+		audio.fx("retry")
+		danger_flash = maxf(danger_flash, 0.78)
+		shake = maxf(shake, 0.42)
 	elif key in ["ko", "jailed", "jailbreak"]:
 		audio.fx("retry")
 		if key == "jailed":
@@ -270,8 +279,8 @@ func event(key: String, message: String, actor):
 		audio.fx("dash")
 	if message != "":
 		notify(message)
-	if actor and party and key in ["star","tag","blast","score","grab","checkpoint","pad","splash","ko","jailed","jailbreak","rescue","revive"]:
-		party.burst(actor,9 if key == "star" else 36)
+	if actor and party and key in ["star","tag","blast","score","grab","checkpoint","pad","splash","ko","jailed","jailbreak","rescue","revive","shock","cloak","hit_player"]:
+		party.burst(actor,9 if key == "star" else (48 if key == "shock" else 24 if key == "cloak" else 28 if key == "hit_player" else 36))
 	if key in ["barrier", "boss", "jailbreak", "rescue", "team_down"]:
 		encounter_banner = message
 		return_page = "play"
@@ -653,6 +662,9 @@ func _input(e):
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
+				KEY_F:
+					if mode == "flag":
+						fire = true
 				_: keys[key] = true
 		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
 			action("prev_part" if key==KEY_LEFT else "next_part")
@@ -708,8 +720,13 @@ func _input(e):
 			return
 		last_click_page = state
 		if state == "play":
-			if e.button_index in [MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_LEFT]:
+			if e.button_index == MOUSE_BUTTON_RIGHT:
 				dash = true
+			elif e.button_index == MOUSE_BUTTON_LEFT:
+				if mode == "flag":
+					fire = true
+				else:
+					dash = true
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			ui.hover(e.position)
 			if state=="question" and journal.is_tiles() and ui.pointed.begins_with("answer"):
@@ -742,14 +759,17 @@ func advance(dt: float):
 	view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
 	pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
 	var motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
-	started = started or motion.length_squared()>0.0 or jump or dash
+	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
+	var aim_vec := Vector2(sin(view), -cos(view))
+	started = started or motion.length_squared()>0.0 or jump or dash or fire
 	var p = sim.player
 	accumulator += dt
 	while accumulator >= STEP:
 		if started:
-			sim.tick(STEP,motion.limit_length(),jump,dash)
+			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,aim_vec)
 			dash = false
 			jump = false
+			fire = false
 		accumulator -= STEP
 	arena.focus_on(p.pos)
 	follow(dt)
@@ -772,7 +792,7 @@ func follow(dt: float):
 	var p = sim.player
 	var forward := Vector3(sin(view),0,-cos(view))
 	var look := forward*cos(pitch_view)+Vector3.UP*sin(pitch_view)
-	var eye: Vector3 = p.pos+Vector3.UP*1.6
+	var eye: Vector3 = p.pos + Vector3.UP * (1.26 if p.crouch else 1.60)
 	var fov := 74.0 if prefs.first else 63.0
 	if prefs.first:
 		camera.position = eye

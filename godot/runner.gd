@@ -40,6 +40,15 @@ var flung := 0.0
 var knock_vel := Vector3.ZERO
 var flank_side := 1.0
 var spawn_fade := 0.0
+var cloak := 0.0
+var fire_cd := 0.0
+var crouch := false
+var hidden := false
+var spotted := 0.0
+var alert := 0.0
+var search_timer := 0.0
+var last_seen := Vector2.ZERO
+var reveal_timer := 0.0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -65,6 +74,14 @@ func reset_to(spot: Vector3) -> void:
 	flung = 0.0
 	knock_vel = Vector3.ZERO
 	spawn_fade = 0.0
+	cloak = 0.0
+	fire_cd = 0.0
+	crouch = false
+	hidden = false
+	spotted = 0.0
+	alert = 0.0
+	search_timer = 0.0
+	reveal_timer = 0.0
 
 func revive() -> void:
 	knocked_out = false
@@ -72,6 +89,14 @@ func revive() -> void:
 	flung = 0.0
 	knock_vel = Vector3.ZERO
 	spawn_fade = 0.0
+	cloak = 0.0
+	fire_cd = 0.0
+	crouch = false
+	hidden = false
+	spotted = 0.0
+	alert = 0.0
+	search_timer = 0.0
+	reveal_timer = 0.0
 	stun = 0.0
 	safe = maxf(safe, 4.0)
 	rush = maxf(rush, 2.5)
@@ -92,4 +117,9 @@ func advance_timers(dt: float) -> void:
 	magnet = maxf(0.0, magnet - dt)
 	flung = maxf(0.0, flung - dt)
 	spawn_fade = maxf(0.0, spawn_fade - dt)
+	cloak = maxf(0.0, cloak - dt)
+	fire_cd = maxf(0.0, fire_cd - dt)
+	spotted = maxf(0.0, spotted - dt)
+	search_timer = maxf(0.0, search_timer - dt)
+	reveal_timer = maxf(0.0, reveal_timer - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0

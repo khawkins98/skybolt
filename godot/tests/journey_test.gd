@@ -51,7 +51,16 @@ func exercise():
 	key(KEY_W)
 	for i in 12:
 		app._process(0.1)
-	check(app.sim.player.pos.z < 780,"Physical W advances the player")
+	check(app.sim.player.pos.z < 380,"Physical W advances the player")
+	key(KEY_F)
+	app._process(0.02)
+	check(app.sim.bolts.size() >= 1,"F fires a Bolt Blaster shot in CTF")
+	key(KEY_C)
+	app._process(0.02)
+	check(app.sim.player.crouch,"Holding C crouches in CTF")
+	key(KEY_C, false)
+	for fx_ctf in ["bolt", "shock", "cloak"]:
+		check(app.audio.effects.has(fx_ctf) and app.audio.effects[fx_ctf] != null,"CTF audio FX loaded: " + fx_ctf)
 	var start = app.sim.player.pos
 	var stamp = app.sim.elapsed
 	var friend = app.sim.runners[1].pos
@@ -116,7 +125,7 @@ func exercise():
 	check(app.sim.boosts.speed < 45 and app.sim.boosts.speed>44,"Boost starts counting down")
 	key(KEY_V)
 	check(not app.prefs.first and app.camera.position.distance_to(app.sim.player.pos)>3,"Follow camera")
-	app.sim.teleport(0,-799)
+	app.sim.teleport(0,-399)
 	app._process(0.04)
 	check(app.sim.player.carry and is_equal_approx(app.yaw,PI),"Auto-turn at capture")
 	key(KEY_M)

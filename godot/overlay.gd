@@ -98,7 +98,7 @@ func options():
 
 func guide():
 	panel("Controls",940,680)
-	var pairs = [["W A S D","Run"],["Mouse","Look around"],["Space","Jump"],["Shift / click","Dash"],["V","Change view"],["Q","Turn around"],["E","Classroom"],["M","World map"],["1  2  3","Choose answer"],["Esc","Pause or close"]]
+	var pairs = [["W A S D","Run"],["Mouse","Look around"],["Space","Jump"],["L-click / F","Bolt Blaster"],["Shift / R-click","Dash-tackle"],["C","Sneak / Hide"],["V / Q","View / Turn"],["E / M","Classroom / Map"],["1  2  3","Choose answer"],["Esc","Pause or close"]]
 	for i in pairs.size():
 		var pair = pairs[i]
 		var x = 299+i%2*431
@@ -437,7 +437,7 @@ func region_map():
 		slab(Rect2(732,205,329,56),NAVY,15)
 		txt("Type a world number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
 		btn("apply","Load",1078,204,132,54,"blue",24)
-	var rows = ceili(n/3.0) if n>8 else 4
+	var rows = ceili(n/3.0) if n>8 else ceili(n/2.0)
 	var cols = 3 if n>8 else 2
 	var cw = int(994/cols)
 	var ch = int(354/rows)

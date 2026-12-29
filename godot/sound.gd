@@ -42,10 +42,11 @@ func setup(profile: Dictionary):
 		s.volume_db = -8
 		add_child(s)
 		mixer.append(s)
-	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32]}
+	var specs = {"click":[490,770,0.07],"star":[920,1700,0.14],"tag":[300,980,0.24],"dash":[1300,95,0.24],"jumpFX":[250,640,0.17],"splash":[220,95,0.32],"bolt":[1420,380,0.13],"shock":[240,58,0.36]}
 	for k in specs:
 		var args = specs[k]
 		effects[k] = sweep(args)
+	effects["cloak"] = chime([[440.0, 0.0, 0.14], [659.25, 0.05, 0.18], [987.77, 0.10, 0.22]])
 	effects["reward"] = chime([[523.25, 0.0, 0.16], [659.25, 0.07, 0.18], [783.99, 0.14, 0.22], [1046.5, 0.21, 0.28]])
 	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
 	sync(false)

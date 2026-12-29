@@ -18,7 +18,9 @@ For the team game, turn Free roam off, choose Capture the Flag and press Play. T
 | V | Switch between first person and third person |
 | Q | Turn around to face forward again |
 | Space | Jump |
-| Shift or mouse click | Dash |
+| Left-click or F | Fire Bolt Blaster (Capture the Flag) or dash (Zombie Run) |
+| Shift or right-click | Dash-tackle (stuns rivals anywhere in Capture the Flag; blasts zombies in Zombie Run) |
+| C | Hold to sneak and hide (Capture the Flag) |
 | M | Open or close the world map |
 | E | Open the classroom and pause everyone |
 | 1, 2, 3 or click | Pick an answer |
@@ -29,7 +31,7 @@ Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Fl
 
 ## Your team
 
-**Capture the Flag** puts you and three computer teammates against four red runners. Take the red flag 1.6 km away and bring it back to blue base. The first team to deliver twice wins. Touch a rival on your half to tag them. If a teammate takes the red flag first, follow the arrow for a hand-off or guard them. Auto-turn points you home when you take the flag. Gold strips boost speed, green pads launch you, and books open the classroom.
+**Capture the Flag** is a fast 4-island (~800 m) 4v4 tactical combat and stealth arena against four red runners. Bring the red flag home to blue base twice to win. Fire the **Bolt Blaster** (`Left-click` or `F`) to stun rivals from range and knock stolen flags loose, or **dash-tackle** (`Shift` or `Right-click`) into rivals anywhere on the map for knockback tags and `+2` bonus coins. Duck behind walls, towers and maze corners to break enemy line-of-sight, step straight into glowing **Stealth Bushes** (no extra key needed) or hold **C** to sneak so red guards lose sight (`!`) and search your last-seen spot (`?`). Grab respawning **Stealth Cloaks** (8 s invisibility), **Shockwave Orbs** (18 m radial knockback blast) and **Turbo Cells** (speed burst + bump knockback) along open cross-streets and bridges. Quick tags flash red and knock you back cleanly with no Sky Jail interruptions. Gold strips boost speed, green pads launch you, and books open the classroom.
 
 **Zombie Run** is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles while slow zombies keep shambling in from the left and right flanks across four danger tiers (Shamblers, Sprinters, Shadow Pack and Void Pack) — speed boosts genuinely pull you ahead instead of making zombies match your speed, zombies fade in further downrange instead of popping in, and they keep moving forward rather than stopping on top of runners. Pick up **Turbo Cells** (speed burst + blasts nearby zombies), **Blast Shields** (temporary protection + wide knockback blast), **Team Cores** (coin magnet + blasts zombies + frees jailed teammates) and golden **Sky Jail Keys** (opens a 1-puzzle rescue if teammates are jailed, or gives +5 coins and blasts zombies). Dashing or running with an active shield also blasts zombies sideways off the floating road before they recycle from a flank. Look at the small rear camera to watch oncoming shamblers behind you. If a zombie catches a teammate, the screen flashes red and they go to **Sky Jail** (shown with mini robot avatars behind bars) — run over an on-road **Classroom Book**, grab a **Sky Jail Key**, or press **E** and solve a puzzle to free them (+5 bonus coins). If a zombie catches you, solve one quick untimed **Sky Jailbreak** puzzle to break free, release any jailed teammates and blast nearby zombies away. If you ever get turned around, a yellow hint reminds you to press **Q** to face forward.
 

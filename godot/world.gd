@@ -61,15 +61,15 @@ func build(track: RefCounted) -> void:
 	_lighting()
 	_make_meshes()
 	for z in track.zones:
-		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": []})
-	for key in ["surfaces","blocks","pads"]:
+		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": [], "bushes": []})
+	for key in ["surfaces","blocks","pads","bushes"]:
 		for item in track.get(key):
 			var slot: int = 0
 			for i in range(1,_chunks.size()):
 				if absf(item.z-_chunks[i].z)<absf(item.z-_chunks[slot].z):
 					slot = i
 			_chunks[slot][key].append(item)
-	focus_on(Vector3.ZERO if _race else Vector3(0,0,792))
+	focus_on(Vector3.ZERO if _race else Vector3(0,0,float(_track.base_z) - 8.0))
 
 # Each district regenerates from the same seed. No geometry or motion state
 # outside the live window is retained, even after long return journeys.
@@ -129,9 +129,11 @@ func _build_zone(chunk: Dictionary,immediate: bool) -> void:
 		_work.append(_solid.bind(block))
 	for pad in chunk.pads:
 		_work.append(_pad.bind(pad))
+	for bush in chunk.bushes:
+		_work.append(_stealth_bush.bind(bush))
 	if _race:
 		_work.append(_gate.bind(_origin-100, _origin == -3500.0))
-	elif absf(_origin) == 700.0:
+	elif absf(_origin) == float(_track.base_z) - 100.0:
 		_work.append(_base.bind(signf(_origin)))
 	_work.append(_landmarks)
 	_work.append(_flush)
@@ -525,6 +527,42 @@ func _pad(pad: Dictionary) -> void:
 		_box(1.72*cos(j*TAU/8),-1.47+sin(j),1.72*sin(j*TAU/8),0.096,0.19,0.096,color,Layer.GLOW)
 	_root = _zone
 
+func _stealth_bush(bush: Dictionary) -> void:
+	var x: float = bush.x
+	var y: float = bush.y
+	var z: float = bush.z
+	var r: float = bush.r
+	var slope := _slope_at(z)
+	_shade(x, y, z, r * 2.1, r * 2.1, slope)
+	# Crisp glowing ground stealth ring marks the exact hiding radius from afar.
+	for i in 12:
+		var ang := float(i) * TAU / 12.0
+		var rx := x + cos(ang) * r * 0.92
+		var rz := z + sin(ang) * r * 0.92
+		_box(rx, y + 0.04, rz, 0.55, 0.08, 0.22, 0x45ffbe, Layer.GLOW, 0.0, slope)
+	# Low center moss tufts keep the player's crouched silhouette clearly visible in 3rd person.
+	for i in 4:
+		var ang := float(i) * TAU * 0.25 + 0.4
+		_box(x + cos(ang) * r * 0.28, y - 0.02, z + sin(ang) * r * 0.28,
+			0.62, 0.24, 0.62, 0x0f8f6b if i % 2 == 0 else 0x16ba82, Layer.LEAVES, 0.0, slope)
+	# 8 sculpted 3-tier waist-high fern tufts around the open interior.
+	for i in 8:
+		var ang := float(i) * TAU / 8.0 + _rng.randf_range(-0.08, 0.08)
+		var rad := r * _rng.randf_range(0.74, 0.82)
+		var px := x + cos(ang) * rad
+		var pz := z + sin(ang) * rad
+		var s := _rng.randf_range(0.86, 1.15)
+		_box(px, y - 0.04, pz, 0.86, 0.38 * s, 0.86, 0x0f8f6b, Layer.LEAVES, 0.0, slope)
+		_box(px, y + 0.34 * s, pz, 0.60, 0.32 * s, 0.60, 0x16ba82, Layer.LEAVES)
+		_box(px, y + 0.66 * s, pz, 0.36, 0.22 * s, 0.36, 0x32eb9d, Layer.LEAVES)
+		_box(px, y + 0.88 * s, pz, 0.16, 0.14, 0.16, 0x66ffd8, Layer.GLOW)
+	# 8 bright hovering fireflies read unmistakably above the fern ring.
+	for i in 8:
+		var ang := float(i) * TAU / 8.0 + _rng.randf_range(-0.22, 0.22)
+		var rad := r * _rng.randf_range(0.35, 0.82)
+		var fy := y + _rng.randf_range(1.15, 2.05)
+		_box(x + cos(ang) * rad, fy, z + sin(ang) * rad, 0.20, 0.20, 0.20, 0x78ffe0 if i % 2 == 0 else 0xc6fff0, Layer.GLOW)
+
 func _slope_at(z: float) -> float:
 	return (_track.height_at(0,z+0.2)-_track.height_at(0,z-0.2))*2.5
 
@@ -619,26 +657,27 @@ func _arch(z: float,y: float,w: float,h: float,c: int,stone: bool) -> void:
 
 func _base(side: float) -> void:
 	var color := BLUE if side>0.0 else RED
-	_arch(812*side,0,14.4,11.1,color,true)
-	_arch(758*side,0,12.3,13.2,color,true)
-	_add_ceiling(-8.0, 8.0, side*812.0-2.2, side*812.0+2.2, 8.0)
-	_add_ceiling(-55.0, -8.0, side*812.0-2.2, side*812.0+2.2, 7.0)
-	_add_ceiling(8.0, 55.0, side*812.0-2.2, side*812.0+2.2, 7.0)
-	_add_ceiling(-8.0, 8.0, side*758.0-2.1, side*758.0+2.1, 10.0)
+	var bz: float = _track.base_z
+	_arch((bz + 12.0)*side,0,14.4,11.1,color,true)
+	_arch((bz - 42.0)*side,0,12.3,13.2,color,true)
+	_add_ceiling(-8.0, 8.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 8.0)
+	_add_ceiling(-55.0, -8.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 7.0)
+	_add_ceiling(8.0, 55.0, side*(bz + 12.0)-2.2, side*(bz + 12.0)+2.2, 7.0)
+	_add_ceiling(-8.0, 8.0, side*(bz - 42.0)-2.1, side*(bz - 42.0)+2.1, 10.0)
 	for j in 4:
 		var size := 7.5-j*0.85
-		_box(0,0.03+0.04*j,800*side,size,0.05,size,[NAVY,color,WHITE,color][j],Layer.GROUND)
-	_box(0,0.007,796*side,109.0,0.031,5.2,0xffdb94,Layer.PAVE)
+		_box(0,0.03+0.04*j,bz*side,size,0.05,size,[NAVY,color,WHITE,color][j],Layer.GROUND)
+	_box(0,0.007,(bz - 4.0)*side,109.0,0.031,5.2,0xffdb94,Layer.PAVE)
 	# Out beyond the playable terrace, the skyline rises like a theatre backdrop.
 	for s in SIDES:
 		for i in 8:
 			var x := s*(12+6.6*i)
-			_box(x,-16,832*side,7,23,4.0,STONE[1])
-			_box(x,6.8,832*side,7,0.9,4.45,STONE[3])
+			_box(x,-16,(bz + 32.0)*side,7,23,4.0,STONE[1])
+			_box(x,6.8,(bz + 32.0)*side,7,0.9,4.45,STONE[3])
 			for j in 3:
-				_box(x+j*2.2-2.2,7.63,832*side,1.1,1.4,3.5,STONE[4])
+				_box(x+j*2.2-2.2,7.63,(bz + 32.0)*side,1.1,1.4,3.5,STONE[4])
 		for i in 2:
-			_tower(s*(19+30*i),-7,840*side,10,37-5*i,color)
+			_tower(s*(19+30*i),-7,(bz + 40.0)*side,10,37-5*i,color)
 
 func _house(x: float,y: float,z: float,w: float,h: float,d: float,drop := 0.0) -> void:
 	var roof := _pick([0x0aaea3,0xda315c,0x249cf1,0xc24132])
@@ -975,30 +1014,31 @@ func _landmarks() -> void:
 	if not _race and _kind=="castle":
 		var color := BLUE if _origin>0.0 else RED
 		var side := signf(_origin)
+		var bz: float = _track.base_z
 		for s in SIDES:
 			# Paint the home stretch and mark the start with golden arrows.
-			_box(s*4.68,0.032,778*side,0.42,0.023,35.0,color,Layer.GROUND)
-			_box(s*4.29,0.032,778*side,0.23,0.024,35.0,WHITE,Layer.GLOW)
+			_box(s*4.68,0.032,(bz - 22.0)*side,0.42,0.023,35.0,color,Layer.GROUND)
+			_box(s*4.29,0.032,(bz - 22.0)*side,0.23,0.024,35.0,WHITE,Layer.GLOW)
 			for i in 9:
 				var px := s*(6.38+_rng.randf_range(0.1,1.8))
-				var pz := side*(795.0-3.3*i)
+				var pz := side*((bz - 5.0)-3.3*i)
 				_meadow(px,0,pz)
 				_meadow(px+0.52,0,pz+0.4)
 				_meadow(px+0.12,0,pz-0.4)
 			for i in 3:
 				for j in 8:
-					_box((j+0.5)*0.28*s,0.034,side*(785.0+1.32*i+0.13*j),
+					_box((j+0.5)*0.28*s,0.034,side*((bz - 15.0)+1.32*i+0.13*j),
 						0.28,0.032,0.52,color,Layer.GROUND)
 		# High ribbons link the four corner keeps; leave broad open approaches.
 		for s in SIDES:
-			_box(s*33,12.5,812*side,42.0,1.1,3.6,STONE[3])
-			_box(s*33,12.18,812*side,42.0,0.46,3.9,color)
+			_box(s*33,12.5,(bz + 12.0)*side,42.0,1.1,3.6,STONE[3])
+			_box(s*33,12.18,(bz + 12.0)*side,42.0,0.46,3.9,color)
 			for i in 16:
-				_box((13.0+i*2.6)*s,13.58,812*side,1.29,1.07,2.5,STONE[1])
+				_box((13.0+i*2.6)*s,13.58,(bz + 12.0)*side,1.29,1.07,2.5,STONE[1])
 			for i in 5:
-				_box(s*(19.0+i*7.6),7.52,812*side,2.37,5.16,0.37,color)
+				_box(s*(19.0+i*7.6),7.52,(bz + 12.0)*side,2.37,5.16,0.37,color)
 				for face in SIDES:
-					_bolt(s*(19.0+i*7.6),10.18,812*side+face*0.23,1.65)
+					_bolt(s*(19.0+i*7.6),10.18,(bz + 12.0)*side+face*0.23,1.65)
 	for s in SIDES:
 		for j in 7:
 			var z := _origin+(j-3)*26.0 + _rng.randf_range(-6,6)
@@ -1044,7 +1084,7 @@ func _landmarks() -> void:
 		# Mid-altitude islands beside bridges, clear of the actual crossing.
 		var gap := _origin-100
 		var gx := (31 if _race else 25)*s
-		if (_race and gap>-3600.0) or (not _race and gap>-800.0):
+		if (_race and gap>-3600.0) or (not _race and gap>-float(_track.base_z)):
 			var py := y+_rng.randf_range(-3,6)
 			_island(gx,py,gap,16,19,land[0],true)
 			_tree(gx+3.4,py,gap,1.7,8.9,_forest_palette(),true)

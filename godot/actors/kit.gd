@@ -378,6 +378,14 @@ static func item_mesh(kind: String) -> ArrayMesh:
 			g.box(Vector3(0, -.16, 0), Vector3(.15, .86, .15), LEMON, .03, .24, .32)
 			g.box(Vector3(.18, -.32, 0), Vector3(.26, .12, .14), GOLD, .02, .22, .26)
 			g.box(Vector3(.21, -.52, 0), Vector3(.32, .13, .14), GOLD, .02, .22, .26)
+		"cloak":
+			g.box(Vector3.ZERO, Vector3(.48, .72, .48), Color("8a44f5"), .06, .18, .48, Vector3(0, PI * .25, 0))
+			g.box(Vector3.ZERO, Vector3(.30, .46, .30), CYAN, .04, .14, .75, Vector3(0, PI * .25, PI * .25))
+			g.disc(Vector3.ZERO, .62, .08, Color("66ffd8"), Vector3(0.45, 0.0, 0.35), .20, .55, 16)
+		"shockwave":
+			g.box(Vector3.ZERO, Vector3(.46, .46, .46), GOLD, .08, .20, .62, Vector3(PI * .25, PI * .25, 0))
+			g.disc(Vector3.ZERO, .66, .08, CYAN, Vector3(PI * .5, 0, 0), .18, .65, 18)
+			g.disc(Vector3.ZERO, .58, .07, ICE, Vector3(0.35, 0, PI * .25), .18, .55, 18)
 		_:
 			g.box(Vector3.ZERO, Vector3(.62, .62, .62), Color("79ff9e"), .10, .25, .38, Vector3(PI * .25, PI * .25, 0))
 			g.disc(Vector3.ZERO, .58, .09, GOLD, Vector3(PI * .5, 0, 0), .24, .35, 16)

@@ -18,7 +18,7 @@ const THEMES := {
 	"snow": ["Snowcap Ridge", "Glacier Pass", "Frost Summit"]
 }
 
-var base_z := 800.0
+var base_z := 400.0
 var race_length := 3600.0
 var checkpoint_spacing := 200.0
 var mode: String
@@ -29,6 +29,7 @@ var blocks: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
 var items: Array[Dictionary] = []
+var bushes: Array[Dictionary] = []
 var classroom := Vector3.INF
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
@@ -36,6 +37,7 @@ var _bins: Dictionary = {}
 var _pad_bins: Dictionary = {}
 var _star_bins: Dictionary = {}
 var _item_bins: Dictionary = {}
+var _bush_bins: Dictionary = {}
 
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
@@ -181,6 +183,23 @@ func stars_near(z: float) -> Array:
 func items_near(z: float) -> Array:
 	return _item_bins.get(floori(z / 8.0), [])
 
+func bushes_near(z: float) -> Array:
+	return _bush_bins.get(floori(z / 8.0), [])
+
+func _bush(x: float, z: float, r: float = 2.7) -> void:
+	var y := height_at(x, z)
+	if y <= VOID:
+		return
+	for b in around(z):
+		if absf(x - float(b.x)) <= float(b.w) * 0.5 + 0.85 and absf(z - float(b.z)) <= float(b.d) * 0.5 + 0.85:
+			return
+	for p in pads_near(z):
+		if Vector2(x - float(p.x), z - float(p.z)).length_squared() <= 16.0:
+			return
+	var entry := {"x": x, "y": y, "z": z, "r": r}
+	bushes.append(entry)
+	_index(_bush_bins, z, r + 1.0, entry)
+
 func _item(x: float, z: float, kind: String) -> void:
 	var p := {"pos": ground(x, z) + Vector3.UP * 1.25, "kind": kind, "taken": false, "id": items.size()}
 	items.append(p)
@@ -199,34 +218,38 @@ func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15) -> void:
 	_index(_star_bins, z, 2.0, p)
 
 func _build_islands() -> void:
-	for i in range(8):
-		_elevations.push_back(0.0 if i == 0 or i == 7 else _rng.randi_range(-6,12))
-	_pad(-9,791,"classroom")
-	for i in range(8):
+	var count: int = zones.size()
+	for i in range(count):
+		_elevations.push_back(0.0 if i == 0 or i == count - 1 else _rng.randi_range(-6,12))
+	_pad(-9,base_z - 9.0,"classroom")
+	for i in range(count):
 		var z: float = zones[i].z
-		var home := i == 0 or i == 7
+		var home := i == 0 or i == count - 1
 		var side := signf(z)
 		_surface(0,z + (23*side if home else 0),144,186 if home else 140,"turf")
-		if i < 7:
+		if i < count - 1:
 			for lane in [0,-52,52]:
 				_surface(lane,z-100,12 if lane == 0 else 9,60,"bridge")
 		if home:
 			for f in [-1,1]:
-				_block(f*10,side*812,8,8,20,"tower")
-				_block(f*56,side*812,8,8,20,"tower")
-				_block(f*7,side*758,3,3,17,"tower")
-				_block(f*14,side*758,12,2,7,"bastion")
-				for tree in [Vector2(11,786),Vector2(14,784),Vector2(21,785),Vector2(11,770),Vector2(21,772),Vector2(23,768)]:
+				_block(f*10,side*(base_z + 12.0),8,8,20,"tower")
+				_block(f*56,side*(base_z + 12.0),8,8,20,"tower")
+				_block(f*7,side*(base_z - 42.0),3,3,17,"tower")
+				_block(f*14,side*(base_z - 42.0),12,2,7,"bastion")
+				for tree in [
+					Vector2(11, base_z - 14.0), Vector2(14, base_z - 16.0), Vector2(21, base_z - 15.0),
+					Vector2(11, base_z - 30.0), Vector2(21, base_z - 28.0), Vector2(23, base_z - 32.0)
+				]:
 					_block(f*tree.x,side*tree.y,1.5,1.5,8+int(tree.x)%5,"tree")
-				_block(f*27,side*780,8,8,13,"tower")
-				_block(f*43,side*786,7,5,1.3,"hedge")
-				_block(f*16,side*773,4,3,1.5,"crate")
+				_block(f*27,side*(base_z - 20.0),8,8,13,"tower")
+				_block(f*43,side*(base_z - 14.0),7,5,1.3,"hedge")
+				_block(f*16,side*(base_z - 27.0),4,3,1.5,"crate")
 				for x in [9,18,27,36,45]:
-					_star(f*x,side*796)
-				_pad(f*52,side*790,"speed")
+					_star(f*x,side*(base_z - 4.0))
+				_pad(f*52,side*(base_z - 10.0),"speed")
 			for x in [-52,0,52]:
-				_star(x,side*780)
-				_star(x,side*770)
+				_star(x,side*(base_z - 20.0))
+				_star(x,side*(base_z - 30.0))
 		_pad(-8,z+5,"classroom")
 		# Open transverse streets give players and bots room to switch bridges.
 		for f in [-1,1]:
@@ -248,9 +271,36 @@ func _build_islands() -> void:
 		for x in [-52,0,52]:
 			for offset in [-66,-48,-22,-11,11,22,48,66]:
 				_star(x,z+offset)
-			if i < 7:
+			if i < count - 1:
 				for offset in [78,89,100,111,122]:
 					_star(x,z-offset,offset == 100 and x != 0)
+	# CTF tactical gadgets on open cross-streets and bridges.
+	for i in range(count):
+		var z: float = zones[i].z
+		_item(-18.0, z, "shockwave" if i % 2 == 0 else "cloak")
+		_item(18.0, z, "cloak" if i % 2 == 0 else "turbo")
+		if i < count - 1:
+			var bz_mid: float = z - 100.0
+			_item(0.0, bz_mid, "shockwave" if is_zero_approx(bz_mid) else "turbo")
+			_item(-52.0, bz_mid, "cloak")
+			_item(52.0, bz_mid, "cloak" if is_zero_approx(bz_mid) else "turbo")
+	# Glowing walkthrough stealth bushes placed after solid blocks and pads.
+	for i in range(count):
+		var z: float = zones[i].z
+		var home := i == 0 or i == count - 1
+		var side := signf(z)
+		for f in [-1, 1]:
+			_bush(f * 10.5, z + 22.0)
+			_bush(f * 10.5, z - 22.0)
+			_bush(f * 11.0, z + 52.0)
+			_bush(f * 11.0, z - 52.0)
+			_bush(f * 24.0, z + 7.5)
+			_bush(f * 41.0, z - 7.5)
+			_bush(f * 44.0, z + 34.0)
+			_bush(f * 44.0, z - 34.0)
+			if home:
+				_bush(f * 11.5, side * (base_z - 19.0))
+				_bush(f * 26.0, side * (base_z - 34.0))
 
 func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, kind: String) -> void:
 	var race := false

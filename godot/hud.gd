@@ -32,7 +32,7 @@ static func render(u):
 					goal = "Return to blue base!"
 					target.z = track.base_z
 				elif carrier:
-					goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -300 else ("Guard "+carrier.name+"!")
+					goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -track.base_z * 0.35 else ("Guard "+carrier.name+"!")
 					target = carrier.pos
 				elif opponent and p.pos.distance_to(opponent.pos)<110:
 					goal = "Tag "+opponent.name+" to save our flag!"
@@ -92,6 +92,22 @@ static func render(u):
 	u.slab(Rect2(26,99,292,47),INK,21)
 	u.sprite(3,27,98,48)
 	u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
+	if not game.exploring and game.mode == "flag":
+		var on_blue: bool = position.z >= 0.0
+		u.slab(Rect2(26,154,292,38),INK if on_blue else Color("561224eb"),16,u.CYAN if on_blue else u.RED,2)
+		u.txt("Blue Turf  •  Safe" if on_blue else "Red Turf  •  Danger!",36,154,272,38,19,u.CYAN if on_blue else Color("ff8096"))
+		if p.cloak > 0.0:
+			u.slab(Rect2(26,200,292,42),Color("35176eeb"),16,u.CYAN,2)
+			u.txt("CLOAKED  •  %ds" % ceili(p.cloak),36,200,272,42,20,u.CYAN)
+		elif p.spotted > 0.0:
+			u.slab(Rect2(26,200,292,42),Color("691326eb"),16,u.GOLD,2)
+			u.txt("SPOTTED!  Hide or blast!",36,200,272,42,19,u.GOLD)
+		elif p.hidden:
+			u.slab(Rect2(26,200,292,42),Color("0d523deb"),16,u.GREEN,2)
+			u.txt("HIDDEN IN BUSH",36,200,272,42,20,u.GREEN)
+		elif p.crouch:
+			u.slab(Rect2(26,200,292,42),Color("0d474feb"),16,u.CYAN,2)
+			u.txt("SNEAKING",36,200,272,42,20,u.PALE)
 	if game.exploring or spec.has_minimap:
 		minimap(u)
 	nameplates(u)
@@ -135,6 +151,10 @@ static func render(u):
 			u.slab(Rect2(x,732,155,44),INK,15)
 			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.POWER_COLORS[k])
 			x+=160
+	if p.cloak > 0:
+		u.slab(Rect2(x,732,140,44),INK,15)
+		u.txt("Cloak %ds" % ceili(p.cloak),x+6,731,128,45,20,u.CYAN)
+		x+=145
 	if p.magnet > 0:
 		u.slab(Rect2(x,732,155,44),INK,15)
 		u.txt("Magnet %ds" % ceili(p.magnet),x+6,731,143,45,20,u.GREEN)
@@ -143,15 +163,27 @@ static func render(u):
 		u.slab(Rect2(x,732,140,44),INK,15)
 		u.txt("Turbo %ds" % ceili(p.rush),x+6,731,128,45,20,u.GOLD)
 		x+=145
-	var hints = [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]]
-	x = 766
-	u.slab(Rect2(x,727,650,55),INK,19)
-	for pair in hints:
-		x+=10
-		u.keycap(pair[0],x,740,pair[2])
-		x+=pair[2]+6
-		u.txt(pair[1],x,733,60,44,21,u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"),u.TITLE,0)
-		x+=56
+	if game.mode == "flag" and not game.exploring:
+		var ctf_hints = [["LMB/F","Blast",68],["Shift","Dash",56],["C","Sneak",32],["Space","Jump",64],["M","Map",34]]
+		x = 672
+		u.slab(Rect2(x,727,744,55),INK,19)
+		for pair in ctf_hints:
+			x+=10
+			u.keycap(pair[0],x,740,pair[2])
+			x+=pair[2]+6
+			var ready: bool = (pair[1] != "Blast" or p.fire_cd <= 0.0) and (pair[1] != "Dash" or p.cooldown <= 0.0)
+			u.txt(pair[1],x,733,66,44,20,u.WHITE if ready else Color("829bc1"),u.TITLE,0)
+			x+=62
+	else:
+		var hints = [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]]
+		x = 766
+		u.slab(Rect2(x,727,650,55),INK,19)
+		for pair in hints:
+			x+=10
+			u.keycap(pair[0],x,740,pair[2])
+			x+=pair[2]+6
+			u.txt(pair[1],x,733,60,44,21,u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"),u.TITLE,0)
+			x+=56
 
 static func nameplates(u):
 	var game = u.g
@@ -162,6 +194,8 @@ static func nameplates(u):
 		var distance = game.camera.position.distance_to(point)
 		if distance < 3 or distance > 59.0 or game.camera.is_position_behind(point):
 			continue
+		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and distance > 10.0)):
+			continue
 		var screen = game.camera.unproject_position(point)-u.margin
 		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630:
 			continue
@@ -169,6 +203,18 @@ static func nameplates(u):
 		var y = screen.y-30
 		u.slab(Rect2(x,y,80,30),HUD_BLUE if a.side==1 else u.RED,10,AHEAD if a.carry else INK,2)
 		u.txt(a.name,x+3,y,74,30,18)
+		if a.side == -1:
+			if a.stun > 0.0:
+				u.slab(Rect2(x + 8, y - 28, 64, 24), Color("5e4000eb"), 9, u.GOLD, 2)
+				u.txt("STUN", x + 8, y - 28, 64, 24, 15, u.GOLD)
+			elif a.alert >= 0.9:
+				u.draw_circle(Vector2(screen.x, y - 16), 13, u.RED)
+				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
+				u.txt("!", screen.x - 10, y - 29, 20, 26, 20, u.GOLD)
+			elif a.alert >= 0.4:
+				u.draw_circle(Vector2(screen.x, y - 16), 13, Color("664c00eb"))
+				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
+				u.txt("?", screen.x - 10, y - 29, 20, 26, 20, u.GOLD)
 
 static func minimap(u):
 	var game = u.g
@@ -184,6 +230,9 @@ static func minimap(u):
 		var rect = Rect2(origin-size/2,size).intersection(box)
 		if rect.has_area():
 			u.draw_rect(rect,Color("d4a36a") if surface.kind=="bridge" else Color("347d7b"))
+	var mid_y: float = center.y + (0.0 - p.pos.z) * 1.45
+	if game.mode == "flag" and mid_y >= box.position.y and mid_y <= box.end.y:
+		u.draw_line(Vector2(box.position.x, mid_y), Vector2(box.end.x, mid_y), Color("ffffff90"), 2.0)
 	var start_bin := floori((p.pos.z - 80.0) / 8.0)
 	var end_bin := floori((p.pos.z + 80.0) / 8.0)
 	for bin in range(start_bin, end_bin + 1):
@@ -201,8 +250,26 @@ static func minimap(u):
 			var pt = center+(Vector2(pad.x,pad.z)-p.flat())*1.45
 			if box.has_point(pt):
 				u.draw_circle(pt,4,u.GOLD if pad.kind=="speed" else u.GREEN if pad.kind=="jump" else Color("b085ff"))
+		for bush in track.bushes_near(bin * 8.0):
+			if maxi(start_bin, floori((float(bush.z) - float(bush.r) - 1.0) / 8.0)) != bin:
+				continue
+			var bp = center+(Vector2(float(bush.x),float(bush.z))-p.flat())*1.45
+			if box.has_point(bp):
+				u.draw_circle(bp,3.5,Color("2df09c"))
+	for item_entry in game.sim.items:
+		if item_entry.taken:
+			continue
+		var ipos: Vector3 = item_entry.pos
+		if absf(ipos.z - p.pos.z) > 80.0:
+			continue
+		var ip = center + (Vector2(ipos.x, ipos.z) - p.flat()) * 1.45
+		if box.has_point(ip):
+			var col: Color = Color("a26bff") if item_entry.kind == "cloak" else (u.GOLD if item_entry.kind == "shockwave" else Color("ff9f15"))
+			u.draw_circle(ip, 3.8, col)
 	for a in game.sim.runners:
 		if a.id==0: continue
+		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and not a.carry)):
+			continue
 		var spot = center+(a.flat()-p.flat())*1.45
 		if box.has_point(spot):
 			u.draw_circle(spot,7,AHEAD if a.carry else INK)

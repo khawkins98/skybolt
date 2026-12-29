@@ -29,6 +29,8 @@ var wind := 0.0
 var _opacity := 1.0
 var _bubble_ko := false
 var _last_tier := -1
+var _last_charge := Color(-1, -1, -1)
+var sneaking := 0.0
 var foot_beat := 0
 var step := false
 
@@ -152,10 +154,25 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	if spawn_fade > 0.0:
 		position.y -= (1.0 - emerge) * 0.9
 		fade *= emerge
+	var z: bool = runner.zombie
+	if not z and runner.side != 1:
+		if runner.cloak > 0.0:
+			visible = false
+			return
+		if runner.hidden:
+			var dist_p: float = p.distance_to(sim.player.pos)
+			if dist_p > 14.0:
+				visible = false
+				return
+			fade *= clampf(1.0 - smoothstep(4.0, 14.0, dist_p), 0.12, 1.0)
+	elif not z and runner.side == 1:
+		if runner.cloak > 0.0:
+			fade *= 0.34 + 0.07 * sin(t * 10.0)
+		elif runner.hidden:
+			fade *= 0.56
 	if fade != _opacity:
 		armour.set_shader_parameter("opacity", fade)
 		_opacity = fade
-	var z: bool = runner.zombie
 	var ko: bool = runner.knocked_out
 	var flung_now: bool = runner.flung > 0.0
 	var rising: bool = runner.air > .07 and not ko and not flung_now
@@ -163,10 +180,16 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		_last_tier = runner.mob_tier
 		var tints := [Color.BLACK, Color("6e4a05"), Color("7a184f"), Color("128fa6")]
 		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
+	elif not z:
+		var desired_charge := Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else Color.BLACK)
+		if desired_charge != _last_charge:
+			_last_charge = desired_charge
+			armour.set_shader_parameter("charge", desired_charge)
 	var blend := 1.0 - exp(-dt * 16.0) if previous else 1.0
 	running = lerpf(running, 1.0 if (runner.moving and not ko) else 0.0, blend)
 	leap = lerpf(leap, 1.0 if rising else 0.0, blend)
 	diving = lerpf(diving, 1.0 if (runner.dash > 0 and not ko) else 0.0, blend)
+	sneaking = lerpf(sneaking, 1.0 if (runner.crouch and not ko) else 0.0, blend)
 	if incoming < -3.0 and runner.vy >= -.2 and not rising:
 		landing = minf(1.0, -incoming*.08)
 	incoming = runner.vy
@@ -193,8 +216,8 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		torso.rotation = Vector3(.46, 0.0, .09 * sin(t * 2.4 + who))
 		helmet.rotation = Vector3(.30, .12 * sin(t * 1.9 + who), .08)
 	else:
-		torso.position.y = .978 + bounce
-		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing, -.088*sway, -.055*sway - .21*tilt)
+		torso.position.y = .978 + bounce - .28 * sneaking
+		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking, -.088*sway, -.055*sway - .21*tilt)
 		helmet.rotation = Vector3(-torso.rotation.x*.79 + .026*breath, .09*sway + .28*tilt, .154*sin(t*4.2+who) if z else .027*sway)
 	if runner.stun > 0:
 		helmet.rotation.z += .22 * sin(t*22.0)
@@ -212,9 +235,9 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var leg_swing := s*sway
 		var knee := -.088 - maxf(0,-leg_swing)*.88 - landing*.39
 		var jump_leg := 1.35 if s == 1 else -.56
-		pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53
+		pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
 		pair.thigh.rotation.z = .04*s*(leap+running)
-		pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap)
+		pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
 		var elbow := .36 + .42*running
 		if flung_now:

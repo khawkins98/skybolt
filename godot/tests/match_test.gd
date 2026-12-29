@@ -22,6 +22,7 @@ func _init() -> void:
 				_maze_entry(track)
 		_explore(mode)
 	_flags()
+	_ctf_combat_and_stealth()
 	_race()
 	_encounters_and_revives()
 	_physics()
@@ -45,7 +46,7 @@ func _on_cue(key: String, _msg: String, _actor: Runner) -> void:
 
 func _geometry(t: Track) -> void:
 	var flag := t.mode == "flag"
-	check(t.zones.size()==(8 if flag else 18),"Unexpected district count")
+	check(t.zones.size()==(4 if flag else 18),"Unexpected district count")
 	var duplicate := Track.new(t.mode,t.variant)
 	check(duplicate.surfaces == t.surfaces and duplicate.blocks == t.blocks,"Layout seed changed geometry")
 	var next := Track.new(t.mode,t.variant+1)
@@ -57,8 +58,19 @@ func _geometry(t: Track) -> void:
 		names[zone.name] = true
 		check(t.zone_at(zone.z)==zone.name,"Name mismatch at district centre")
 	check(names.size() == t.zones.size(),"District name reused on same route")
-	for kind in ["castle","village","canyon","maze","cave"]:
-		check(kinds.has(kind),"Missing district "+kind)
+	if flag:
+		check(kinds.has("castle") and kinds.size() == 3,"CTF has castle bases and 2 varied middle districts")
+		check(t.bushes.size() >= 30,"CTF spawns glowing stealth bushes across 4 islands")
+		check(t.items.size() >= 10,"CTF spawns tactical gadgets across islands and bridges")
+		for bush in t.bushes:
+			var bx: float = bush.x
+			var bz: float = bush.z
+			check(t.height_at(bx, bz) > -20,"Stealth bush over void")
+			for b in t.around(bz):
+				check(absf(bx - float(b.x)) > float(b.w) * 0.5 + 0.5 or absf(bz - float(b.z)) > float(b.d) * 0.5 + 0.5,"Stealth bush overlaps solid block")
+	else:
+		for kind in ["castle","village","canyon","maze","cave"]:
+			check(kinds.has(kind),"Missing district "+kind)
 	for surface in t.surfaces:
 		check(surface.y0 > -20 and surface.y1 > -20,"Scenery suspended over an unmodelled surface")
 		var mid := t.height_at(surface.x, surface.z)
@@ -85,7 +97,7 @@ func _geometry(t: Track) -> void:
 			if pad.kind == "classroom":
 				book_count += 1
 		check(book_count >= 19, "Mid-district Classroom Books present on run")
-	for z in range(-800 if flag else -3600,801 if flag else 1):
+	for z in range(-400 if flag else -3600,401 if flag else 1):
 		for x in ([-52,0,52] if flag else [-10,-5,0,5,10]):
 			check(t.height_at(x,z) > -20, "Missing lane over void")
 			for b in t.around(z):
@@ -116,7 +128,7 @@ func _explore(mode: String) -> void:
 	var m := Match.new(Track.new(mode,741))
 	m.explore = true
 	m.runners.resize(1)
-	m.teleport(0,-800 if mode == "flag" else -3601)
+	m.teleport(0,-400 if mode == "flag" else -3601)
 	m.tick(STEP,IDLE,false,false)
 	check(not m.player.carry and not m.done and m.checkpoint == 0,"Exploration incorrectly advances the match")
 	m.teleport(700,300)
@@ -131,25 +143,25 @@ func _flags() -> void:
 	var m := Match.new(Track.new("flag"))
 	m.cue.connect(_on_cue)
 	events.clear()
-	m.teleport(0,-799)
+	m.teleport(0,-399)
 	m.tick(STEP,IDLE,false,false)
 	check(m.carrier(1)==m.player and "grab" in events,"First flag pickup")
-	m.teleport(0,-700)
+	m.teleport(0,-300)
 	m.player.safe = 0
 	var rival := m.runners[6]
 	rival.reset_to(m.player.pos)
 	m.tick(STEP,IDLE,false,false)
 	check(m.player.carry and m.player.stun==0,"Rookie first trip protection")
-	m.teleport(0,800)
+	m.teleport(0,400)
 	m.tick(STEP,IDLE,false,false)
 	check(m.blue==1 and not m.done and "score" in events,"First score")
-	m.teleport(0,-405)
+	m.teleport(0,-205)
 	var pip := m.runners[1]
 	pip.reset_to(m.player.pos+Vector3.BACK*2)
 	pip.carry = true
 	m.tick(STEP,IDLE,false,false)
 	check(m.carrier(1)==m.player and not pip.carry,"Team relay")
-	m.teleport(0,800)
+	m.teleport(0,400)
 	m.tick(STEP,IDLE,false,false)
 	check(m.done and m.blue==2 and events.count("finish")==1,"Second score did not finish")
 	m.tick(1.0,NORTH,true,true)
@@ -161,7 +173,7 @@ func _flags() -> void:
 	rival.cooldown = 1.0
 	m.tick(STEP,IDLE,false,false)
 	check(not rival.carry and m.tags==1 and rival.stun>0,"Tagging did not save flag")
-	m.teleport(0,-700)
+	m.teleport(0,-300)
 	rival.reset_to(m.player.pos)
 	rival.stun=0.0
 	rival.safe=0.0
@@ -171,8 +183,128 @@ func _flags() -> void:
 	check(m.player.carry,"Dash should stop tag")
 	m.player.dash=0.0
 	rival.reset_to(m.player.pos)
+	rival.stun=0.0
+	rival.safe=0.0
 	m.tick(STEP,IDLE,false,false)
-	check(not m.player.carry and m.player.pos.z < -600 and m.player.stun>0,"Standard checkpoint reset")
+	check(not m.player.carry and m.player.pos.z < -240 and m.player.stun>0 and m.active_encounter.is_empty(),"Standard quick tag without Sky Jail modal")
+
+func _ctf_combat_and_stealth() -> void:
+	var t := Track.new("flag", 1248)
+	var m := Match.new(t, false)
+	m.cue.connect(_on_cue)
+	events.clear()
+	# Bolt Blaster stuns rival on Red half, drops stolen flag and awards +2 coins.
+	var rival := m.runners[5]
+	m.teleport(0, -100.0)
+	rival.reset_to(t.ground(0, -116.0))
+	rival.carry = true
+	rival.safe = 0.0
+	rival.stun = 0.0
+	m.player.safe = 0.0
+	m.player.fire_cd = 0.0
+	var pre_coins := m.coins
+	m.tick(STEP, IDLE, false, false, true, false, Vector2.UP)
+	check("bolt" in events and m.bolts.size() == 1, "Bolt Blaster fires projectile")
+	for step_i in 35:
+		m.tick(STEP, IDLE, false, false)
+		if rival.stun > 0.0:
+			break
+	check(rival.stun > 0.0 and not rival.carry and m.tags >= 1 and m.coins == pre_coins + 2, "Bolt Blaster hits rival, drops flag and awards coins")
+	# Solid tall wall blocks Bolt Blaster and line-of-sight.
+	var wall_blk: Dictionary
+	for b in t.blocks:
+		if float(b.h) >= 4.0 and float(b.w) >= 4.0 and absf(float(b.z)) < 250.0:
+			wall_blk = b
+			break
+	check(not wall_blk.is_empty(), "Found tall wall for LOS test")
+	var wz: float = float(wall_blk.z)
+	var wx: float = float(wall_blk.x)
+	var wd: float = float(wall_blk.d) * 0.5 + 3.0
+	check(not m._has_los(Vector2(wx, wz + wd), Vector2(wx, wz - wd)), "Tall wall breaks line-of-sight")
+	m.teleport(wx, wz + wd)
+	m.player.fire_cd = 0.0
+	m.bolts.clear()
+	m.tick(STEP, IDLE, false, false, true, false, Vector2.UP)
+	for step_i in 20:
+		m.tick(STEP, IDLE, false, false)
+	check(m.bolts.is_empty(), "Solid wall blocks Bolt Blaster projectile")
+	# Dash-tackle stuns rivals anywhere on map (even on Red half).
+	m = Match.new(t, false)
+	rival = m.runners[5]
+	m.teleport(0, -70.0)
+	rival.reset_to(t.ground(0, -71.5))
+	rival.carry = true
+	rival.stun = 0.0
+	rival.safe = 0.0
+	m.player.cooldown = 0.0
+	m.player.dash = 0.0
+	m.player.stun = 0.0
+	pre_coins = m.coins
+	m.tick(STEP, NORTH, false, true)
+	check(rival.stun > 0.0 and not rival.carry and m.coins == pre_coins + 2, "Dash-tackle knocks back rival and drops flag on Red half")
+	# Stealth Bush hides player from guard beyond close range and crouch shrinks detection.
+	m = Match.new(t, false)
+	var bush: Dictionary = t.bushes[0]
+	var bx: float = float(bush.x)
+	var bz: float = float(bush.z)
+	m.teleport(bx, bz)
+	m.player.cloak = 0.0
+	m.player.dash = 0.0
+	m.player.reveal_timer = 0.0
+	m.player.carry = false
+	m.player.crouch = false
+	m._update_stealth()
+	check(m.player.hidden, "Stepping into glowing stealth bush hides runner")
+	var guard := m.runners[7]
+	guard.reset_to(t.ground(bx, bz + 15.0))
+	check(not m._can_see(guard, m.player), "Guard cannot see hidden runner in bush from 15 m")
+	# Move Blue teammates away so guard only evaluates the hidden player.
+	for i in range(1, 4):
+		m.runners[i].reset_to(t.ground(52.0, 390.0))
+	# LOS break moves guard into searching state (? alert).
+	guard.alert = 1.0
+	guard.last_seen = m.player.flat()
+	guard.search_timer = 3.0
+	m._flag_bot(guard, STEP)
+	check(is_equal_approx(guard.alert, 0.5) and guard.search_timer > 0.0, "Guard searches last-seen spot when target hides")
+	# Crouch reduces detection distance in open ground.
+	m.teleport(0, 100.0)
+	guard.reset_to(t.ground(0, 140.0))
+	m.player.hidden = false
+	m.player.cloak = 0.0
+	m.player.carry = false
+	m.player.crouch = false
+	check(m._can_see(guard, m.player), "Guard spots standing runner at 40 m")
+	m.player.crouch = true
+	check(not m._can_see(guard, m.player), "Crouching reduces guard sight range below 40 m")
+	# Cloak & Shockwave CTF gadgets work and respawn after 24 s.
+	var cloak_item: Dictionary
+	var shock_item: Dictionary
+	for entry in m.items:
+		if entry.kind == "cloak" and cloak_item.is_empty():
+			cloak_item = entry
+		elif entry.kind == "shockwave" and shock_item.is_empty():
+			shock_item = entry
+	check(not cloak_item.is_empty() and not shock_item.is_empty(), "Cloak and Shockwave gadgets spawn on CTF")
+	m.teleport(cloak_item.pos.x, cloak_item.pos.z)
+	m.tick(STEP, IDLE, false, false)
+	check(m.player.cloak > 7.5 and m.items[cloak_item.id].taken, "Stealth Cloak pickup activates invisibility")
+	m.player.carry = true
+	check(not m._can_see(guard, m.player), "Cloak hides player even while carrying flag")
+	m.player.carry = false
+	m.teleport(shock_item.pos.x, shock_item.pos.z)
+	rival = m.runners[5]
+	rival.reset_to(m.player.pos + Vector3(4.0, 0, 2.0))
+	rival.carry = true
+	rival.stun = 0.0
+	rival.safe = 0.0
+	m.tick(STEP, IDLE, false, false)
+	check(rival.stun > 1.0 and not rival.carry, "Shockwave blasts nearby rival and drops flag")
+	# Item respawns after 24 s (1450 ticks at 60 Hz).
+	m.teleport(0, 380.0)
+	for step_i in 1460:
+		m.tick(STEP, IDLE, false, false)
+	check(not m.items[cloak_item.id].taken, "CTF gadget respawns after cooldown")
 
 func _race() -> void:
 	var m := Match.new(Track.new("run"),false)
@@ -331,20 +463,20 @@ func _physics() -> void:
 	m.explore=true
 	m.runners.resize(1)
 	var other := Match.new(t)
-	m.teleport(0,780)
+	m.teleport(0,380)
 	m.tick(STEP,IDLE,false,false)
 	check(m.coins==1 and not other.stars.any(func(item):return item.taken),"Pickups leaked across replay")
-	m.teleport(0,758)
+	m.teleport(0,358)
 	m.tick(STEP,NORTH,false,false)
 	check(m.player.rush>2,"Acceleration strip missed")
-	m.teleport(52,760)
+	m.teleport(52,360)
 	m.tick(STEP,NORTH,false,false)
 	check(m.player.vy>18,"Spring pad missed")
-	m.teleport(0,743)
+	m.teleport(0,343)
 	for i in 190:
 		m.tick(STEP,NORTH,false,false)
-	check(m.player.pos.z<733,"Rookie hurdle rescue failed")
-	m.teleport(4,600)
+	check(m.player.pos.z<333,"Rookie hurdle rescue failed")
+	m.teleport(4,200)
 	for i in 60:
 		m.tick(STEP,Vector2.RIGHT,false,false)
 	check(m.player.pos.x <= 6.0,"Rookie bridge edge protection")

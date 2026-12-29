@@ -19,6 +19,7 @@ var _hands: Node3D
 var _fists: Array[Node3D] = []
 var _coins: MultiMesh
 var _sparkles: MultiMesh
+var _bolts: MultiMesh
 var _item_nodes: Array[Node3D] = []
 var _bins := {}
 var _armour := ShaderMaterial.new()
@@ -92,6 +93,7 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0) -> void:
 	motes.vertex_color_use_as_albedo = true
 	motes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
+	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
 	for i in SPARK_LIMIT:
 		_sparks.append(Spark.new())
 
@@ -129,7 +131,11 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 	var p = _sim.player
 	# First-person runners can still see the activated boost on their cuffs.
 	var energized := Color.BLACK
-	if _sim.shield(p):
+	if p.cloak > 0.0:
+		energized = Color("8a44f5")
+	elif p.hidden:
+		energized = Color("28e8a8")
+	elif _sim.shield(p):
 		energized = Kit.CYAN
 	elif _sim.boosts.jump > 0 and p.air > .04:
 		energized = Color("7aff8d")
@@ -149,11 +155,12 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		var s := float(k*2-1)
 		var carry: bool = p.carry and k == 1
 		var pulse: float = stride*s if not carry else .08*stride*s
+		var recoil: float = maxf(0.0, (float(p.fire_cd) - 0.35) * 0.42) if k == 1 else 0.0
 		var fist := _fists[k]
 		var reach := .242 if carry else .267
-		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007
-		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse)
-		fist.rotation = Vector3(1.94+.10*pulse,s*.24,s*.31)
+		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14
+		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18)
+		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75,s*.24,s*.31)
 		fist.scale = Vector3.ONE * scale_factor
 
 
@@ -324,6 +331,33 @@ func _update_effects(dt: float) -> void:
 	_sparkles.visible_instance_count = n
 
 
+func _update_bolts() -> void:
+	if _bolts == null:
+		return
+	var active: Array = _sim.bolts
+	var n := mini(active.size(), 32)
+	var out := 0
+	for i in n:
+		var b: Dictionary = active[i]
+		var b_pos: Vector3 = b.pos
+		var b_vel: Vector2 = b.vel
+		var yaw := atan2(b_vel.x, b_vel.y)
+		var dir3 := Vector3(b_vel.x, 0.0, b_vel.y).normalized()
+		var tint := Kit.CYAN if int(b.side) == 1 else Color("ff3b63")
+		var flare := Kit.ICE if int(b.side) == 1 else Color("fff0a0")
+		var body_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.34, 0.34, 2.15))
+		_bolts.set_instance_transform(out, Transform3D(body_basis, b_pos))
+		_bolts.set_instance_color(out, tint)
+		out += 1
+		var nose_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.44, 0.44, 0.45))
+		_bolts.set_instance_transform(out, Transform3D(nose_basis, b_pos + dir3 * 0.95))
+		_bolts.set_instance_color(out, flare)
+		out += 1
+		for k in 2:
+			_spawn(b_pos - dir3 * (0.8 + 0.55 * float(k)), Vector3(_random.randf() - 0.5, _random.randf() * 0.9, _random.randf() - 0.5), 0.22, 0.14, tint, 2.0)
+	_bolts.visible_instance_count = out
+
+
 func update(dt: float, camera: Camera3D, first_person: bool) -> void:
 	_time += dt
 	_boost_tick -= dt
@@ -337,4 +371,5 @@ func update(dt: float, camera: Camera3D, first_person: bool) -> void:
 	_update_flags(camera,first_person)
 	_update_coins(camera)
 	_update_items(camera)
+	_update_bolts()
 	_update_effects(dt)
