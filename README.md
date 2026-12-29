@@ -2,11 +2,13 @@
 
 Skybolt is a local 3D game for Lucian, age nine. Play on a keyboard and mouse with computer teammates and opponents. There are no accounts, adverts, online opponents or purchases.
 
+For a new mission, follow [How we build and test a learning game](docs/learning-game-workflow.md). It connects learning design, Godot checks and simulated playtests. It includes a participant brief, a review sheet and an example from the classroom.
+
 ## Desktop edition · Godot 4.8
 
 Read the [desktop play guide](docs/desktop.md) for a gentle first trip, controls and rules. The 4v4 flag course spans 1.6 km between bases. Zombie Run covers 3.6 km through 18 districts. Generate a world or return by number. Choose Free roam to explore without rivals. Use **V** to switch first and third person, **E** to pause for a puzzle and **M** for the map.
 
-The [visual classroom](docs/visual-learning.md) opens all 198 puzzles with a model. Try English → Sound tiles, Year 3 Maths → Build arrays or Year 4 Maths → Same amount. The game includes 21 spoken words for spelling practice.
+The [visual classroom](docs/visual-learning.md) opens all 198 puzzles with a model. Try English → Sound tiles, Year 3 Maths → Build arrays or Year 4 Maths → Same amount. Each prompt has an offline AI recording. Replay it with **Hear question**. Spelling practice adds 21 spoken words and six **Sound it out** recordings. See the [audio guide](docs/audio.md) for what the device voice can read.
 
 Open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press F5. The project includes its question bank and assets. To build releases from source use the matching 4.8 stable export templates, Bash, Node 22.18+ and Python 3. Set GODOT to the editor executable if it is not called godot.
 
@@ -36,7 +38,7 @@ GODOT=godot npm run bank:build
 npm run bank:test
 ```
 
-The build produces **build/Question-library.html** for offline browsing and **build/Question-bank.zip** for another game. The pack includes the question data, 457 visual steps, 21 spoken words, teaching guide, filter and validation helpers, and a viewer that can be rebuilt with Node alone. The export draws the models without opening a player profile. The browser test requires Playwright Chromium and exercises both viewers, word playback, the filtered download and adding another year to a temporary copy.
+The build produces **build/Question-library.html** for offline browsing and **build/Question-bank.zip** for another game. The pack includes the question data, 457 visual steps, 198 narrated prompts, 21 spoken words, six sound-out clips, two guides, filter and validation helpers, and a viewer that can be rebuilt with Node alone. The export draws the models without opening a player profile. The browser test requires Playwright Chromium and exercises both viewers, word playback, the filtered download and adding another year to a temporary copy.
 
 ## Earlier browser edition
 
@@ -82,7 +84,7 @@ The [classroom guide](docs/learning.md) explains the 180 questions and the answe
 
 Boost time stops while you think. Unused seconds carry over between completed rounds and when leaving through the pause menu. Earn five coins and 20 XP per puzzle. Open Lucian’s portrait to choose a scarf or see the last 12 puzzle results. The practice log distinguishes first tries, examples, hints and retries. Ask which clue helped. A first try can also be a lucky guess.
 
-Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The built-in announcer and instrumental music are generated recordings that play offline. The optional **Listen** button uses browser speech synthesis when available. Voice availability and pronunciation depend on the device. Some systems need a downloaded voice or a connection for this feature.
+Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The music, announcer and all 180 question prompts play from recordings inside the file. With voice on, the prompt plays on opening. Use **Question** for a replay. The optional **Choices** and clue buttons use browser speech synthesis if available. Depending on your device, this extra help may need a downloaded voice or a connection.
 
 ### Develop
 

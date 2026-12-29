@@ -163,9 +163,13 @@ const READ_FRACTIONS := {
 	"6/8":"six eighths"
 }
 
-func narration() -> String:
+func narration(index := -1) -> String:
 	var result := ""
-	for part in reading_parts():
+	var parts := reading_parts()
+	for i in parts.size():
+		if index >= 0 and index != i:
+			continue
+		var part := parts[i]
 		result += part.label + ". " + part.text + ". "
 	for fraction in READ_FRACTIONS:
 		result = result.replace(fraction,READ_FRACTIONS[fraction])

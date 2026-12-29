@@ -49,6 +49,74 @@ func frame(label: String):
 		var image = root.get_texture().get_image()
 		check(image.save_jpg(folder.path_join(label+".jpg"),0.94)==OK,"Save "+label)
 
+func narration_controls() -> void:
+	# In-memory aliases of existing announcer clips exercise every branch
+	# even when a test build ships with no optional recordings.
+	var voice = app.audio
+	var j = app.journal
+	var q: Dictionary = j.bank.filter(func(item): return item.id == "e3-tile-1")[0].duplicate()
+	q.id = "test-audio"
+	q.target = "chip"
+	q.correct = 0
+	j.question = q
+	j.task = {"order":[0,1,2],"missed":[],"support":"Solo","preview":-1,"show":""}
+	voice.prompt_texts[q.id] = q.prompt
+	app.open_puzzle()
+	check(not voice.prompt_clip and not voice.blend_clip and voice.speaker.stream==voice.clips.chip,"Missing files keep the target available")
+	var prompt: AudioStream = voice.clips.shield.duplicate()
+	var blend: AudioStream = voice.clips.jump.duplicate()
+	prompt.take_over_path("res://assets/questions/test-audio.mp3")
+	blend.take_over_path("res://assets/blends/chip.mp3")
+	voice.prompt_texts[q.id] = "Previous wording"
+	app.open_puzzle()
+	check(not voice.prompt_clip and voice.speaker.stream==voice.clips.chip,"Stale prompt is silent")
+	voice.prompt_texts[q.id] = q.prompt
+	app.open_puzzle()
+	check(voice.speaker.stream==prompt and voice.following_word=="chip","Open starts prompt before spelling target")
+	voice.speaker.finished.emit()
+	check(voice.speaker.stream==voice.clips.chip and voice.following_word.is_empty(),"Target follows finished prompt")
+	await process_frame
+	await process_frame
+	var targets: Dictionary = app.ui.targets
+	check(targets.has("hear_question") and targets.has("sound_out"),"Both narration controls visible")
+	for key_name in ["hear_question","sound_out"]:
+		for other in targets:
+			if key_name!=other and targets.has(key_name):
+				check(not targets[key_name].intersects(targets[other]),key_name+" clear of "+other)
+	app.action("hear_question")
+	check(voice.speaker.stream==prompt,"Question replay")
+	app.action("sound_out")
+	check(voice.speaker.stream==blend and voice.following_word.is_empty(),"Sound out cancels the queued word")
+	app.action("hear_question")
+	key(KEY_3)
+	voice.speaker.finished.emit()
+	check(voice.speaker.stream==voice.clips.ship and j.task.preview==2,"Preview cannot be interrupted by a previous target")
+	app.action("hear_question")
+	app.action("topics")
+	check(not voice.speaker.playing and voice.following_word.is_empty(),"Topic picker stops the prompt")
+	app.back()
+	app.action("Hint")
+	app.action("Listen")
+	app.action("hear_question")
+	check(voice.speaker.stream==prompt,"Reading cards can replay the recording")
+	key(KEY_RIGHT)
+	check(not voice.speaker.playing and j.narration(1).contains(q.hint) and not j.narration(1).contains(q.prompt),"Clue card has only the current clue")
+	app.back()
+	for pref in ["voice","muted"]:
+		app.action("hear_question")
+		app.action(pref)
+		app.action("sound_out")
+		app.action("hear_question")
+		await process_frame
+		await process_frame
+		check(not voice.speaker.playing and voice.following_word.is_empty(),pref+" silences scheduled and requested audio")
+		check(not targets.has("hear_question") and not targets.has("sound_out") and targets.has("Listen"),pref+" keeps the reading cards")
+		app.action(pref)
+	app.action("hear_question")
+	app.back()
+	check(not voice.speaker.playing and voice.following_word.is_empty(),"Leaving the puzzle ends narration")
+	voice.prompt_texts.erase(q.id)
+
 func exercise():
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
@@ -58,6 +126,8 @@ func exercise():
 	app.classroom()
 	var seen := {}
 	var words := {}
+	var prompts := 0
+	var blends := 0
 	for year in [3,4]:
 		j.data.year = year
 		for subject in j.POWERS:
@@ -74,12 +144,26 @@ func exercise():
 					var correct := int(q.correct)
 					var wrong := (correct+1)%3
 					var count: int = j.data.solved
+					var recorded: bool = app.audio.prompt_texts.has(q.id)
+					if recorded:
+						prompts += 1
+						var prompt = app.audio.prompt_clip
+						check(prompt and prompt.resource_path=="res://assets/questions/"+q.id+".mp3" and prompt.get_length()>0,q.id+" prompt recording")
+						check(app.audio.speaker.stream==prompt and app.audio.speaker.playing,q.id+" prompt plays on open")
 					await frame(q.id)
 					check(app.ui.targets.has("answer2"),"Three choices for "+q.id)
 					if q.id.begins_with("m4-link-"):
 						check(not j.narration().contains("/"),q.id+" speak the fractions")
 						check(q.choices[int(q.correct)]==["1/2","1/3","3/4"][k],q.id+" equivalent fraction")
+					check(app.ui.targets.has("hear_question")==recorded,q.id+" prompt availability")
+					var blend_path := "res://assets/blends/%s.mp3" % j.target_word()
+					check(app.ui.targets.has("sound_out")==ResourceLoader.exists(blend_path),q.id+" blend availability")
+					if app.audio.blend_clip:
+						blends += 1
+						app.action("sound_out")
+						check(j.is_tiles() and app.audio.speaker.stream.resource_path==blend_path,q.id+" blend playback")
 					if not j.target_word().is_empty():
+						app.action("hear_word")
 						var clip = app.audio.speaker.stream
 						check(clip.resource_path.ends_with("/"+j.target_word()+".wav"),q.id+" target recording")
 						check(j.reading_parts().size()==1,q.id+" do not speak fragments or misspellings")
@@ -139,6 +223,8 @@ func exercise():
 	j.data.history = j.data.history.filter(func(row): return not row.id.begins_with("m4-percent-"))
 	j.begin("speed")
 	check(not j.question.get("bonus",false),"Bonus stays optional after regular practice")
+	check(prompts==app.audio.prompt_texts.size(),"All prompt recordings reachable")
+	await narration_controls()
 	app.action("muted")
 	for sound in app.audio.mixer:
 		sound.stop()
@@ -146,5 +232,5 @@ func exercise():
 	app.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(Journal.save_path)
-	print("Skybolt visual classroom: %d puzzles, %d recordings, %d checks, %d failures." % [seen.size(),words.size(),checks,errors])
+	print("Skybolt classroom: %d puzzles, %d prompts, %d blends, %d words, %d checks, %d failures." % [seen.size(),prompts,blends,words.size(),checks,errors])
 	quit(1 if errors else 0)

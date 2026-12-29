@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -13,6 +13,11 @@ const dir = join(work, 'Question-bank')
 const browser = await chromium.launch()
 try {
   execFileSync('python3', ['-m', 'zipfile', '-e', 'build/Question-bank.zip', work])
+  const workflow = readFileSync(join(dir, 'learning-game-workflow.md'), 'utf8')
+  assert.equal(workflow, readFileSync('docs/learning-game-workflow.md', 'utf8'))
+  for (const [, path] of workflow.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
+    assert.deepEqual(readFileSync(join(dir, path)), readFileSync(join('docs', path)))
+  }
   const file = join(dir, 'bank.json')
   const bank = JSON.parse(readFileSync(file, 'utf8'))
   validate(bank, { requireBoards: true })
@@ -20,10 +25,28 @@ try {
   const frames = items.flatMap((q) => q.boards)
   const audio = new Set(frames.map((f) => f.audio).filter(Boolean))
   const raw = JSON.parse(readFileSync('question-bank/bank.json', 'utf8'))
+  const manifest = 'godot/assets/questions/manifest.json'
+  const prompts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}
   for (const topic of raw.topics) {
-    for (const q of topic.items) q.boards ??= items.find((i) => i.id === q.id).boards
+    for (const q of topic.items) {
+      if (q.boards) continue
+      q.boards = items.find((i) => i.id === q.id).boards
+      const narration = 'questions/' + q.id + '.mp3'
+      const blend = 'blends/' + q.target + '.mp3'
+      if (prompts[q.id] === q.prompt && existsSync('godot/assets/' + narration)) q.narration = narration
+      if (q.tiles && existsSync('godot/assets/' + blend)) q.blend = blend
+      for (const path of [q.narration, q.blend]) {
+        if (path) assert.deepEqual(readFileSync(join(dir, path)), readFileSync('godot/assets/' + path))
+      }
+    }
   }
   assert.deepEqual(bank, raw)
+  const unsafe = structuredClone(bank)
+  unsafe.topics[0].items[0].narration = '../wrong.mp3'
+  assert.throws(() => validate(unsafe), /narration/)
+  delete unsafe.topics[0].items[0].narration
+  unsafe.topics.find((t) => t.id === 'm3-array').items[0].blend = 'blends/m3-array-1.mp3'
+  assert.throws(() => validate(unsafe), /blend/)
   const page = await browser.newPage({ offline: true })
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
@@ -38,8 +61,31 @@ try {
       await id('board').evaluate((img) => img.decode())
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     }
+    for (const [field, button] of [
+      ['narration', 'narrate'],
+      ['blend', 'blend'],
+    ]) {
+      const t = bank.topics.find((t) => !t.bonus && t.items.some((q) => q[field]))
+      if (!t) continue
+      await id('topic').selectOption(t.id)
+      const n = t.items.findIndex((q) => q[field])
+      for (let i = 0; i < n; i++) await id('next').click()
+      await id(button).click()
+      await page.waitForFunction(
+        (path) => voice.getAttribute('src') === source(path) && voice.currentTime > 0,
+        t.items[n][field],
+      )
+      await id(button).click()
+      assert.equal(await page.evaluate(() => voice.paused), true)
+      await id(button).click()
+      await id('reset').click()
+      assert.equal(await page.evaluate(() => voice.paused), true)
+    }
     await id('topic').selectOption('e3-tile')
+    if (await id('narrate').isVisible()) await id('narrate').click()
     await id('options').getByText('ch', { exact: true }).click()
+    assert.equal(await id('narrate').getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.evaluate(() => voice.getAttribute('src') === source(question.boards[1].audio)), true)
     await page.waitForFunction(() => voice.currentTime > 0)
     assert.match(await id('result').innerText(), /chip/)
     await id('options').getByText('sh', { exact: true }).click()
@@ -73,15 +119,28 @@ try {
     await id('reset').click()
     assert.equal(await id('count').innerText(), select(bank).topics.flatMap((t) => t.items).length + ' questions')
     await page.evaluate(async () => {
+      const clips = new Set()
       for (const { items } of bank.topics)
-        for (const { boards } of items) {
+        for (const { boards, narration, blend } of items) {
+          if (narration) clips.add(narration)
+          if (blend) clips.add(blend)
           for (const frame of boards) {
+            if (frame.audio) clips.add(frame.audio)
             const image = new Image()
             image.src = source(frame.image)
             await image.decode()
             if (!image.naturalWidth || !image.naturalHeight) throw new Error(frame.image)
           }
         }
+      const sample = new Audio()
+      for (const path of clips) {
+        await new Promise((resolve, reject) => {
+          sample.onloadedmetadata = () =>
+            Number.isFinite(sample.duration) && sample.duration > 0 ? resolve() : reject(new Error(path))
+          sample.onerror = () => reject(new Error(path))
+          sample.src = source(path)
+        })
+      }
     })
   }
   // An extracted pack can grow without the game or its existing three-item topics.
@@ -91,6 +150,8 @@ try {
   topic.items = topic.items.slice(0, 1)
   const q = topic.items[0]
   q.id = 'future-groups-1'
+  delete q.narration
+  delete q.blend
   q.boards.forEach((f, i) => {
     const image = 'boards/' + q.id + '-' + i + '.webp'
     copyFileSync(join(dir, f.image), join(dir, image))
@@ -102,6 +163,8 @@ try {
   await page.goto(pathToFileURL(join(dir, 'Question-library.html')).href)
   await id('year').selectOption('5')
   assert.equal(await id('count').innerText(), '1 question')
+  assert.equal(await id('narrate').isVisible(), false)
+  assert.equal(await id('blend').isVisible(), false)
   await id('board').evaluate((img) => img.decode())
   assert.deepEqual(errors, [])
   console.log(
@@ -111,7 +174,11 @@ try {
       frames.length +
       ' images, ' +
       audio.size +
-      ' words, export and future-year rebuild passed.',
+      ' words, ' +
+      items.filter((q) => q.narration).length +
+      ' prompts, ' +
+      items.filter((q) => q.blend).length +
+      ' sound-out clips, export and future-year rebuild passed.',
   )
 } finally {
   await browser.close()

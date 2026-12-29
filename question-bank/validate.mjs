@@ -36,6 +36,9 @@ export function validate(bank, { requireBoards = false } = {}) {
         q.id + ' needs three distinct choices',
       )
       check([0, 1, 2].includes(q.correct), q.id + ' answer key')
+      if (q.narration !== undefined) check(q.narration === 'questions/' + q.id + '.mp3', q.id + ' narration')
+      if (q.blend !== undefined)
+        check(q.tiles && /^[a-z]+$/.test(q.target) && q.blend === 'blends/' + q.target + '.mp3', q.id + ' blend')
       if (q.tiles !== undefined) {
         check(
           Array.isArray(q.tiles) && q.tiles.every(text) && q.tiles.filter((t) => t === '_').length === 1,

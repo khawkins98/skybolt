@@ -1,3 +1,12 @@
+import type { Question } from './questions'
+
+const narration: Record<string, { prompt: string; url: string }> = import.meta.env.QUESTION_NARRATION
+
+export function questionRecording(question: Question) {
+  const clip = narration[question.id]
+  return clip?.prompt === question.prompt ? clip.url : undefined
+}
+
 const paths = {
   music: './audio/music.mp3',
   welcome: './audio/welcome.mp3',
@@ -42,11 +51,14 @@ export function audio(prefs: AudioPrefs) {
     vo.pause()
     window.speechSynthesis?.cancel()
   }
-  function say(line: Line) {
-    if (prefs.muted || !prefs.voice) return
+  function playRecording(src: string) {
+    if (prefs.muted || !prefs.voice || document.hidden) return
     stop()
-    vo.src = paths[line]
+    vo.src = src
     void vo.play().catch(() => {})
+  }
+  function say(line: Line) {
+    playRecording(paths[line])
   }
   function speak(text: string) {
     stop()
@@ -91,6 +103,7 @@ export function audio(prefs: AudioPrefs) {
     unlock,
     stop,
     say,
+    playRecording,
     speak,
     fx,
     duck(v: boolean) {

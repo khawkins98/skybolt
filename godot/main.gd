@@ -43,6 +43,7 @@ var frozen_round := false
 var return_page := "lobby"
 var reading_parts: Array[Dictionary] = []
 var reading_index := 0
+var missing_reader := false
 var last_click_page := ""
 var seed_input := ""
 var practice_count := 0
@@ -264,6 +265,7 @@ func back() -> void:
 			audio.stop()
 			change(return_page)
 		"topics","read":
+			audio.stop()
 			change("question")
 		"quit":
 			change("pause")
@@ -275,9 +277,9 @@ func back() -> void:
 			change("lobby")
 
 func open_puzzle():
-	audio.stop()
+	audio.prepare_question(journal.question)
 	change("question")
-	audio.pronounce(journal.target_word())
+	audio.hear_question(journal.target_word())
 
 func submit(slot: int):
 	if state != "question" or slot < 0 or journal.task.missed.has(slot):
@@ -316,7 +318,10 @@ func action(id: String):
 			change("lobby")
 		"close","resume","dismiss":
 			back()
-		"controls","locker","pause","settings","quit","topics":
+		"controls","locker","pause","settings","quit":
+			change(id)
+		"topics":
+			audio.stop()
 			change(id)
 		"worlds":
 			seed_input = ""
@@ -358,6 +363,10 @@ func action(id: String):
 			journal.task.step += 1
 			if journal.task.support == "Solo":
 				journal.task.support = "Model"
+		"hear_question":
+			audio.hear_question(journal.target_word())
+		"sound_out":
+			audio.sound_out()
 		"hear_word":
 			audio.pronounce(journal.target_word())
 		"hear_mine":
@@ -369,14 +378,21 @@ func action(id: String):
 			journal.help(id)
 			audio.stop()
 		"Listen":
-			if not audio.read(journal.narration()):
-				reading_parts = journal.reading_parts()
-				reading_index = 0
-				change("read")
+			audio.stop()
+			reading_parts = journal.reading_parts()
+			reading_index = 0
+			missing_reader = false
+			change("read")
+		"read_part":
+			if not audio.read(journal.narration(reading_index)):
+				missing_reader = true
+				ui.selected = "next_part"
 		"prev_part":
+			audio.stop()
 			reading_index = maxi(0,reading_index-1)
 			ui.selected = "next_part"
 		"next_part":
+			audio.stop()
 			if reading_index + 1 == reading_parts.size():
 				back()
 			else:

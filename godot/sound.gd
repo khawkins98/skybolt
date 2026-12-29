@@ -1,5 +1,7 @@
 extends Node
 
+const PROMPT_MANIFEST := "res://assets/questions/manifest.json"
+
 var settings: Dictionary
 var music := AudioStreamPlayer.new()
 var speaker := AudioStreamPlayer.new()
@@ -9,6 +11,10 @@ var effects := {}
 var clips := {}
 var reader := ""
 var quiet := false
+var prompt_texts: Dictionary = {}
+var prompt_clip: AudioStream
+var blend_clip: AudioStream
+var following_word := ""
 
 func setup(profile: Dictionary):
 	settings = profile
@@ -16,6 +22,11 @@ func setup(profile: Dictionary):
 		clips[key] = load("res://assets/audio/"+key+".mp3")
 	add_child(music)
 	add_child(speaker)
+	speaker.finished.connect(_after_clip)
+	if FileAccess.file_exists(PROMPT_MANIFEST):
+		var texts: Variant = JSON.parse_string(FileAccess.get_file_as_string(PROMPT_MANIFEST))
+		if texts is Dictionary:
+			prompt_texts = texts
 	music.stream = clips.music
 	music.stream.loop = true
 	speaker.volume_db = -0.5
@@ -57,16 +68,54 @@ func sync(dim: bool):
 		stop()
 
 func stop():
+	following_word = ""
 	speaker.stop()
 	if reader != "":
 		DisplayServer.tts_stop()
 
-func say(key: String):
-	if settings.muted or not settings.voice or not clips.has(key):
+# Keep just the active puzzle's two optional recordings in memory.
+# A changed prompt must never play the old wording, even with a stable ID.
+func prepare_question(question: Dictionary) -> void:
+	stop()
+	prompt_clip = null
+	blend_clip = null
+	if prompt_texts.get(question.id) == question.prompt:
+		prompt_clip = _recording("questions",question.id)
+	if question.has("tiles"):
+		blend_clip = _recording("blends",question.target)
+
+func _recording(folder: String, id: String) -> AudioStream:
+	var path := "res://assets/%s/%s.mp3" % [folder,id]
+	if ResourceLoader.exists(path):
+		return load(path) as AudioStream
+	return null
+
+func _play(clip: AudioStream, then_word := "") -> void:
+	if not clip or settings.muted or not settings.voice:
 		return
 	stop()
-	speaker.stream = clips[key]
+	following_word = then_word
+	speaker.stream = clip
 	speaker.play()
+
+func _after_clip() -> void:
+	# A preview, menu change or mute clears the pending target in stop().
+	var word := following_word
+	following_word = ""
+	if not word.is_empty():
+		pronounce(word)
+
+func hear_question(target: String) -> void:
+	if prompt_clip:
+		_play(prompt_clip,target)
+	else:
+		pronounce(target)
+
+func sound_out() -> void:
+	_play(blend_clip)
+
+func say(key: String):
+	_play(clips.get(key))
 
 func pronounce(word: String) -> void:
 	if word.is_empty() or settings.muted or not settings.voice:

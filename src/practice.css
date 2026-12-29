@@ -26,3 +26,7 @@
   outline: 0.14rem solid white;
   outline-offset: 0.14rem;
 }
+/* Keep all five quiz controls together when a clue is open. */
+.quiz .smallbtns:has(#read-more) .panelbtn {
+  padding-inline: 0.48em;
+}

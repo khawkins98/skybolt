@@ -21,8 +21,20 @@ The original instrumental `music.mp3` combines mallet percussion, syncopated bas
 
 All files decode at 48 kHz. A reference mix with speech gain at 0.95 and music at 0.32 leaves room for effects. The exported calls, instrumental, loop seam and reference mix were checked by ear. Decoded sample counts match the edited masters.
 
-## Desktop spelling
+## Recorded questions
 
-The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound using the announcer voice. Each utterance was split in silence, levelled, faded at its boundaries and checked by ear. The six tile puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of running, stopped and admitted. Incorrect variants never go to the speech engine. The clips play whole words. Isolated letter sounds are not recorded.
+The desktop game and both portable viewers include 198 offline prompt recordings, about 21 minutes in all. The earlier browser game embeds the 180 prompts it uses. OpenAI Sound generated the voices from timed scripts. The narrator varies across takes. We wrote out fractions, times and units for the spoken version and used “blank” for a missing word. We listened to the takes, split them in silent gaps and levelled and faded each clip. The question files are 32 kHz mono MP3s at 80 kbps.
 
-The separate Listen action uses an available English system voice for questions, clues and suitable choices. It expands fractional notation before speaking. The built-in word clips work without system speech. Voice and mute settings apply to both.
+With voice enabled, each game plays the question once when it opens. The desktop **Hear question** and browser **Question** buttons replay it. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
+
+The desktop **Read together** cards include any open clue and the remaining choices. On these extra cards **Read with device voice** requests an English system voice. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
+
+## Spelling
+
+The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound. Each utterance was split in silence, levelled, faded and checked by ear. The six Sound tiles puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of *running*, *stopped* and *admitted*.
+
+The six **Sound it out** MP3s in [godot/assets/blends](../godot/assets/blends/) model *ship*, *hat*, *bug*, *boat*, *light* and *shop*. Each plays three separated sounds followed by the natural word. We edited sounds from a dedicated AI phonics take and from the recorded words, including the short vowel of *ship*. The cues are fixed recordings for these words. They are supplementary practice, and have not been evaluated by a phonics teacher or a child. They are 32 kHz mono at 96 kbps.
+
+## Maintaining the library
+
+The [prompt manifest](../godot/assets/questions/manifest.json) pairs question IDs with the exact displayed wording. The game and pack builders skip a mismatched recording. The release check rejects incomplete sets. The target word determines the sound-out filename, so a change from *ship* to *shop* also changes the recording. Follow the [bank guide](../question-bank/README.md) to replace recordings or extend a portable pack.

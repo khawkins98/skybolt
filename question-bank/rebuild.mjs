@@ -8,22 +8,42 @@ const read = (path) => readFileSync(file(path), 'utf8')
 const bank = JSON.parse(read('bank.json'))
 validate(bank, { requireBoards: true })
 
+function hasMp3Frame(bytes) {
+  // FFmpeg normally writes an ID3v2 tag before the first MPEG Layer III
+  // frame. Its four size bytes each hold seven bits.
+  let start = 0
+  if (bytes.toString('ascii', 0, 3) === 'ID3') {
+    start = 10 + bytes.subarray(6, 10).reduce((size, byte) => size * 128 + byte, 0)
+  }
+  if (start + 4 > bytes.length) return false
+  const header = bytes.readUInt16BE(start)
+  const rates = bytes[start + 2]
+  return (
+    (header & 0xffe6) === 0xffe2 && (header & 0x18) !== 0x08 && (rates & 0xf0) !== 0xf0 && (rates & 0x0c) !== 0x0c
+  )
+}
+
 const media = {}
+function include(path) {
+  if (!path || media[path]) return
+  const bytes = readFileSync(file(path))
+  const image = path.endsWith('.webp')
+  const mp3 = path.endsWith('.mp3')
+  const valid = mp3
+    ? hasMp3Frame(bytes)
+    : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === (image ? 'WEBP' : 'WAVE')
+  if (bytes.length < 44 || !valid) throw new Error('Bad asset ' + path)
+  const type = mp3 ? 'audio/mpeg' : image ? 'image/webp' : 'audio/wav'
+  media[path] = 'data:' + type + ';base64,' + bytes.toString('base64')
+}
+
 for (const topic of bank.topics) {
   for (const q of topic.items) {
+    include(q.narration)
+    include(q.blend)
     for (const frame of q.boards) {
-      for (const path of [frame.image, frame.audio]) {
-        if (!path || media[path]) continue
-        const bytes = readFileSync(file(path))
-        const image = path.endsWith('.webp')
-        if (
-          bytes.length < 44 ||
-          bytes.toString('ascii', 0, 4) !== 'RIFF' ||
-          bytes.toString('ascii', 8, 12) !== (image ? 'WEBP' : 'WAVE')
-        )
-          throw new Error('Bad asset ' + path)
-        media[path] = 'data:' + (image ? 'image/webp' : 'audio/wav') + ';base64,' + bytes.toString('base64')
-      }
+      include(frame.image)
+      include(frame.audio)
     }
   }
 }

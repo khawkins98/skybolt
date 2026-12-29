@@ -1,6 +1,7 @@
 import './practice.css'
 import { nextQuestion } from './practice'
 import { questions } from './questions'
+import { questionRecording } from './sound'
 import type { Buff } from './match'
 import {
   save,
@@ -77,7 +78,7 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
       })
     on('exit', leave)
   }
-  function ask(k: Buff) {
+  function ask(k: Buff, opening = true) {
     const bank = questions.filter((q) => q.subject === subject[k] && q.year === save.year)
     const key = k + save.year
     const n = save.picks[key] || 0
@@ -94,7 +95,19 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
       sfx.stop()
       choose()
     }
-    const canSpeak = 'speechSynthesis' in window && !save.muted && save.voice
+    const voice = !save.muted && save.voice
+    const recording = voice ? questionRecording(q) : undefined
+    const canSpeak = voice && Boolean(window.speechSynthesis)
+    // Keep misspellings out of the system reader. Follow the visible numbering,
+    // even when a rejected choice is no longer available.
+    const spellings = q.id.startsWith('e4-spell-')
+    const extra = [
+      show === 'model' ? q.example : show ? q.hint : '',
+      ...order.map((idx, slot) =>
+        miss.has(idx) || spellings ? '' : 'Choice ' + (slot + 1) + '. ' + q.choices[idx],
+      ),
+    ].filter(Boolean)
+    const extraLabel = !show ? 'Choices' : spellings ? 'Read clue' : 'Clue + choices'
     modal(
       icon(k) + subject[k],
       `
@@ -111,7 +124,8 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
       ${show ? `<p class="hint" role="status"><b>${show === 'model' ? 'Try this example. ' : miss.size ? 'Try again. ' : 'Hint. '}</b>${safe(show === 'model' ? q.example : q.hint)}</p>` : ''}
       <div class="row smallbtns">
         ${button('change', 'Back', 'back')}
-        ${canSpeak ? button('read', 'Listen', 'sound') : ''}
+        ${recording || canSpeak ? button('read', recording ? 'Question' : 'Listen', 'sound') : ''}
+        ${recording && canSpeak && extra.length ? button('read-more', extraLabel, 'hear') : ''}
         ${button('model', 'Example', 'book')}
         ${button('hint', 'Hint', 'hint')}
       </div>`,
@@ -125,26 +139,28 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
       $('topic').focus({ preventScroll: true })
     }
     on('change', next)
-    if (canSpeak)
-      on('read', () => {
-        const text = [
-          q.prompt,
-          ...order.map((i) => q.choices[i]),
-          show === 'model' ? q.example : show ? q.hint : '',
-        ].join('. ')
-        sfx.speak(
-          text
-            .replaceAll('×', ' times ')
-            .replaceAll('÷', ' divided by ')
-            .replaceAll('___', ' blank ')
-            .replaceAll('−', ' minus '),
-        )
-      })
+    const read = (parts: string[]) =>
+      sfx.speak(
+        parts
+          .join('. ')
+          .replaceAll('×', ' times ')
+          .replaceAll('÷', ' divided by ')
+          .replaceAll('___', ' blank ')
+          .replaceAll('−', ' minus '),
+      )
+    if (recording) {
+      if (opening) sfx.playRecording(recording)
+      on('read', () => sfx.playRecording(recording))
+      if (canSpeak && extra.length) on('read-more', () => read(extra))
+    } else if (canSpeak) {
+      on('read', () => read([q.prompt, ...extra]))
+    }
     for (const h of ['model', 'hint'] as const)
       on(h, () => {
+        sfx.stop()
         task.show = task.show === h ? null : h
         if (task.help === 'solo' || task.help === 'model') task.help = h
-        ask(k)
+        ask(k, false)
       })
     order.forEach((idx, i) =>
       on('a' + i, () => {
@@ -156,7 +172,7 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
           task.show = miss.size === 1 ? 'hint' : 'model'
           sfx.fx('retry')
           if (miss.size === 1) sfx.say('retry')
-          ask(k)
+          ask(k, false)
           return
         }
         pending.delete(q.id)

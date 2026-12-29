@@ -211,6 +211,27 @@
         border-radius: 20px;
         padding: 3px 11px;
       }
+      .question-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      #narrate {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 12px;
+        color: var(--sea);
+        border-color: var(--sea);
+        font-size: 14px;
+      }
+      #narrate[aria-pressed='true'],
+      #blend[aria-pressed='true'] {
+        color: white;
+        background: var(--sea);
+      }
       #prompt {
         margin-top: 11px;
         font-size: 18px;
@@ -433,13 +454,33 @@
           <div class="picture">
             <img id="board" width="620" alt="" />
             <div class="actions">
-              <button id="advance" class="primary"></button><button id="hear">Hear target</button
-              ><button id="mine">Hear my word</button>
+              <button id="advance" class="primary"></button>
+              <button id="hear">Hear target</button>
+              <button id="blend" aria-pressed="false">Sound it out</button>
+              <button id="mine">Hear my word</button>
             </div>
           </div>
           <section class="quiz">
             <div class="meta"><span id="category"></span><span class="tag" id="difficulty"></span></div>
-            <h2 id="heading"></h2>
+            <div class="question-title">
+              <h2 id="heading"></h2>
+              <button id="narrate" aria-pressed="false">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12" />
+                </svg>
+                <span>Hear question</span>
+              </button>
+            </div>
             <p id="prompt"></p>
             <div id="options"></div>
             <button class="primary" id="check">Check word</button>
@@ -496,6 +537,9 @@
       const source = (path) => media[path] || path
       el('bonus').parentElement.hidden = !bank.topics.some((t) => t.bonus)
       const voice = new Audio()
+      let playing = ''
+      const audioLabel = { narrate: 'Hear question', blend: 'Sound it out' }
+      voice.onended = stopVoice
       let selection, entries, entry, question, index, step, picked
       for (const name of [...new Set(bank.topics.map((t) => t.subject))].sort()) add('subject', name, name)
       for (const year of [...new Set(bank.topics.map((t) => t.year))].sort((a, b) => a - b))
@@ -526,7 +570,7 @@
       }
 
       function openQuestion(i) {
-        voice.pause()
+        stopVoice()
         index = i
         step = 0
         picked = -1
@@ -561,7 +605,7 @@
               step = n + 1
               draw()
               text('result', 'You made “' + previewWord(q, n) + '”. Try a different tile or check your word.')
-              play(step)
+              play(q.boards[step].audio)
             } else check()
           }
           options.append(button)
@@ -577,19 +621,42 @@
         el('board').alt = entry.name + ' model, step ' + (step + 1) + '. ' + entry.goal
         show('advance', !!frame.action)
         text('advance', frame.action || '')
+        show('narrate', !!q.narration)
+        show('blend', !!q.blend)
         show('hear', !!q.boards[0].audio)
         show('mine', !!q.tiles && step > 0)
         show('check', !!q.tiles && step > 0)
       }
 
-      function play(n) {
-        voice.src = source(question.boards[n].audio)
+      function audioButton(id, active) {
+        const button = el(id)
+        button.setAttribute('aria-pressed', String(active))
+        const label = button.querySelector('span') || button
+        label.textContent = active ? 'Stop audio' : audioLabel[id]
+      }
+
+      function stopVoice() {
+        voice.pause()
+        if (playing) audioButton(playing, false)
+        playing = ''
+      }
+
+      function play(path, id = '') {
+        const wasPlaying = id && playing === id
+        stopVoice()
+        if (wasPlaying) return
+        playing = id
+        if (id) audioButton(id, true)
+        voice.src = source(path)
         voice.play().catch((err) => {
-          if (err.name !== 'AbortError') text('result', 'Sound unavailable. Use the picture and the letters.')
+          if (err.name === 'AbortError' || playing !== id) return
+          stopVoice()
+          text('result', 'Sound unavailable. Use the picture and the written question.')
         })
       }
 
       function check() {
+        stopVoice()
         text(
           'result',
           picked === question.correct ? 'That fits. ' + question.why : 'Try this clue. ' + question.hint,
@@ -609,8 +676,10 @@
         draw()
       }
       el('check').onclick = check
-      el('hear').onclick = () => play(0)
-      el('mine').onclick = () => play(step)
+      el('narrate').onclick = () => play(question.narration, 'narrate')
+      el('blend').onclick = () => play(question.blend, 'blend')
+      el('hear').onclick = () => play(question.boards[0].audio)
+      el('mine').onclick = () => play(question.boards[step].audio)
       el('download').onclick = () => {
         const link = document.createElement('a')
         link.download = 'questions-' + entries.length + '.json'

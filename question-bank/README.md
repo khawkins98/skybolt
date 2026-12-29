@@ -1,8 +1,18 @@
 # Visual question bank
 
-Unzip the pack and open **index.html** in a browser. It works offline. Choose a year, subject, topic and upper challenge level. Select a tile to hear the word, advance a model to explore it or open the teaching notes to see the answer and a follow-up. **Save selection** writes a smaller JSON bank. Keep the two asset folders alongside that file. Nothing connects to a learner account.
+Unzip the pack and open **index.html** in a browser. Choose a year, subject, topic and upper challenge level. Advance a model to explore it or open the teaching notes to see the answer and a follow-up. The viewer works offline without a learner account.
 
-The standalone **Question-library.html** has the same viewer with the pictures and audio embedded. The ZIP is the version to use when building a game. The teaching guide is called **teaching-methods.md**. In the Skybolt source tree it is under **docs/**.
+The standalone **Question-library.html** has the same viewer with the pictures and audio embedded. The ZIP is the version to use when building a game. Read **teaching-methods.md** for teaching strategies and **learning-game-workflow.md** for a worked playtest, a participant brief and a release checklist. Both guides are under **docs/** in the Skybolt source tree.
+
+## Listen and compare
+
+Both viewers play local recordings on request. The bank includes 198 question prompts, 21 whole words and six sound-out cues. The voices were generated with OpenAI Sound. The viewers use no browser or system speech. Choices, hints and teaching notes remain in print.
+
+- **Hear question** plays the prompt. Select **Stop audio** to interrupt it. A new clip replaces the previous one. Changing questions or filters stops playback.
+- **Hear target** plays the word to spell. On a Sound tiles question, **Sound it out** plays the three sounds separately, followed by the whole word at natural speed.
+- Select a tile to hear the word you made. Use **Hear my word** and **Hear target** to compare them. Try another tile freely. Select **Check word** when ready. Other questions check your choice immediately.
+
+**Save selection** writes a smaller JSON bank with relative paths. Keep the matching files in **boards/**, **words/**, **questions/** and **blends/** beside that JSON file. Get the media from the ZIP even if you used the standalone viewer to choose the questions.
 
 ## Connect another game
 
@@ -38,11 +48,15 @@ The selection preserves the order of the source and never mutates it. The includ
 | Item `prompt`, `choices`, `correct` | Text, three strings and the zero-based index of the correct string. |
 | Item `hint`, `example`, `why` | A clue, a nearby worked example and the explanation for the answer. |
 | Item `tiles`, `target` | For missing sounds, replace the single underscore with a choice. The target is the complete correct word. Some spelling items have a spoken target without tiles. |
+| Item `narration` | Optional prompt recording at `questions/<id>.mp3`. Use the item ID, for example `questions/m3-array-1.mp3`. |
+| Item `blend` | Optional cue for a tile item at `blends/<target>.mp3`, for example `blends/ship.mp3`. |
 | Item `boards` | In a built pack each frame has a relative WebP `image` and optional WAV `audio`. Display frame 0 on entry. The pictures are 620 × 350. Keep their aspect ratio. |
 
 **Model steps.** The current frame's `action` labels a button. Pressing it advances one frame. After the last frame, wrap to zero. Several questions deliberately share a starting diagram.
 
-**Sound tiles.** For these six items frame 0 is the target picture with a gap. Frame `1 + originalChoiceIndex` shows the attempted word and plays its audio. Let the player compare it with the target on frame 0 before pressing Check. A preview is free. There are 21 whole-word recordings in the release. Individual phonemes are not recorded. For the other three spelling items only the correct spelling has a recording.
+**Sound tiles.** For these six items frame 0 is the target picture with a gap. Frame `1 + originalChoiceIndex` shows the attempted word and plays its audio. The `blend` cue always models the target, even after a different tile is selected. Keep it separate from the preview. For the other three spelling items only the correct spelling has a word recording.
+
+**Check for accidental clues.** A spoken target helps a learner match sounds to letters. Spelling it aloud would give away the answer. Say “blank” for a missing word, listen for pauses that reveal missing punctuation and check that spoken fractions and units match the diagram. Try each problem with and without sound.
 
 ## Adjust the challenge
 
@@ -67,4 +81,14 @@ For a new year you can copy a topic and give it a new ID, a new year number, an 
 
 For a tile item supply the gap and three preview images in answer order. Use `audio` on every frame, with the target on frame zero. The current spelling format accepts lowercase English words and filenames such as `words/ship.wav`. Keep the audio and word in sync. The validator checks structure, IDs and filenames. Check spelling, audio quality and visual accuracy separately.
 
-In the Skybolt repository the same structure lives in **question-bank/bank.json**. The first 198 board sequences are built from Godot at export time. To add a bank-only item there, supply its own `boards` and corresponding **question-bank/boards/** and **question-bank/words/** files. The bank builder includes it without changing either game's release list. Rebuilding the complete pack from the game repository requires Godot. Editing an extracted pack does not.
+When copying an item or changing the wording, remove `narration` and `blend` until the matching recordings are ready. The viewer hides the corresponding buttons. For a new recording, add the MP3 and its relative path before rebuilding. An extracted pack has no prompt manifest. Rebuilding checks the files but cannot tell whether a voice reads old wording. Listen again after each edit. Use recordings you have permission to share and retain any required credits.
+
+## Maintain the Skybolt source
+
+Edit **question-bank/bank.json**. Godot supplies the first 198 board sequences at export time. For a bank-only addition, supply `boards` and any audio fields yourself. Store their files under **question-bank/** using the same relative paths as the ZIP. The bank builder includes the item without changing either game's release list.
+
+For a question with a Godot model, the packager adds the audio fields automatically. Keep the recordings in **godot/assets/**.
+
+1. Save the prompt as `questions/<id>.mp3`. Once checked, set that item's key in `questions/manifest.json` to the exact `prompt` string from the bank, including punctuation. The packager skips a missing file or mismatched entry. After a wording change, replace the recording before updating the entry.
+2. Keep any tile cue in `blends/<target>.mp3`. The packager checks for that file independently. Changing the target selects a different cue. Check the target and each preview against `words/<word>.wav`.
+3. Run `npm run bank:sync`, then `npm run bank:build` with Godot and a display. Run `npm run bank:test` to check both offline viewers. Review the rebuilt questions by ear as well.

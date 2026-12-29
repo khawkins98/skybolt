@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { previewWord } from '../question-bank/select.mjs'
@@ -10,6 +10,8 @@ const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const bank = read('question-bank/bank.json')
 const index = new Map(Object.entries(read(join(boards, 'index.json'))))
 const pack = join(output, 'Question-bank')
+const manifestPath = 'godot/assets/questions/manifest.json'
+const prompts = existsSync(manifestPath) ? read(manifestPath) : {}
 validate(bank)
 
 // The host game provides the existing models. Additional questions can
@@ -20,6 +22,16 @@ for (const { items } of bank.topics) {
     if (!index.has(q.id)) continue
     if (q.boards) throw new Error('Two model sources for ' + q.id)
     fromGame.add(q.id)
+    // Keep recordings tied to the exact prompt they were made for. A changed
+    // question is still usable while its new recording is being prepared.
+    const narration = 'questions/' + q.id + '.mp3'
+    const blend = 'blends/' + q.target + '.mp3'
+    const recorded = existsSync(join('godot/assets', narration))
+    if (q.narration || q.blend) throw new Error('Use the game audio directory for ' + q.id)
+    if (recorded && prompts[q.id] === q.prompt) q.narration = narration
+    else if (recorded || Object.hasOwn(prompts, q.id))
+      console.warn('Omitting stale or missing narration for ' + q.id)
+    if (q.tiles && existsSync(join('godot/assets', blend))) q.blend = blend
     q.boards = index.get(q.id).map(({ image, action }, i) => {
       const word = i === 0 ? q.target : q.tiles ? previewWord(q, i - 1) : undefined
       return {
@@ -32,14 +44,17 @@ for (const { items } of bank.topics) {
 }
 validate(bank, { requireBoards: true })
 if (fromGame.size !== index.size) throw new Error('Unexpected extra board IDs')
-for (const name of ['boards', 'words']) mkdirSync(join(pack, name), { recursive: true })
+for (const name of ['boards', 'words', 'questions', 'blends']) mkdirSync(join(pack, name), { recursive: true })
 const copied = new Map()
 for (const { items } of bank.topics) {
   for (const q of items) {
     const generated = fromGame.has(q.id)
+    const assets = generated ? 'godot/assets' : 'question-bank'
+    if (q.narration) copy(join(assets, q.narration), q.narration)
+    if (q.blend) copy(join(assets, q.blend), q.blend)
     for (const { image, audio } of q.boards) {
       copy(generated ? join(boards, image.slice('boards/'.length)) : join('question-bank', image), image)
-      if (audio) copy(join(generated ? 'godot/assets' : 'question-bank', audio), audio)
+      if (audio) copy(join(assets, audio), audio)
     }
   }
 }
@@ -54,7 +69,15 @@ writeFileSync(join(pack, 'bank.json'), JSON.stringify(bank, null, 2) + '\n')
 for (const name of ['select.mjs', 'validate.mjs', 'rebuild.mjs', 'viewer.template', 'README.md']) {
   copyFileSync('question-bank/' + name, join(pack, name))
 }
-copyFileSync('docs/teaching-methods.md', join(pack, 'teaching-methods.md'))
+mkdirSync(join(pack, 'playtests'), { recursive: true })
+for (const name of [
+  'teaching-methods.md',
+  'learning-game-workflow.md',
+  'playtests/listen-before.jpg',
+  'playtests/read-together.jpg',
+]) {
+  copyFileSync(join('docs', name), join(pack, name))
+}
 execFileSync(process.execPath, [join(pack, 'rebuild.mjs'), '--standalone'], { stdio: 'inherit' })
 renameSync(join(pack, 'Question-library.html'), join(output, 'Question-library.html'))
 console.log('Packaged ' + bank.topics.flatMap((t) => t.items).length + ' questions.')

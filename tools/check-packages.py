@@ -1,4 +1,6 @@
 """Check CPU types and embedded game content for the three Skybolt desktop releases."""
+import json
+import re
 from pathlib import Path
 from struct import unpack_from
 from zipfile import ZipFile
@@ -35,6 +37,23 @@ def verify(target):
                      b"lessons/science.gdc", b"main.gdc", b"journal.gdc", b"actors.gdc",
                      b"world.gdc", b"match.gdc", b"audio/welcome.mp3", b"assets/hero.webp"):
             assert path in pack, (target, path)
+        assets = BUILD.parent / "godot/assets"
+        manifest = assets / "questions/manifest.json"
+        assert b"assets/questions/manifest.json" in pack, target
+        prompts = json.loads(manifest.read_text(encoding="utf-8"))
+        items = [q for name in ("bank.json", "visuals.json")
+                 for q in json.loads((assets / name).read_text(encoding="utf-8"))]
+        assert prompts == {q["id"]: q["prompt"] for q in items}, (target, "missing or stale narration")
+        recordings = {"questions": set(prompts), "blends": {q["target"] for q in items if "tiles" in q}}
+        # Scan the pack once for the complete library of speech assets.
+        packed_audio = set(re.findall(rb"assets/(?:questions|blends|words)/[a-z0-9-]+\.(?:mp3|wav)", pack))
+        for folder, names in recordings.items():
+            assert names == {p.stem for p in (assets / folder).glob("*.mp3")}, (target, folder)
+            for name in names:
+                path = f"assets/{folder}/{name}.mp3"
+                assert path.encode() in packed_audio, (target, path)
+        for word in (assets / "words").glob("*.wav"):
+            assert f"assets/words/{word.name}".encode() in packed_audio, (target, word.name)
         assert b"tests/" not in pack, target
         print(f"{target} passed. Godot 4.8 game pack is {len(pack):,} bytes.")
 

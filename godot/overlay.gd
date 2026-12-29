@@ -126,9 +126,14 @@ func quiz():
 	panel(q.subject+"   /   Year "+str(data.year),1340,762)
 	var label = "Auto    •    " if j.focus.get(j.topic_key(),"")=="" else "Topic    •    "
 	btn("topics",label+q.topic+"    >",94,134,454,51,"dark",24)
-	if not tiles and not j.target_word().is_empty() and not data.muted and data.voice:
-		btn("hear_word","Hear the word",574,134,289,51,"teal",24)
-	txt("Team "+j.POWERS[j.power]+"    +%ds" % j.SECONDS[j.power],907,134,438,51,28,POWER_COLORS[j.power],TITLE,2)
+	if not data.muted and data.voice:
+		if g.audio.prompt_clip:
+			btn("hear_question","Hear question",566,134,251,51,"blue",24)
+		if g.audio.blend_clip:
+			btn("sound_out","Sound it out",835,134,227,51,"teal",24)
+		elif not tiles and not j.target_word().is_empty():
+			btn("hear_word","Hear the word",835,134,227,51,"teal",24)
+	txt("Team "+j.POWERS[j.power]+"    +%ds" % j.SECONDS[j.power],1080,134,265,51,28,POWER_COLORS[j.power],TITLE,2)
 	var model = MODELS[q.subject]
 	slab(BOARD,Color("fffefa"),22)
 	draw_set_transform(margin+BOARD.position)
@@ -164,7 +169,7 @@ func quiz():
 	else:
 		txt("Explore the picture or choose an answer. Take your time.",94,629,1252,62,23,PALE,BODY)
 	btn("subjects","Subjects",94,704,277,53,"dark",24)
-	btn("Listen","Read together" if data.muted or not data.voice else "Listen",389,704,325,53,"dark",24)
+	btn("Listen","Read together",389,704,325,53,"dark",24)
 	btn("Example","Example",752,704,284,53,"blue",24)
 	btn("Hint","Hint",1053,704,293,53,"gold",24)
 	if g.drag_slot>=0 and g.drag_at.distance_to(g.drag_from)>8:
@@ -202,12 +207,15 @@ func word_controls():
 
 func read_together() -> void:
 	panel("Read together",990,630)
-	var reason := "No English voice is available on this device."
-	if data.muted:
-		reason = "Sound is muted in Settings."
-	elif not data.voice:
-		reason = "Reading aloud is off in Settings."
-	txt(reason,278,194,884,52,24,PALE,BODY)
+	if data.muted or not data.voice:
+		var reason := "Sound is muted in Settings." if data.muted else "Reading aloud is off in Settings."
+		txt(reason,278,194,884,52,24,PALE,BODY)
+	elif g.reading_index == 0 and g.audio.prompt_clip:
+		btn("hear_question","Hear question",565,193,310,51,"blue",24)
+	elif g.missing_reader:
+		txt("No English reading voice on this device.",278,194,884,52,24,PALE,BODY)
+	else:
+		btn("read_part","Read with device voice",548,193,344,51,"dark",24)
 	var part: Dictionary = g.reading_parts[g.reading_index]
 	var total: int = g.reading_parts.size()
 	slab(Rect2(282,259,876,272),NAVY,22)
