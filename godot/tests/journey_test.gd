@@ -445,9 +445,55 @@ func exercise():
 	app.action("close")
 	check(app.state == "lobby","Keep playing closes Cmd+Q confirmation")
 	await process_frame
-	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows three large action cards without separate Play button")
-	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All three lobby cards are large buttons")
-	for check_mode in ["flag", "run"]:
+	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("play_adventure") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows four large 2x2 action cards without separate Play button")
+	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["play_adventure"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All four lobby cards are large buttons")
+	# Adventure Mode end-to-end flow: camp NPCs, chests, Blacksmith stall + free puzzle, oil drop, rally & SFX.
+	for adv_fx in ["oil_splash", "chest_open", "anvil_buy", "slow_grab", "villager"]:
+		check(app.audio.effects.has(adv_fx) and app.audio.effects[adv_fx] != null,"Adventure SFX loaded: " + adv_fx)
+	app.action("play_adventure")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.mode == "adventure" and app.state == "play","Adventure Mode launches cleanly from 2x2 lobby card")
+	check(app.party._npc_nodes.size() == 9 and app.party._chest_nodes.size() >= 12,"Adventure renders 9 NPCs and >=12 chests")
+	app.started = true
+	var bs_npc: Dictionary
+	for npc in app.track.npcs:
+		if int(npc.camp) == 0 and npc.kind == "blacksmith":
+			bs_npc = npc
+			break
+	app.sim.teleport(bs_npc.pos.x, bs_npc.pos.z)
+	app._process(0.05)
+	check(app.state == "stall" and app.sim.active_stall.get("kind", "") == "blacksmith","Walking up to Blacksmith opens stall UI")
+	await process_frame
+	app.action("buy_bs_armor")
+	check(app.sim.player.armor_tier == 1,"Blacksmith Run Gold armor purchase works from stall UI")
+	app.action("quiz_bs_sword")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
+	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
+	app.action("close_stall")
+	check(app.state == "play","Closing stall returns cleanly to village camp")
+	var pre_oil: int = app.sim.player.oil_charges
+	key(KEY_R)
+	check(app.sim.player.oil_charges == pre_oil - 1 and app.sim.oil_slicks.size() >= 1,"Pressing R in Adventure drops Slippery Oil")
+	app.sim.teleport(0.0, -350.0)
+	app.sim.last_adv_checkpoint_z = -250.0
+	app.sim.player.hp = 1
+	app.sim.player.armor_plates = 0
+	app.sim.player.safe = 0.0
+	app.sim.boosts.shield = 0.0
+	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0.0, 0.4))
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "checkpoint_rally","Losing last heart opens Checkpoint Rally encounter")
+	app.action("enc_jump")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
+	check(app.state == "play" and app.sim.player.hp == 3 and app.sim.player.sword_tier == 2,"Checkpoint Rally restores full hearts and keeps sword upgrade")
+	app.action("home")
+	for check_mode in ["flag", "run", "adventure"]:
 		app.action(check_mode)
 		app.action("controls")
 		await process_frame

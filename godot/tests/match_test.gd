@@ -14,7 +14,7 @@ var checks := 0
 var events: Array[String] = []
 
 func _init() -> void:
-	for mode in ["flag","run"]:
+	for mode in ["flag","run","adventure"]:
 		for layout in [0,1,7,1248,8127,9999]:
 			var track := Track.new(mode,layout)
 			_geometry(track)
@@ -25,6 +25,7 @@ func _init() -> void:
 	_ctf_combat_and_stealth()
 	_race()
 	_encounters_and_revives()
+	_adventure()
 	_physics()
 	_support()
 	if "--full" in OS.get_cmdline_user_args():
@@ -46,7 +47,8 @@ func _on_cue(key: String, _msg: String, _actor: Runner) -> void:
 
 func _geometry(t: Track) -> void:
 	var flag := t.mode == "flag"
-	check(t.zones.size()==(3 if flag else 18),"Unexpected district count")
+	var adv := t.mode == "adventure"
+	check(t.zones.size()==(3 if flag else (9 if adv else 18)),"Unexpected district count")
 	var duplicate := Track.new(t.mode,t.variant)
 	check(duplicate.surfaces == t.surfaces and duplicate.blocks == t.blocks,"Layout seed changed geometry")
 	var next := Track.new(t.mode,t.variant+1)
@@ -68,6 +70,25 @@ func _geometry(t: Track) -> void:
 			check(t.height_at(bx, bz) > -20,"Stealth bush over void")
 			for b in t.around(bz):
 				check(absf(bx - float(b.x)) > float(b.w) * 0.5 + 0.5 or absf(bz - float(b.z)) > float(b.d) * 0.5 + 0.5,"Stealth bush overlaps solid block")
+	elif adv:
+		check(t.camp_index(t.zones[0].z) == 0 and t.camp_index(t.zones[3].z) == 1 and t.camp_index(t.zones[6].z) == 2,"Adventure camps at zones 0, 3, 6")
+		check(t.is_safe_camp(-30.0) and t.is_safe_camp(-700.0) and t.is_safe_camp(-1300.0) and not t.is_safe_camp(-300.0),"Safe camp bounds match camp zones")
+		check(t.npcs.size() == 9,"Adventure spawns 9 camp NPCs")
+		check(t.chests.size() >= 12,"Adventure spawns at least 12 treasure chests")
+		check(t.oil_puddles.size() >= 6,"Adventure spawns environmental oil puddles")
+		var cracked_count := 0
+		for b in t.blocks:
+			if b.kind == "cracked_wall":
+				cracked_count += 1
+		check(cracked_count >= 12,"Adventure spawns breakable cracked walls on treasure trails")
+		for c in t.chests:
+			check(c.pos.y > -20.0,"Adventure chest above void")
+		for npc in t.npcs:
+			check(npc.pos.y > -20.0,"Adventure NPC above void")
+		for idx in range(3, 6):
+			check(t.zones[idx].kind == "nether","Adventure zone %d is Nether" % idx)
+		for idx in range(6, 9):
+			check(t.zones[idx].kind == "end","Adventure zone %d is The End" % idx)
 	else:
 		for kind in ["castle","village","canyon","maze","cave"]:
 			check(kinds.has(kind),"Missing district "+kind)
@@ -98,7 +119,7 @@ func _geometry(t: Track) -> void:
 	for pad in t.pads:
 		for b in t.around(pad.z):
 			check(absf(pad.x-b.x) > b.w*0.5+0.5 or absf(pad.z-b.z) > b.d*0.5+0.5, "Pad blocked")
-	if not flag:
+	if not flag and not adv:
 		var book_count := 0
 		for pad in t.pads:
 			if pad.kind == "classroom":
@@ -109,7 +130,8 @@ func _geometry(t: Track) -> void:
 			item_kinds[entry.kind] = true
 		for req in ["sword", "pickaxe", "forge"]:
 			check(item_kinds.has(req), "Zombie Run spawns " + req + " pickups")
-	for z in range(-260 if flag else -3600,261 if flag else 1):
+	var max_z: int = 260 if flag else (1800 if adv else 3600)
+	for z in range(-max_z, 261 if flag else 1):
 		for x in ([-38,0,38] if flag else [-10,-5,0,5,10]):
 			check(t.height_at(x,z) > -20, "Missing lane over void")
 			for b in t.around(z):
@@ -140,7 +162,7 @@ func _explore(mode: String) -> void:
 	var m := Match.new(Track.new(mode,741))
 	m.explore = true
 	m.runners.resize(1)
-	m.teleport(0,-260 if mode == "flag" else -3601)
+	m.teleport(0,-260 if mode == "flag" else (-1801 if mode == "adventure" else -3601))
 	m.tick(STEP,IDLE,false,false)
 	check(not m.player.carry and not m.done and m.checkpoint == 0,"Exploration incorrectly advances the match")
 	m.teleport(700,300)
@@ -835,6 +857,133 @@ func _encounters_and_revives() -> void:
 	for step_i in 45:
 		sm.tick(STEP, IDLE, false, false)
 	check(absf(sg.pos.x) > 12.5, "Giant pursuer steers toward floating sky-block to chase Spark")
+
+func _adventure() -> void:
+	var t := Track.new("adventure", 1248)
+	var m := Match.new(t, true)
+	m.cue.connect(_on_cue)
+	events.clear()
+	check(t.is_safe_camp(m.player.pos.z) and m.player.hp == 3 and m.player.max_hp == 3, "Adventure starts inside Safe Camp 1 with 3 hearts")
+	check(m.player.sword_tier == 1 and m.player.pickaxe_tier == 1 and m.player.oil_charges == 2 and m.run_gold == 15, "Adventure grants starter sword, pickaxe, oil and 15 Run Gold")
+	# Zombies stay outside Safe Camp 1.
+	for i in range(4, m.runners.size()):
+		check(not t.is_safe_camp(m.runners[i].pos.z), "Adventure mobs stay outside safe camp 1")
+	m.runners[4].reset_to(m.player.pos + Vector3(0.0, 0.0, -2.0))
+	m.tick(STEP * 10.0, IDLE, false, false)
+	check(m.player.hp == 3 and not t.is_safe_camp(m.runners[4].pos.z), "Safe camp evicts mobs and protects player")
+	# NPC stalls open with cooldown on close.
+	var bs: Dictionary
+	var tr: Dictionary
+	var sc: Dictionary
+	for npc in t.npcs:
+		if int(npc.camp) == 0:
+			if npc.kind == "blacksmith":
+				bs = npc
+			elif npc.kind == "trader":
+				tr = npc
+			elif npc.kind == "scout":
+				sc = npc
+	m.teleport(bs.pos.x, bs.pos.z)
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_stall.get("kind", "") == "blacksmith" and "stall_open" in events, "Walking to Blacksmith opens stall")
+	m.close_stall()
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_stall.is_empty(), "Stall cooldown prevents instant reopen while standing on NPC")
+	# Blacksmith upgrades via Run Gold & free puzzle.
+	var gold_before := m.run_gold
+	var ar_res := m.buy_blacksmith("armor", false)
+	check(bool(ar_res.ok) and m.player.armor_tier == 1 and m.run_gold == gold_before - 15 and ar_res.has("msg"), "Blacksmith upgrades armor with Run Gold")
+	var sw_res := m.buy_blacksmith("sword", true)
+	check(bool(sw_res.ok) and m.player.sword_tier == 2 and sw_res.has("msg"), "Blacksmith free puzzle upgrades sword without spending gold")
+	var pk_res := m.buy_blacksmith("pickaxe", true)
+	check(bool(pk_res.ok) and m.player.pickaxe_tier == 2, "Blacksmith free puzzle upgrades pickaxe")
+	# Trader & Scout riddle.
+	m.player.hp = 1
+	var h_res := m.buy_trader("heart", true)
+	check(bool(h_res.ok) and m.player.hp == 3, "Trader free heart restores full HP")
+	var o_res := m.buy_trader("oil", true)
+	check(bool(o_res.ok) and m.player.oil_charges == 4, "Trader refills oil flasks")
+	var r1 := m.complete_scout_riddle(0)
+	var r2 := m.complete_scout_riddle(0)
+	check(r1 == 25 and r2 == 0 and m.run_gold >= 25, "Scout riddle awards +25 Run Gold once per camp")
+	# Treasure Trail cracked wall smash and chest open.
+	var cw: Dictionary
+	for b in t.blocks:
+		if b.kind == "cracked_wall":
+			cw = b
+			break
+	check(not cw.is_empty(), "Found cracked wall on treasure trail")
+	var cw_gold := m.run_gold
+	m.teleport(float(cw.x), float(cw.z) + 2.0)
+	m.player.heading = 0.0
+	m.tick(STEP, NORTH, false, false, true)
+	check(m.smashed_blocks.has(int(cw.id)) and m.run_gold >= cw_gold + 6, "Persistent pickaxe smashes cracked wall for +6 Run Gold")
+	check(m._can_enter(m.player, float(cw.x), float(cw.z)), "Smashed cracked wall opens passage")
+	var ch: Dictionary = m.chests[0]
+	var ch_gold := m.run_gold
+	events.clear()
+	m.teleport(ch.pos.x, ch.pos.z)
+	m.tick(STEP, IDLE, false, false)
+	check(m.chests[0].opened and m.run_gold >= ch_gold + int(ch.gold) and "chest_open" in events, "Opening treasure chest awards Run Gold and emits chest_open")
+	# Slippery Oil & zombie slip.
+	events.clear()
+	m.teleport(0.0, -300.0)
+	m.player.slow_timer = 1.5
+	var oil_before := m.player.oil_charges
+	check(m.use_oil() and m.player.oil_charges == oil_before - 1 and m.player.oiled > 5.0 and m.player.slow_timer == 0.0 and m.oil_slicks.size() == 1 and "oil_splash" in events, "use_oil drops slick, clears slow and oils player")
+	var slick_pos := Vector3(float(m.oil_slicks[0].x), float(m.oil_slicks[0].y), float(m.oil_slicks[0].z))
+	m.runners[5].reset_to(slick_pos)
+	m.tick(STEP, IDLE, false, false)
+	check(m.runners[5].slip_timer > 0.0, "Zombie stepping on oil slick slips")
+	# Zombie grab-slow & teammate rescue.
+	events.clear()
+	m.teleport(0.0, -355.0)
+	m.player.oiled = 0.0
+	m.player.safe = 0.0
+	m.boosts.shield = 0.0
+	m.player.armor_plates = 0
+	m.player.hp = 3
+	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
+	m.tick(STEP, IDLE, false, false)
+	check(m.player.hp == 2 and m.player.slow_timer > 0.0, "Un-oiled zombie hit costs 1 heart and slows player")
+	m.runners[1].reset_to(m.player.pos + Vector3(1.8, 0.0, 0.0))
+	m.runners[1].knocked_out = false
+	m.tick(STEP * 3.0, IDLE, false, false)
+	check(m.player.slow_timer == 0.0 and "mate_save" in events, "Nearby teammate saves slowed player and emits mate_save")
+	# Checkpoint Rally setback (~100 m back, keeping all gear & Run Gold).
+	events.clear()
+	m.teleport(0.0, -480.0)
+	m.last_adv_checkpoint_z = -400.0
+	var saved_gold := m.run_gold
+	var saved_sword := m.player.sword_tier
+	var saved_pick := m.player.pickaxe_tier
+	var saved_armor := m.player.armor_tier
+	var saved_oil := m.player.oil_charges
+	m.player.hp = 1
+	m.player.safe = 0.0
+	m.player.armor_plates = 0
+	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_encounter.get("kind", "") == "checkpoint_rally" and "checkpoint_rally" in events, "Last heart in Adventure triggers checkpoint_rally")
+	m.encounter_correct()
+	check(not m.player.knocked_out and m.player.hp == 3 and m.player.pos.z > -420.0 and m.player.pos.z <= -370.0, "Checkpoint rally restores full hearts and falls back ~100 m")
+	check(m.run_gold == saved_gold and m.player.sword_tier == saved_sword and m.player.pickaxe_tier == saved_pick and m.player.armor_tier == saved_armor and m.player.oil_charges == saved_oil, "Checkpoint rally keeps all Run Gold, tools, armor and oil")
+	# Adventure giant era transitions + End bosses at -1600 and -1800.
+	m.teleport(0.0, -300.0)
+	check(m.giant_era() == 0, "Act 1 Overworld giant is Big Zombie")
+	m.teleport(0.0, -900.0)
+	check(m.giant_era() == 1, "Act 2 Nether giant is Big Piglin")
+	m.teleport(0.0, -1595.0)
+	m.tick(STEP, IDLE, false, false)
+	check(m.giant_era() == 2 and m.active_encounter.get("boss", "") == "warden", "Deep Warden guards z=-1600 in Act 3 End")
+	for hit in range(3):
+		m.encounter_correct()
+	m.teleport(0.0, -1795.0)
+	m.tick(STEP, IDLE, false, false)
+	check(m.active_encounter.get("boss", "") == "dragon", "Ender Dragon guards z=-1800 in Adventure")
+	for hit in range(4):
+		m.encounter_correct()
+	check(m.done and m.defeated_bosses.has("dragon"), "Defeating Ender Dragon completes Adventure Mode")
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)

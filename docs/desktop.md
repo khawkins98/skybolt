@@ -18,8 +18,9 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | V | Switch between first person and third person |
 | Q | Turn around to face forward again |
 | Space | Jump |
-| Left-click or F | Fire Bolt Blaster (Capture the Flag); swing Sword or Pickaxe, or dash without a tool (Zombie Run) |
-| Shift or right-click | Dash-tackle (stuns rivals anywhere in Capture the Flag; blasts zombies in Zombie Run) |
+| Left-click or F | Fire Bolt Blaster (Capture the Flag); swing Sword or Pickaxe (Zombie Run and Adventure Mode), or dash without a tool (Zombie Run) |
+| Shift or right-click | Dash-tackle (Capture the Flag) or dash and blast (Zombie Run); in Adventure Mode Shift dashes and right-click or R drops Slippery Oil |
+| R | Drop Slippery Oil slick behind you and coat yourself to break zombie slows (Adventure Mode) |
 | C | Hold to sneak and hide (Capture the Flag) |
 | M | Open or close the world map |
 | E | Open the classroom and pause everyone |
@@ -27,7 +28,7 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | Esc | Pause, close or return |
 | F11 | Switch full screen on or off |
 
-Use Tab or arrow keys and Enter to choose menu buttons. Down from Capture the Flag reaches Zombie Run and then Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+Use Tab or arrow keys and Enter to choose menu buttons. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
 
 ## Your team
 
@@ -53,6 +54,15 @@ Zombie Run is a 3.6 km race across 18 districts split into three stages: Overwor
 - Barriers and bosses: Gates 4, 8 and 12 hold glowing energy barriers: solve one untimed classroom puzzle to shatter the barrier, blast nearby enemies away and free any jailed teammates. Deep Warden guards Gate 15 at the entrance to The End (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles). During a boss battle, a wrong choice sends a standing teammate to Sky Jail while keeping hints, worked examples and Read together open; your next correct hit damages the boss and frees a jailed teammate. You can also jump straight into Boss Battle from the lobby bottom bar.
 
 Each world number records its own best time. Checkpoints apply to the current run.
+
+### Adventure Mode
+
+Adventure Mode is a three-stage dungeon adventure across 1.8 km with calm, walkable 3D village camps before each stage: Oakhearth Village (Overworld), Emberwatch Camp (The Nether) and Starlight Sanctuary (The End). Mobs stay outside safe village camps so you can take your time gearing up before stepping through the next stage gate.
+
+- Safe village stalls: Walk up to the Blacksmith to upgrade your Armor, Sword or Block-Breaker Pickaxe (up to Tier 4 Netherite) using Run Gold earned from chests, cracked walls and combat, or solve one untimed Classroom puzzle for a free forge. Visit the Oil Trader for Slippery Oil refills, full Hearts or a 35 s Shield Bubble (or solve a puzzle for free Oil). Talk to the Village Scout for stage tips and a one-time Scout Riddle worth +25 Run Gold.
+- Safe Road vs Treasure Trail: Each dungeon zone gives you a straight, well-lit Safe Road and a winding side Treasure Trail. Follow the golden signpost to smash cracked block walls (+6 Run Gold each) with your persistent Pickaxe and open glowing Treasure Chests for bonus Run Gold, Oil, Hearts and free gear upgrades.
+- Slippery Oil and squad teamwork: You carry persistent Sword and Pickaxe gear plus Slippery Oil flasks (press R or right-click). Dropping Oil leaves a slick dark-iridescent puddle behind you that makes zombies and Creepers slip sideways while coating you in a slippery glide immune to zombie grab-slows. Without Oil, zombie hits briefly slow you down; stay close to Pip, Nova and Jet so they rush in and knock the pack off you.
+- Forgiving Checkpoint Rally: Losing your last heart does not wipe your run. Solve one untimed Classroom puzzle to restore full Hearts, step back roughly 100 m to the last checkpoint and keep every piece of Run Gold, Oil, Armor, Sword and Pickaxe you earned. Deep Warden guards the approach to the finale (3 puzzles) and Ender Dragon guards the end (4 puzzles, awarding +3 Style Tokens).
 
 ### Worlds
 
