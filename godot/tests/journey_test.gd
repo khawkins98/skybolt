@@ -335,7 +335,25 @@ func exercise():
 	check(zombie_helmets.size() == 4,"All 4 zombies use distinct 3D helmet meshes")
 	var app_icon := load("res://assets/app-icon.png") as Texture2D
 	check(app_icon != null and app_icon.get_size() == Vector2(512, 512),"Desktop app icon PNG loads at 512x512")
+	# Controls guide labels and goal copy match the active mode.
+	var flag_labels: Array[String] = []
+	for pair in app.ui.Mode.of("flag").controls_pairs:
+		flag_labels.append(str(pair[1]))
+	var run_labels: Array[String] = []
+	for pair in app.ui.Mode.of("run").controls_pairs:
+		run_labels.append(str(pair[1]))
+	var run_goal: String = str(app.ui.Mode.of("run").controls_goal)
+	check("Bolt Blaster" in flag_labels and "Sneak / Hide" in flag_labels,"CTF controls list Bolt Blaster and Sneak / Hide")
+	check("Dash & blast" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list Dash & blast without CTF-only actions")
+	check(run_goal.contains("Sky Jail") and not run_goal.contains("bounce and a head start"),"Zombie Run goal copy describes Sky Jail")
 	app.action("home")
+	for check_mode in ["flag", "run"]:
+		app.action(check_mode)
+		app.action("controls")
+		await process_frame
+		await process_frame
+		check(app.state == "controls","Controls panel renders in " + check_mode)
+		app.back()
 	app.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(Journal.save_path)

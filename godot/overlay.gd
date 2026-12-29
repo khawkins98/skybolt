@@ -98,7 +98,8 @@ func options():
 
 func guide():
 	panel("Controls",940,680)
-	var pairs = [["W A S D","Run"],["Mouse","Look around"],["Space","Jump"],["L-click / F","Bolt Blaster"],["Shift / R-click","Dash-tackle"],["C","Sneak / Hide"],["V / Q","View / Turn"],["E / M","Classroom / Map"],["1  2  3","Choose answer"],["Esc","Pause or close"]]
+	var spec: Dictionary = Mode.of(g.mode)
+	var pairs: Array = spec.controls_pairs
 	for i in pairs.size():
 		var pair = pairs[i]
 		var x = 299+i%2*431
@@ -106,7 +107,7 @@ func guide():
 		slab(Rect2(x,y,408,53),NAVY,12)
 		keycap(pair[0],x+13,y+11,131)
 		txt(pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
-	var goal: String = Mode.of(g.mode).controls_goal
+	var goal: String = spec.controls_goal
 	if g.exploring:
 		goal = "Explore the islands alone. Find star coins and visit every district. Return to any discovered place on the map."
 	paragraph(goal,314,525,812,92,24)
