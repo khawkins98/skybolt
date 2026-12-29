@@ -55,7 +55,7 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 		if actor.id == 0:
 			kit = player_kit
 		elif actor.zombie:
-			kit = Kit.new(-1, true, Kit.MOSS, -1, 4 if actor.giant else posmod(actor.id - 4, 4), actor.giant)
+			kit = Kit.new(-1, true, Kit.MOSS, -1, 4 if actor.giant else posmod(actor.id - 4, 4), actor.giant, actor.creeper)
 		elif actor.side == 1:
 			kit = Kit.new(1, false, Color("35d8e8"), -1, actor.id)
 		else:

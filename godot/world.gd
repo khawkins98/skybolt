@@ -42,7 +42,13 @@ const LAND = {
 	"cave": [0x586299,0x9ca5e5,0x684cdc],
 	"crystal": [0x62c2bc,0xc0eae4,0xa45cee],
 	"snow": [0xc8e4f6,0x93d4ff,0x0981df],
+	"nether": [0x781d26,0x44222c,0xff5a1f],
+	"end": [0xd8d294,0x2a1f3d,0xd84cff],
 }
+var _sky_mat: ShaderMaterial
+var _env: Environment
+var _nether_mix := 0.0
+var _end_mix := 0.0
 var _chunks: Array[Dictionary] = []
 var _active := {}
 var _zone: Node3D
@@ -62,8 +68,8 @@ func build(track: RefCounted) -> void:
 	_lighting()
 	_make_meshes()
 	for z in track.zones:
-		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": [], "bushes": []})
-	for key in ["surfaces","blocks","pads","bushes"]:
+		_chunks.append({"z": z.z, "kind": z.kind, "surfaces": [], "blocks": [], "pads": [], "bushes": [], "sky_blocks": []})
+	for key in ["surfaces","blocks","pads","bushes","sky_blocks"]:
 		for item in track.get(key):
 			var slot: int = 0
 			for i in range(1,_chunks.size()):
@@ -136,6 +142,8 @@ func _build_zone(chunk: Dictionary,immediate: bool) -> void:
 		_work.append(_pad.bind(pad))
 	for bush in chunk.bushes:
 		_work.append(_stealth_bush.bind(bush))
+	for sb in chunk.sky_blocks:
+		_work.append(_sky_block.bind(sb))
 	if _race:
 		_work.append(_gate.bind(_origin-100, _origin == -3500.0))
 	elif is_equal_approx(absf(_origin), absf(float(_track.zones[0].z))):
@@ -170,25 +178,25 @@ func _process(delta: float) -> void:
 		node.position.y = -fmod(_time * 9.3, 4.0)
 
 func _lighting() -> void:
-	var sky_material := ShaderMaterial.new()
-	sky_material.shader = preload("res://world/sky.gdshader")
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = preload("res://world/sky.gdshader")
 	var sky := Sky.new()
-	sky.sky_material = sky_material
+	sky.sky_material = _sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
-	var env := Environment.new()
-	env.sky = sky
-	env.background_mode = Environment.BG_SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = _color(0xcddfff)
-	env.ambient_light_energy = 0.61
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	env.fog_enabled = true
-	env.fog_light_color = _color(0xc4e7ff)
-	env.fog_density = 0.0040
-	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.40
+	_env = Environment.new()
+	_env.sky = sky
+	_env.background_mode = Environment.BG_SKY
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = _color(0xcddfff)
+	_env.ambient_light_energy = 0.61
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_env.fog_enabled = true
+	_env.fog_light_color = _color(0xc4e7ff)
+	_env.fog_density = 0.0040
+	_env.fog_sky_affect = 0.0
+	_env.fog_aerial_perspective = 0.40
 	var environment := WorldEnvironment.new()
-	environment.environment = env
+	environment.environment = _env
 	add_child(environment)
 	sun = DirectionalLight3D.new()
 	sun.light_energy = 0.69
@@ -202,6 +210,29 @@ func _lighting() -> void:
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-37, 47.5, 20), Vector3.ZERO)
+
+func update_atmosphere(dt: float, zone_kind: String) -> void:
+	if _sky_mat == null or _env == null or sun == null:
+		return
+	var target_n := 1.0 if zone_kind == "nether" else 0.0
+	var target_e := 1.0 if zone_kind == "end" else 0.0
+	var k := 1.0 if dt >= 5.0 else (1.0 - exp(-dt * 2.2))
+	_nether_mix = lerpf(_nether_mix, target_n, k)
+	_end_mix = lerpf(_end_mix, target_e, k)
+	_sky_mat.set_shader_parameter("nether_mix", _nether_mix)
+	_sky_mat.set_shader_parameter("end_mix", _end_mix)
+	var ow_fog := _color(0xc4e7ff)
+	var ow_amb := _color(0xcddfff)
+	var ow_sun := _color(0xfff0d7)
+	var fog_c := ow_fog.lerp(_color(0x6d2318), _nether_mix).lerp(_color(0x28133d), _end_mix)
+	var amb_c := ow_amb.lerp(_color(0xffaa80), _nether_mix).lerp(_color(0xc49eff), _end_mix)
+	var sun_c := ow_sun.lerp(_color(0xff9b5e), _nether_mix).lerp(_color(0xe2b8ff), _end_mix)
+	_env.fog_light_color = fog_c
+	_env.fog_density = lerpf(lerpf(0.0040, 0.0052, _nether_mix), 0.0038, _end_mix)
+	_env.ambient_light_color = amb_c
+	_env.ambient_light_energy = lerpf(lerpf(0.61, 0.68, _nether_mix), 0.66, _end_mix)
+	sun.light_color = sun_c
+	sun.light_energy = lerpf(lerpf(0.69, 0.72, _nether_mix), 0.62, _end_mix)
 
 func _color(rgb: int) -> Color:
 	return Color.hex((rgb << 8) | 255)
@@ -303,7 +334,14 @@ func _surface(s: Dictionary) -> void:
 	# More distant layers are visible beneath side routes and bridge abutments.
 	_box(x,y-1.0,z,w,1.0,d,land[0],Layer.GROUND,0,slope)
 	for j in 3:
-		_box(x,y-5.0-4.0*j,z,w*pow(0.75,j+1),4.3,d,(0xbf6745 if j==0 else _pick(ROCK)),Layer.FAR,0,slope)
+		var under_col: int
+		if _kind == "nether":
+			under_col = 0x45141c if j == 0 else _pick([0x2d1016, 0x3b181f, 0x220c14])
+		elif _kind == "end":
+			under_col = 0x5c4f75 if j == 0 else _pick([0x2d1e42, 0x3d2856, 0x1d122d])
+		else:
+			under_col = 0xbf6745 if j == 0 else _pick(ROCK)
+		_box(x,y-5.0-4.0*j,z,w*pow(0.75,j+1),4.3,d,under_col,Layer.FAR,0,slope)
 	if _race:
 		_road(x,y,z,path_width,d,slope,land[1])
 		if x==0:
@@ -356,18 +394,48 @@ func _course(y: float,z: float,d: float,slope: float) -> void:
 			for i in [2.5,7.5]:
 				_box(i*side,y+0.016+slope*p,z+p,0.14,0.042,2.1,WHITE,Layer.GLOW,0,slope)
 			var px := side*14.4
-			if _track.height_at(px,z+p)<-50:
+			var launch_open := false
+			for sb in _track.sky_blocks_near(z + p):
+				if bool(sb.launch) and signf(float(sb.side)) == side and absf((z + p) - float(sb.z)) < 4.8:
+					launch_open = true
+					break
+			if launch_open:
+				_box(13.05 * side, y + slope * p + 0.04, z + p, 1.05, 0.06, 2.2, 0xffd646, Layer.GLOW, 0.0, slope)
+				_box(13.65 * side, y + slope * p + 0.06, z + p, 0.44, 0.06, 1.25, WHITE, Layer.GLOW, 0.0, slope)
+			elif _track.height_at(px,z+p)<-50:
 				_lamp(px,y+slope*p,z+p,land[2],0.63)
 				_box(px,y+slope*p,z+p,0.93,0.3,5.1,NAVY,Layer.GROUND,0,slope)
+
+func _sky_block(sb: Dictionary) -> void:
+	var x: float = sb.x
+	var y: float = sb.y
+	var z: float = sb.z
+	var w: float = sb.w
+	var d: float = sb.d
+	var top_col: int = LAND[_kind][0]
+	var trim_col: int = 0xff7a24 if _kind == "nether" else (0xf05cff if _kind == "end" else 0xffd646)
+	var rock_a: int = 0x45121a if _kind == "nether" else (0x221638 if _kind == "end" else 0x8d5738)
+	var rock_b: int = 0x260c12 if _kind == "nether" else (0x160d26 if _kind == "end" else 0x545e80)
+	_box(x, y - 0.85, z, w, 0.85, d, top_col, Layer.GROUND)
+	for s in SIDES:
+		_box(x, y - 0.06, z + s * (d * 0.5 - 0.14), w + 0.10, 0.14, 0.28, trim_col, Layer.GLOW)
+		_box(x + s * (w * 0.5 - 0.14), y - 0.06, z, 0.28, 0.14, d + 0.10, trim_col, Layer.GLOW)
+	for j in 3:
+		var scale_f := 1.0 - float(j + 1) * 0.22
+		_box(x, y - 1.75 - float(j) * 0.92, z, w * scale_f, 0.96, d * scale_f, rock_a if j == 0 else rock_b, Layer.SOLID)
+	_box(x, y - 4.15, z, w * 0.26, 0.65, d * 0.26, trim_col, Layer.GLOW)
 
 func _island(x: float,y: float,z: float,w: float,d: float,grass: int,far := false) -> void:
 	var layer := Layer.FAR if far else Layer.GROUND
 	var radius := minf(w,d)
+	var sub_col := 0x45121a if _kind == "nether" else (0x5a4c78 if _kind == "end" else 0xa6603f)
+	var skirt_cols := [0x8f221b, 0x3b1218, 0xff621a] if _kind == "nether" else ([0x9c8cd1, 0x422a63, 0xd84cff] if _kind == "end" else [0x72bc2d, 0x499839, 0x72b932])
+	var deep_pool: Array = [0x3b1318, 0x2a0e14, 0x4e1a21] if _kind == "nether" else ([0x291a3d, 0x1c1229, 0x362052] if _kind == "end" else ROCK)
 	_box(x,y-1.0,z,w,1.0,d,grass,layer)
-	_box(x,y-radius*0.22-0.95,z,w-0.06,radius*0.22,d-0.06,0xa6603f,layer)
+	_box(x,y-radius*0.22-0.95,z,w-0.06,radius*0.22,d-0.06,sub_col,layer)
 	for i in 4:
 		var sy := radius * (i+1) * 0.18
-		_box(x,y-radius*0.2-0.9-sy,z,w*(1.0-i*0.2),0.215*radius,d*(1.0-i*0.21),_pick(ROCK),layer)
+		_box(x,y-radius*0.2-0.9-sy,z,w*(1.0-i*0.2),0.215*radius,d*(1.0-i*0.21),_pick(deep_pool),layer)
 	for i in int((w+d)*(0.4 if far else 1.1)):
 		var h := _rng.randf_range(0.3,3.5)
 		var px := _rng.randf_range(-0.5,0.5)
@@ -377,7 +445,7 @@ func _island(x: float,y: float,z: float,w: float,d: float,grass: int,far := fals
 		else:
 			pz = 0.5 if i%4==1 else -0.5
 		_box(x+w*px*0.985,y-0.28-h,z+d*pz*0.985,1.2,h,1.2,
-			grass if i%4==1 else _pick([0x72bc2d,0x499839,0x72b932]),layer)
+			grass if i%4==1 else _pick(skirt_cols),layer)
 
 func _bridge(x: float,y: float,z: float,w: float,d: float,slope: float) -> void:
 	var n := ceili(d / 0.86)
@@ -407,11 +475,12 @@ func _lamp(x: float,y: float,z: float,color: int,s: float) -> void:
 	_box(x,y+s*2.57,z,s*1.05,s*0.26,s*1.05,NAVY)
 
 func _meadow(x: float,y: float,z: float) -> void:
-	if _kind in ["cave","snow","canyon","crystal"]:
+	if _kind in ["cave","snow","canyon","crystal","nether","end"]:
 		var size := _rng.randf_range(0.17,0.5)
-		var c: int = {"cave":0x64eefa,"snow":WHITE,"canyon":0xc4582f,"crystal":0xa687ff}[_kind]
-		_box(x,y-0.08,z,size,size*0.6,size,c,Layer.LEAVES)
-		_box(x+size*0.6,y-0.05,z+size*0.4,size*0.4,size*0.5,size*0.53,c,Layer.LEAVES)
+		var c: int = {"cave":0x64eefa,"snow":WHITE,"canyon":0xc4582f,"crystal":0xa687ff,"nether":0xff6b24,"end":0xe666ff}[_kind]
+		var lyr: int = Layer.GLOW if _kind in ["nether", "end"] else Layer.LEAVES
+		_box(x,y-0.08,z,size,size*0.6,size,c,lyr)
+		_box(x+size*0.6,y-0.05,z+size*0.4,size*0.4,size*0.5,size*0.53,c,lyr)
 		return
 	var h := _rng.randf_range(0.17,0.44)
 	for s in SIDES:
@@ -768,6 +837,10 @@ func _wall(x: float,y: float,z: float,w: float,h: float,d: float,drop := 0.0) ->
 		palette = [0x9f4335,0xb94831,0xc45c38,0xe37535,0xdb6339,0xac412f,0xe87b3a,0xffa753]
 	elif _kind=="crystal":
 		palette = [0x1b6383,0x197788,0x2d8195,0x3e92a1,0x49b6a2,0x37a9a9,0x308395,0x55c5c1]
+	elif _kind=="nether":
+		palette = [0x3b0f16,0x54151e,0x6e1a24,0x45121a,0x2e141a,0x7d1e28,0x5a1720,0x94242b]
+	elif _kind=="end":
+		palette = [0x181026,0x221536,0x2d1b47,0x1e132e,0x352052,0x241638,0x160e24,0x422666]
 	# An inset core keeps the cliff solid. The visible faces are varyingly
 	# eroded layers dotted with bright sandstone or veins of crystal.
 	_box(x,y-3.8,z,w-0.32,h+3.8,d-0.32,palette[0])
@@ -776,23 +849,31 @@ func _wall(x: float,y: float,z: float,w: float,h: float,d: float,drop := 0.0) ->
 		var depth := d-_rng.randf_range(-0.14,0.21)
 		_box(x,y+j*h/7,z,width,h*0.149,depth,palette[j+1])
 		if j in [1,4,6]:
+			var band_col: int = 0xffb76a if _kind=="canyon" else (0xff5c1a if _kind=="nether" else (0xd84cff if _kind=="end" else palette[0]))
 			_box(x,y+(j+0.91)*h/7,z,width+0.045,0.13,depth+0.035,
-				0xffb76a if _kind=="canyon" else palette[0])
+				band_col,Layer.GLOW if _kind in ["nether","end"] and j==4 else Layer.SOLID)
 	for j in 5:
 		var dx := x+_rng.randf_range(-w*0.31,w*0.31)
 		var dz := z+_rng.randf_range(-d*0.41,d*0.41)
 		if _kind=="crystal" or _kind=="cave":
 			_gem(dx,y+h-0.46,dz,_rng.randf_range(1.4,6.0))
+		elif _kind=="end":
+			if j == 0:
+				_end_crystal(dx, y + h, dz, _rng.randf_range(2.0, 3.8))
+			else:
+				_box(dx, y + h - 0.2, dz, 1.8, _rng.randf_range(0.6, 2.8), 1.8, _pick(palette))
+		elif _kind=="nether":
+			_box(dx, y + h - 0.2, dz, 1.9, _rng.randf_range(0.7, 3.0), 1.9, 0xff6b24 if j == 0 else _pick(palette), Layer.GLOW if j == 0 else Layer.SOLID)
 		elif j==0 and _rng.randf()<0.72:
 			_cactus(dx,y+h,dz,_rng.randf_range(0.65,1.42))
 		else:
 			_box(dx,y+h-0.2,dz,2.33,_rng.randf_range(0.3,2.77),d*0.21,_pick(palette))
-	if _kind in ["cave","crystal"]:
+	if _kind in ["cave","crystal","nether","end"]:
 		for side in SIDES:
 			for j in 3:
 				var pz := z+(j-1)*3.54
 				var scale := _rng.randf_range(0.6,1.5)
-				var tint := _pick([AQUA,0x9a81ff,0x26e9cb])
+				var tint := _pick([0xff5c1a,0xffb019,0xff3a1f] if _kind=="nether" else ([0xe866ff,0xff3af2,0xa855f7] if _kind=="end" else [AQUA,0x9a81ff,0x26e9cb]))
 				_box(x+0.48*side*w,y+2.7+(pz-z)*slope,pz,0.51,scale,scale,tint,Layer.GLOW)
 
 func _cactus(x: float,y: float,z: float,s: float) -> void:
@@ -809,6 +890,36 @@ func _gem(x: float,y: float,z: float,scale: float) -> void:
 	var roll := _rng.randf_range(-0.2,0.2)
 	_box(x,y,z,width,scale,width,_color(col).darkened(0.18).to_rgba32()>>8,Layer.SOLID,roll)
 	_box(x-width*0.22,y+0.1*scale,z,width*0.47,scale*0.82,width*1.04,col,Layer.GLOW,roll)
+
+func _lavafall(x: float, y: float, z: float, width: float) -> void:
+	var depth := 53.0
+	_box(x, y - depth, z, width, depth, 2.7, 0xd93a12, Layer.GLOW)
+	for i in 5:
+		var px := x + (i - 2) * 0.20 * width
+		_box(px, y - depth, z, width * 0.245, depth, 2.78 + sin(2.4 * i) * 0.3,
+			_pick([0xff4f14, 0xff7b1a, 0xffb019, 0xff621a]), Layer.GLOW)
+	_box(x, y, z, width + 0.04, 0.30, 3.8, 0xffd24c, Layer.GLOW)
+
+func _nether_pillar(x: float, y: float, z: float, w: float, h: float) -> void:
+	_box(x, y - 2.0, z, w, h + 2.0, w, 0x261217, Layer.FAR)
+	_box(x, y + h - 1.2, z, w * 1.18, 1.2, w * 1.18, 0x45121a, Layer.FAR)
+	_box(x, y + h, z, w * 0.82, 1.5, w * 0.82, 0xff8c1a, Layer.GLOW)
+	for j in 3:
+		_box(x, y + h * (0.28 + j * 0.24), z, w * 1.06, 0.45, w * 1.06, 0xff5a1f, Layer.GLOW)
+
+func _end_crystal(x: float, y: float, z: float, s: float) -> void:
+	_box(x, y, z, s * 0.9, s * 0.35, s * 0.9, 0x201032, Layer.FAR)
+	_box(x, y + s * 0.55, z, s * 0.65, s * 0.65, s * 0.65, 0xff3af2, Layer.GLOW, PI * 0.25)
+	_box(x, y + s * 0.65, z, s * 0.38, s * 0.38, s * 0.38, WHITE, Layer.GLOW, -PI * 0.25)
+
+func _chorus_tree(x: float, y: float, z: float, h: float) -> void:
+	_box(x, y, z, 1.1, h, 1.1, 0x6b2f8c, Layer.FAR)
+	_box(x, y + h, z, 1.6, 1.6, 1.6, 0xf2e3ff, Layer.GLOW)
+	for s in SIDES:
+		var bh := h * _rng.randf_range(0.35, 0.65)
+		_box(x + s * 2.2, y + bh, z, 3.2, 0.95, 0.95, 0x5c247a, Layer.FAR)
+		_box(x + s * 3.6, y + bh, z, 1.0, 3.2, 1.0, 0x7b32a3, Layer.FAR)
+		_box(x + s * 3.6, y + bh + 3.0, z, 1.4, 1.4, 1.4, 0xf08cff, Layer.GLOW)
 
 func _gate(z: float, end: bool) -> void:
 	var col: int = LAND[_kind][2]
@@ -1027,10 +1138,38 @@ func _landmarks() -> void:
 		for side in SIDES:
 			var start_color := BLUE if side<0 else RED
 			var base_y: float = _track.height_at(0,-24)
-			_island(24*side,base_y,-24,14,17,land[0],true)
-			_tower(24*side,base_y,-24,6.6,15.2,start_color)
-			_waterfall(22*side,base_y,-15.6,5.1)
-			_balloon(31*side,15,-58,1.4,start_color)
+			_island(35*side,base_y,-24,13,16,land[0],true)
+			_tower(35*side,base_y,-24,6.4,15.2,start_color)
+			_waterfall(33*side,base_y,-16.0,4.6)
+			_balloon(36*side,15,-58,1.4,start_color)
+	if _kind == "nether":
+		for side in SIDES:
+			for zi: float in [-56.0, 0.0, 56.0]:
+				var pz: float = _origin + zi
+				var py: float = _track.height_at(0, pz)
+				var light := OmniLight3D.new()
+				light.position = Vector3(side * 15.0, py + 7.5, pz)
+				light.light_color = _color(0xff7d2b)
+				light.light_energy = 1.6
+				light.omni_range = 24
+				light.distance_fade_enabled = true
+				light.distance_fade_begin = 64
+				light.distance_fade_length = 36
+				_zone.add_child(light)
+	elif _kind == "end":
+		for side in SIDES:
+			for zi: float in [-52.0, 0.0, 52.0]:
+				var pz: float = _origin + zi
+				var py: float = _track.height_at(0, pz)
+				var light := OmniLight3D.new()
+				light.position = Vector3(side * 15.5, py + 8.0, pz)
+				light.light_color = _color(0xe066ff)
+				light.light_energy = 1.4
+				light.omni_range = 24
+				light.distance_fade_enabled = true
+				light.distance_fade_begin = 64
+				light.distance_fade_length = 36
+				_zone.add_child(light)
 	if _kind=="cave":
 		_cavern()
 	elif _kind=="canyon":
@@ -1105,18 +1244,39 @@ func _landmarks() -> void:
 				"village":
 					if j%3==1: _windmill(px,py,z,2.25)
 					else: _house(px,py,z,8,7.4,7)
+				"nether":
+					if j%2==0: _nether_pillar(px,py,z,6.5,_rng.randf_range(16.0,32.0))
+					else: _mesa(px,py,z,w*0.85,_rng.randf_range(14.0,30.0))
+				"end":
+					if j%2==0:
+						var ph := _rng.randf_range(18.0, 38.0)
+						_box(px, py, z, 6.2, ph, 6.2, 0x1e132e, Layer.FAR)
+						_end_crystal(px, py + ph, z, 2.8)
+					else:
+						_chorus_tree(px, py, z, _rng.randf_range(7.0, 14.0))
 				_:
 					for k in range(-1,2):
 						_tree(px+k*4.6,py,z+0.3*k,1.7,_rng.randf_range(7,13),_forest_palette(),true)
 			if j%3==2:
-				_waterfall(px,py,z+d*0.5,w*0.36)
+				if _kind == "nether":
+					_lavafall(px,py,z+d*0.5,w*0.36)
+				elif _kind != "end":
+					_waterfall(px,py,z+d*0.5,w*0.36)
 		for j in 9:
 			var x := s*_rng.randf_range(30.0,138.0)
 			var z := _origin+_rng.randf_range(-96,96)
 			var py := -_rng.randf_range(37,76)
-			_box(x,py,z,48,3.6,26,0xcfe8ff,Layer.FAR)
-			for i in 4:
-				_box(x+(i-1.5)*7.0,py+3.3,z,14,_rng.randf_range(0.6,9),19,WHITE,Layer.FAR)
+			if _kind == "nether":
+				_box(x,py,z,46,3.2,24,0x45121a,Layer.FAR)
+				for i in 3:
+					_box(x+(i-1)*9.0,py+3.2,z,11,_rng.randf_range(0.8,6.5),14,0xff5a1f if i==1 else 0x2a0f14,Layer.GLOW if i==1 else Layer.FAR)
+			elif _kind == "end":
+				_box(x,py+28,z,4.5,_rng.randf_range(5.0,18.0),4.5,0x2a1842,Layer.FAR)
+				_box(x,py+28,z,1.8,1.8,1.8,0xd84cff,Layer.GLOW,PI*0.25)
+			else:
+				_box(x,py,z,48,3.6,26,0xcfe8ff,Layer.FAR)
+				for i in 4:
+					_box(x+(i-1.5)*7.0,py+3.3,z,14,_rng.randf_range(0.6,9),19,WHITE,Layer.FAR)
 		if _kind in ["castle","village","forest"]:
 			_balloon(s*34,_rng.randf_range(19,31),_origin+_rng.randf_range(-55,20),1.9,
 				RED if s<0 else BLUE)
@@ -1126,6 +1286,14 @@ func _landmarks() -> void:
 		if (_race and gap>-3600.0) or (not _race and gap > -float(_track.base_z) + 100.0):
 			var py := y+_rng.randf_range(-3,6)
 			_island(gx,py,gap,16 if _race else 11,19 if _race else 14,land[0],true)
-			_tree(gx+3.4,py,gap,1.7,8.9,_forest_palette(),true)
-			_tree(gx-2.4,py,gap-2.1,1.9,10.9,_forest_palette(),true)
-			_waterfall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)
+			if _kind == "nether":
+				_nether_pillar(gx+2.6,py,gap,5.2,14.0)
+				_lavafall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)
+			elif _kind == "end":
+				_box(gx+2.4,py,gap,4.8,18.0,4.8,0x1f1430,Layer.FAR)
+				_end_crystal(gx+2.4,py+18.0,gap,2.4)
+				_chorus_tree(gx-3.0,py,gap-1.8,9.0)
+			else:
+				_tree(gx+3.4,py,gap,1.7,8.9,_forest_palette(),true)
+				_tree(gx-2.4,py,gap-2.1,1.9,10.9,_forest_palette(),true)
+				_waterfall(gx-0.7,py,gap+(9.4 if _race else 7.0),4.2 if _race else 3.2)

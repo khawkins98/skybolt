@@ -8,6 +8,7 @@ const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
 const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
+const OVERWORLD_THEMES := ["castle", "village", "maze", "canyon", "forest", "cave", "crystal", "snow"]
 const THEMES := {
 	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
 	"village": ["Lantern Village", "Millstream", "Bell Harbour"],
@@ -16,7 +17,9 @@ const THEMES := {
 	"forest": ["Dawnwood", "Emerald Forest", "Mosswood"],
 	"cave": ["Echo Cavern", "Moonlit Grotto", "Starfall Caves"],
 	"crystal": ["Prism Peaks", "Crystal Hollow", "Quartz Reach"],
-	"snow": ["Snowcap Ridge", "Glacier Pass", "Frost Summit"]
+	"snow": ["Snowcap Ridge", "Glacier Pass", "Frost Summit"],
+	"nether": ["Crimson Wastes", "Basalt Bridge", "Soul Valley", "Blaze Fortress", "Magma Spire"],
+	"end": ["Void Crossing", "Chorus Reach", "Obsidian Spires", "Dragon's Roost"]
 }
 
 var base_z := 260.0
@@ -33,6 +36,7 @@ var pads: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
 var items: Array[Dictionary] = []
 var bushes: Array[Dictionary] = []
+var sky_blocks: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
 var _bins: Dictionary = {}
@@ -40,6 +44,7 @@ var _pad_bins: Dictionary = {}
 var _star_bins: Dictionary = {}
 var _item_bins: Dictionary = {}
 var _bush_bins: Dictionary = {}
+var _sky_bins: Dictionary = {}
 
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
@@ -69,6 +74,25 @@ func _zones() -> void:
 	var visits := {}
 	var count: int = Mode.of(mode).districts
 	var start_z := _start_z()
+	if mode == "run":
+		for i in range(count):
+			var z := start_z - 100.0 - i * checkpoint_spacing
+			var kind: String
+			if i < 9:
+				if bag.is_empty():
+					bag = OVERWORLD_THEMES.duplicate()
+				var choice := _rng.randi_range(0, bag.size() - 1)
+				if not zones.is_empty() and zones.back().kind == bag[choice]:
+					choice = (choice + 1) % bag.size()
+				kind = bag.pop_at(choice)
+			elif i < 14:
+				kind = "nether"
+			else:
+				kind = "end"
+			var visit := int(visits.get(kind, 0))
+			visits[kind] = visit + 1
+			zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
+		return
 	for i in range(count):
 		var z := float(1 - i) * FLAG_SPACING if mode == "flag" else (start_z - 100.0 - i * checkpoint_spacing)
 		var kind: String
@@ -76,7 +100,7 @@ func _zones() -> void:
 			kind = "castle"
 		else:
 			if bag.is_empty():
-				bag = THEMES.keys()
+				bag = OVERWORLD_THEMES.duplicate()
 				match mode:
 					"flag":
 						bag.erase("castle")
@@ -114,6 +138,9 @@ func height_at(x: float, z: float) -> float:
 				return VOID
 			var district := fposmod(-z, 200.0)
 			if ax > 14 and (district < 40 or district > 160):
+				for sb in _sky_bins.get(floori(z / 8.0), []):
+					if absf(x - float(sb.x)) <= float(sb.w) * 0.5 and absf(z - float(sb.z)) <= float(sb.d) * 0.5:
+						return float(sb.y)
 				return VOID
 			if z >= 0 or z <= -race_length:
 				return 0.0
@@ -189,6 +216,14 @@ func items_near(z: float) -> Array:
 
 func bushes_near(z: float) -> Array:
 	return _bush_bins.get(floori(z / 8.0), [])
+
+func sky_blocks_near(z: float) -> Array:
+	return _sky_bins.get(floori(z / 8.0), [])
+
+func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
+	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
+	sky_blocks.append(entry)
+	_index(_sky_bins, z, d * 0.5 + 1.0, entry)
 
 func _bush(x: float, z: float, r: float = 2.7) -> void:
 	var y := height_at(x, z)
@@ -397,7 +432,28 @@ func _build_race() -> void:
 			for offset in [54,83,100,116,146]:
 				_star(lane,-start-offset,offset == 100)
 		_race_line(start,district)
+		var side_a := 1.0 if (variant + district) % 2 == 0 else -1.0
+		_build_sky_chain(start, district, 14.0, side_a, ["forge", "sword", "pickaxe", "aegis", "turbo"][district % 5])
+		if district < 17:
+			_build_sky_chain(start, district, 168.0, -side_a, ["sword", "turbo", "forge", "key", "pickaxe"][district % 5])
 	_surface(0,-race_length-7.5,28,15,"road")
+
+func _build_sky_chain(start: int, _district: int, base_offset: float, side: float, reward_kind: String) -> void:
+	var z0 := -float(start) - base_offset
+	var z1 := z0 - 8.0
+	var z2 := z0 - 16.0
+	var y0 := height_at(0.0, z0) + 0.5
+	var y1 := height_at(0.0, z1) + 1.1
+	var y2 := height_at(0.0, z2) + 0.7
+	var x0 := side * 17.8
+	var x1 := side * 23.4
+	var x2 := side * 19.2
+	_sky_block(x0, y0, z0, 5.4, 5.6, true, side)
+	_sky_block(x1, y1, z1, 5.4, 5.6, false, side)
+	_sky_block(x2, y2, z2, 5.6, 5.6, false, side)
+	_star(x1, z1, true, 1.15)
+	_item(x2, z2, reward_kind)
+	_star(x2, z2 - 1.5, true, 1.15)
 
 func _race_line(start: int,district: int) -> void:
 	var mirror := 1 if (variant + district) % 2 == 0 else -1

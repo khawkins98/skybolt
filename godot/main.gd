@@ -271,6 +271,7 @@ func align_camera():
 		camera.v_offset = 0.0
 	_update_camera_near()
 	arena.focus_on(sim.player.pos)
+	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
 	follow(0.25)
 	party.update(0.2,camera,prefs.first)
 	if bosses:
@@ -321,6 +322,25 @@ func event(key: String, message: String, actor):
 		audio.fx("hit")
 		danger_flash = maxf(danger_flash, 0.78)
 		shake = maxf(shake, 0.42)
+	elif key == "heart_lost":
+		audio.fx("hit")
+		danger_flash = maxf(danger_flash, 0.85)
+		shake = maxf(shake, 0.45)
+		if party and actor:
+			party.burst(actor, 32)
+	elif key == "creeper_hiss":
+		audio.fx("creeper_hiss")
+	elif key == "creeper_boom":
+		audio.fx("creeper_boom")
+		shake = maxf(shake, 0.48)
+		if party and actor:
+			party.shockwave_ring(actor.pos, 8.5, Color("66ff66"))
+			party.burst(actor, 36)
+	elif key == "stage_shift":
+		audio.fx("stage_shift")
+		shake = maxf(shake, 0.25)
+		if party and sim:
+			party.burst(sim.player, 34)
 	elif key == "ko_player":
 		audio.fx("ko")
 		danger_flash = 0.92
@@ -490,6 +510,7 @@ func submit(slot: int):
 		else:
 			audio.cheer(word, journal.power)
 			if award_boost and not exploring and mode == "run" and sim:
+				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
 				var freed: String = sim.free_jailed_mate()
 				if freed != "":
 					freed_mate_name = freed
@@ -1039,6 +1060,7 @@ func advance(dt: float):
 			fire = false
 		accumulator -= STEP
 	arena.focus_on(p.pos)
+	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
 	if mode == "run" and not sim.smashed_blocks.is_empty():
 		arena.sync_smashed(sim.smashed_blocks)
 	follow(dt)
@@ -1125,12 +1147,13 @@ func follow(dt: float):
 		var rear_g: float = track.height_at(avg_x, target_pos.z)
 		var front_y: float = rear_g if rear_g > Track.VOID else p.pos.y
 		var front := Vector3(avg_x, front_y, target_pos.z)
-		var rear_z: float = front.z - (12.2 if tracked_giant else 7.2)
+		var is_dragon: bool = tracked_giant and sim.giant_era() == 2
+		var rear_z: float = front.z - (15.5 if is_dragon else (12.2 if tracked_giant else 7.2))
 		var rear_ground: float = track.height_at(avg_x, rear_z)
-		var lift := 4.8 if tracked_giant else 3.8
+		var lift := 5.6 if is_dragon else (4.8 if tracked_giant else 3.8)
 		var cam_y: float = maxf(front.y + lift, (rear_ground + 3.2) if rear_ground > Track.VOID else front.y + lift)
 		rear_camera.position = Vector3(avg_x, cam_y, rear_z)
-		rear_camera.look_at(front + Vector3(0, 2.75 if tracked_giant else 1.35, 0.5 if tracked_giant else 1.0))
+		rear_camera.look_at(front + Vector3(0, 3.5 if is_dragon else (2.75 if tracked_giant else 1.35), 0.5 if tracked_giant else 1.0))
 
 	if map_camera:
 		var is_cave: bool = track.zone_kind(p.pos.z) == "cave"

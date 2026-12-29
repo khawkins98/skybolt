@@ -350,21 +350,28 @@ func exercise():
 	if j.is_tiles():
 		app.action("check_word")
 	check(app.state == "play" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_rescue_coins + 10,"Sky Jail Key rescue frees squad and awards puzzle + bonus coins")
-	# Zombie catching player opens Sky Jailbreak, flashes red and blasts zombies on solve.
+	# Zombie catching player costs 1 heart first, flashes red, and opens Sky Jailbreak on the last heart.
 	app.danger_flash = 0.0
 	app.sim.player.safe = 0.0
 	app.sim.player.armor_plates = 0
+	app.sim.player.hp = 3
 	app.sim.boosts.shield = 0.0
 	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0, 0.4))
 	app._process(0.05)
-	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "jailbreak" and app.danger_flash > 0.0,"Zombie catch opens Sky Jailbreak encounter with red flash")
+	check(app.state == "play" and app.sim.player.hp == 2 and app.danger_flash > 0.0,"First unarmored zombie hit removes 1 heart with red flash")
+	app.danger_flash = 0.0
+	app.sim.player.safe = 0.0
+	app.sim.player.hp = 1
+	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0, 0.4))
+	app._process(0.05)
+	check(app.state == "encounter" and app.sim.player.hp == 0 and app.sim.active_encounter.get("kind", "") == "jailbreak" and app.danger_flash > 0.0,"Zombie catch on last heart opens Sky Jailbreak encounter with red flash")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	check(app.state == "play" and not app.sim.player.knocked_out and app.sim.runners[4].flung > 0.0,"Sky Jailbreak frees player and blasts zombie sideways")
+	check(app.state == "play" and not app.sim.player.knocked_out and app.sim.player.hp == 3 and app.sim.runners[4].flung > 0.0,"Sky Jailbreak frees player, restores hearts and blasts zombie sideways")
 	# New Nano Banana portraits, app icon, praise clips and synthesized chimes are wired.
 	for clip_key in ["good_job", "awesome", "try_again", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor", "sword", "pickaxe"]:
 		check(app.audio.clips.has(clip_key) and app.audio.clips[clip_key] != null,"Audio clip loaded: " + clip_key)
-	for fx_key in ["reward", "retry", "slash", "smash", "forge", "armor_clad", "armor_block", "sword_get", "pickaxe_get", "shield_bump"]:
+	for fx_key in ["reward", "retry", "slash", "smash", "forge", "armor_clad", "armor_block", "sword_get", "pickaxe_get", "shield_bump", "creeper_hiss", "creeper_boom", "stage_shift"]:
 		check(app.audio.effects.has(fx_key) and app.audio.effects[fx_key] != null,"Audio chime loaded: " + fx_key)
 	check(app.ui.AVATARS.get_size() == Vector2(2304, 512),"Squad avatars atlas is 2304x512 (6 player skins + 3 mates x 2 states)")
 	check(app.ui.STORE_ART.get_size() == Vector2(1920, 540),"Store items atlas is 1920x540 (6x3 grid of 320x180)")
@@ -373,6 +380,27 @@ func exercise():
 	check(app.ui.MODELS["Science"].LESSON_ART.get_size() == Vector2(2048, 1024),"Lesson icons atlas is 2048x1024 (8x4 grid of 256x256)")
 	check(app.party._rigs.size() == 13,"All 13 Zombie Run rigs built (4 squad + 8 zombies + Goliath)")
 	check(app.sim.giant_zombie() != null and app.party._rigs[8].scale.y > 2.0,"Big Zombie Goliath renders at giant scale")
+	check(app.party._rigs[6]._creeper_legs.size() == 4,"Creeper rig builds 4 stubby legs")
+	# Giant pursuer 3D forms switch cleanly between Big Zombie, Big Piglin and Ender Dragon.
+	var g_rig = app.party._rigs[8]
+	app.sim.teleport(0.0, -200.0)
+	g_rig.runner.reset_to(app.sim.player.pos + Vector3(0.0, 0.0, 12.0))
+	app.align_camera()
+	g_rig.pose(0.05, 1.0, app.sim, app.camera, false)
+	check(g_rig.visible and g_rig.torso.visible and not g_rig._piglin_root.visible and not g_rig._dragon_root.visible,"Overworld giant shows Big Zombie mesh")
+	app.sim.teleport(0.0, -2000.0)
+	g_rig.runner.reset_to(app.sim.player.pos + Vector3(0.0, 0.0, 12.0))
+	app.align_camera()
+	g_rig.pose(0.05, 1.0, app.sim, app.camera, false)
+	check(g_rig.visible and not g_rig.torso.visible and g_rig._piglin_root.visible and not g_rig._dragon_root.visible,"Nether giant shows Big Piglin mesh")
+	app.sim.teleport(0.0, -3050.0)
+	g_rig.runner.reset_to(app.sim.player.pos + Vector3(0.0, 0.0, 12.0))
+	app.align_camera()
+	g_rig.pose(0.05, 1.0, app.sim, app.camera, false)
+	check(g_rig.visible and not g_rig.torso.visible and not g_rig._piglin_root.visible and g_rig._dragon_root.visible,"End giant shows Ender Dragon mesh")
+	app.sim.teleport(0.0, -200.0)
+	g_rig.runner.reset_to(app.sim.player.pos + Vector3(0.0, 0.0, 12.0))
+	app.align_camera()
 	check(app.party._rigs[0].hat_node != null and app.party._rigs[0].hat_node.visible,"Lucian wears equipped Royal Crown in 3D")
 	check(app.party._rigs[1].cape_node != null and app.party._rigs[1].cape_node.visible,"Pip wears equipped Dragon Wings in 3D")
 	var mate_helmets := {}

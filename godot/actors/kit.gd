@@ -70,46 +70,62 @@ var trim: Color
 var signal_colour: Color
 var body_scale := Vector3.ONE
 var zombie: bool
+var creeper := false
 var variant := 0
 var skin_tone := SKIN
-var trim_dark := Color("6221a6")
+var pants_colour := Color("6d28d9")
+var trim_dark := Color("0f4478")
 var eye_patch := false
 var meshes: Dictionary = {}
 
 
-func _init(side: int, chaser: bool, scarf: Color, skin_index := -1, character_variant := 0, giant_zombie := false) -> void:
+func _init(side: int, chaser: bool, scarf: Color, skin_index := -1, character_variant := 0, giant_zombie := false, is_creeper := false) -> void:
 	zombie = chaser
+	creeper = is_creeper
 	variant = character_variant
 	trim = scarf
 	accent_paint = BLUE
 	body_scale = Vector3.ONE
-	if zombie:
+	if creeper:
+		zombie = true
+		skin_tone = Color("3dc73a")
+		paint = Color("3dc73a")
+		trim_dark = Color("238022")
+		pants_colour = Color("2da62b")
+		body_scale = Vector3(0.96, 1.04, 0.96)
+		signal_colour = Color("163a15")
+	elif zombie:
 		if giant_zombie:
 			variant = 4
 			body_scale = Vector3(2.35, 2.35, 2.35)
 			skin_tone = Color("54ad24")
-			paint = Color("381759")
-			trim_dark = Color("220c38")
+			paint = Color("1864ab")
+			trim_dark = Color("0f4478")
+			pants_colour = Color("5b21b6")
 			signal_colour = Color("ff4b2b")
 		else:
 			match posmod(variant, 4):
 				0:
 					skin_tone = SKIN
-					paint = VIOLET
-					trim_dark = Color("6221a6")
+					paint = Color("1c7ed6")
+					trim_dark = Color("11508a")
+					pants_colour = Color("6d28d9")
 				1:
 					skin_tone = Color("68b832")
-					paint = Color("265c82")
-					trim_dark = Color("193e5c")
+					paint = Color("228be6")
+					trim_dark = Color("145896")
+					pants_colour = Color("7c3aed")
 				2:
 					skin_tone = Color("4ec47a")
-					paint = Color("b02b66")
-					trim_dark = Color("7a1c47")
+					paint = Color("1971c2")
+					trim_dark = Color("0e467a")
+					pants_colour = Color("5b21b6")
 					eye_patch = true
 				_:
 					skin_tone = Color("6ecfd6")
-					paint = Color("3d3478")
-					trim_dark = Color("272052")
+					paint = Color("339af0")
+					trim_dark = Color("1a5c96")
+					pants_colour = Color("7048e8")
 			signal_colour = LEMON
 	elif side == 1 and skin_index >= 0:
 		var skin: Dictionary = SKINS[posmod(skin_index, SKINS.size())]
@@ -186,10 +202,19 @@ func make(parent: Node3D, part: StringName, p: Vector3, mat: Material, hand := 0
 
 
 func body(g: ShapeBuilder, _hand: int) -> void:
+	if creeper:
+		g.box(Vector3.ZERO, Vector3(.54, .92, .42), paint, .04)
+		g.box(Vector3(-.14, .22, -.21), Vector3(.16, .16, .03), trim_dark, .01)
+		g.box(Vector3(.16, -.08, -.21), Vector3(.14, .18, .03), Color("68e660"), .01)
+		g.box(Vector3(-.08, -.28, -.21), Vector3(.20, .14, .03), trim_dark, .01)
+		g.box(Vector3(.12, .20, .21), Vector3(.16, .18, .03), trim_dark, .01)
+		g.box(Vector3(-.14, -.16, .21), Vector3(.14, .16, .03), Color("68e660"), .01)
+		return
 	g.box(Vector3.ZERO, Vector3(.66,.59,.46), paint, .074)
 	if zombie:
 		g.box(Vector3(0,.27,0), Vector3(.30,.16,.28), skin_tone)
-		g.box(Vector3(.11,-.28,-.055), Vector3(.20,.15,.37), paint)
+		g.box(Vector3(0,-.275,0), Vector3(.67,.11,.47), pants_colour, .02)
+		g.box(Vector3(.11,-.28,-.055), Vector3(.20,.15,.37), pants_colour)
 		g.box(Vector3(-.2,.03,.225), Vector3(.12,.13,.025), trim_dark)
 		return
 	g.box(Vector3(0,-.254,0), Vector3(.68,.115,.482), NAVY)
@@ -259,6 +284,19 @@ func body(g: ShapeBuilder, _hand: int) -> void:
 
 
 func helmet(g: ShapeBuilder, _hand: int) -> void:
+	if creeper:
+		var dark_face := Color("0a170a")
+		g.box(Vector3.ZERO, Vector3(.84, .84, .84), paint, .04)
+		g.box(Vector3(-.22, .28, -.42), Vector3(.18, .14, .03), trim_dark, .01)
+		g.box(Vector3(.24, .30, -.42), Vector3(.14, .16, .03), Color("68e660"), .01)
+		g.box(Vector3(-.26, -.22, .42), Vector3(.18, .18, .03), trim_dark, .01)
+		g.box(Vector3(.20, .18, .42), Vector3(.16, .14, .03), Color("68e660"), .01)
+		# Classic Creeper frown face on -Z.
+		for s in [-1.0, 1.0]:
+			g.box(Vector3(s * .20, .13, -.43), Vector3(.20, .20, .04), dark_face)
+			g.box(Vector3(s * .16, -.21, -.43), Vector3(.11, .28, .04), dark_face)
+		g.box(Vector3(0.0, -.09, -.43), Vector3(.22, .24, .04), dark_face)
+		return
 	if zombie:
 		g.box(Vector3.ZERO,Vector3(.98,.87,.88),skin_tone,.094)
 		for s in [-1,1]:
@@ -391,13 +429,18 @@ func glove(g: ShapeBuilder, hand: int) -> void:
 
 
 func thigh(g: ShapeBuilder, _hand: int) -> void:
-	g.box(Vector3(0,-.13,0),Vector3(.25,.348,.277),NAVY,.058)
+	g.box(Vector3(0,-.13,0),Vector3(.25,.348,.277),pants_colour if zombie else NAVY,.058)
 
 
 func boot(g: ShapeBuilder, hand: int) -> void:
+	if creeper:
+		g.box(Vector3(0, -.18, 0), Vector3(.28, .42, .30), pants_colour, .03)
+		g.box(Vector3(-.07, -.35, -.15), Vector3(.08, .09, .03), Color("163a15"))
+		g.box(Vector3(.08, -.35, -.15), Vector3(.08, .09, .03), Color("163a15"))
+		return
 	if zombie:
-		g.box(Vector3(0,-.14,0),Vector3(.26,.281,.266),NAVY)
-		g.box(Vector3(0,-.294,-.038),Vector3(.337,.192,.45),Color("422346"))
+		g.box(Vector3(0,-.14,0),Vector3(.26,.281,.266),pants_colour)
+		g.box(Vector3(0,-.294,-.038),Vector3(.337,.192,.45),Color("321a47"))
 		return
 	g.box(Vector3(0,-.154,0),Vector3(.324,.351,.369),paint,.063)
 	g.box(Vector3(0,-.038,0),Vector3(.338,.091,.389),accent_paint if posmod(variant, 4) == 3 else ICE,.025)
@@ -947,4 +990,88 @@ static func cape_wing_mesh(idx: int) -> ArrayMesh:
 				g.box(Vector3(s * 1.28, .38, .35), Vector3(.13, .38, .11), ember, .02, .10, .86, Vector3(0.22, 0, -s * 0.28))
 				g.box(Vector3(s * .84, -.20, .18), Vector3(.11, .28, .09), ember, .02, .10, .80, Vector3(0.22, 0, s * 0.14))
 				g.box(Vector3(s * .48, .36, .08), Vector3(.10, .22, .10), ember, .02, .10, .82, Vector3(0.15, 0, -s * 0.32))
+	return g.bake()
+
+
+static func piglin_part(part: StringName, hand := 0) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	var skin := Color("e8a27c")
+	var snout := Color("f4b593")
+	var tunic := Color("6b232a")
+	var dark := Color("3b1820")
+	var gold := Color("ffbf16")
+	var tusk := Color("fff7e0")
+	match part:
+		&"body":
+			g.box(Vector3.ZERO, Vector3(.74, .64, .50), tunic, .06, .48)
+			g.box(Vector3(0, .29, 0), Vector3(.34, .16, .30), skin)
+			g.box(Vector3(0, -.26, 0), Vector3(.76, .14, .52), dark, .02)
+			g.box(Vector3(0, -.26, -.26), Vector3(.26, .16, .06), gold, .02, .18, .28)
+			g.box(Vector3(0, .06, -.24), Vector3(.56, .12, .06), Color("9a6539"), .02, .52, 0, Vector3(0, 0, -0.45))
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * .42, .24, 0), Vector3(.28, .20, .54), gold, .04, .18, .22)
+		&"helmet":
+			g.box(Vector3.ZERO, Vector3(1.06, .88, .90), skin, .08, .50)
+			g.box(Vector3(0, -.12, -.49), Vector3(.56, .34, .22), snout, .05, .48)
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * .14, -.12, -.60), Vector3(.10, .14, .05), Color("3a1a18"))
+				g.box(Vector3(s * .27, -.16, -.54), Vector3(.12, .26, .12), tusk, .02, .28, .12, Vector3(-0.35, 0, s * 0.22))
+				g.box(Vector3(s * .24, .14, -.46), Vector3(.20, .16, .04), Color("241214"))
+				g.box(Vector3(s * .24, .15, -.48), Vector3(.12, .11, .03), Color("ffc833"), .01, .16, .85)
+				g.box(Vector3(s * .59, .02, .04), Vector3(.20, .56, .34), skin, .04, .50, 0, Vector3(0, 0, -s * 0.42))
+				g.box(Vector3(s * .66, -.10, .04), Vector3(.08, .16, .14), gold, .02, .18, .28)
+			g.box(Vector3(0, .32, -.44), Vector3(.96, .14, .10), dark, .02)
+		&"upper_arm":
+			g.box(Vector3(0, -.18, 0), Vector3(.28, .36, .28), skin, .03)
+			g.box(Vector3(0, -.02, 0), Vector3(.34, .22, .34), tunic, .04)
+		&"glove":
+			g.box(Vector3(0, -.08, 0), Vector3(.30, .24, .30), gold, .03, .18, .25)
+			g.box(Vector3(0, -.26, 0), Vector3(.34, .30, .34), skin, .04)
+			if hand == 1:
+				# Gleaming Golden Battle Axe held forward.
+				g.box(Vector3(0, -.32, -.52), Vector3(.11, .11, 1.55), Color("2d1a2e"), .02, .45)
+				g.box(Vector3(0, -.32, -1.24), Vector3(.16, .16, .18), gold, .03, .18, .30)
+				g.box(Vector3(0, -.32, -.98), Vector3(.12, .88, .44), gold, .03, .15, .42)
+				g.box(Vector3(0, -.32, -1.10), Vector3(.14, .98, .14), Color("fff29c"), .02, .12, .65)
+		&"thigh":
+			g.box(Vector3(0, -.13, 0), Vector3(.28, .36, .30), dark, .04)
+		&"boot":
+			g.box(Vector3(0, -.14, 0), Vector3(.30, .28, .32), dark, .04)
+			g.box(Vector3(0, -.29, -.04), Vector3(.36, .20, .48), Color("221016"), .04)
+			g.box(Vector3(0, -.18, -.16), Vector3(.28, .08, .06), gold, .02, .18, .28)
+	return g.bake()
+
+
+static func dragon_body_mesh() -> ArrayMesh:
+	# Chasing Ender Dragon oriented with head facing -Z toward Lucian and tail +Z.
+	var g := ShapeBuilder.new()
+	var obsidian := Color("26173b")
+	var scale_col := Color("3e2561")
+	var horn := Color("6e4a9c")
+	var neon := Color("ff3af2")
+	g.box(Vector3(0, 0, 0), Vector3(3.4, 2.5, 7.6), obsidian, 0.22, 0.35, 0.04)
+	for i in 4:
+		g.box(Vector3(0, 1.55, 2.5 - i * 1.65), Vector3(0.55, 0.85, 0.95), horn, 0.06, 0.4, 0.12)
+	g.box(Vector3(0, 0.9, -5.1), Vector3(1.65, 1.45, 3.3), scale_col, 0.14, 0.36, 0.05, Vector3(0.22, 0, 0))
+	g.box(Vector3(0, 1.65, -7.45), Vector3(2.35, 1.9, 2.9), obsidian, 0.18, 0.32, 0.06)
+	g.box(Vector3(0, 1.25, -9.2), Vector3(1.75, 1.05, 1.7), scale_col, 0.10, 0.36, 0.05)
+	for s in [-1.0, 1.0]:
+		g.box(Vector3(s * 0.72, 1.95, -8.95), Vector3(0.52, 0.36, 0.2), neon, 0.03, 0.15, 0.95)
+		g.box(Vector3(s * 0.85, 2.85, -6.7), Vector3(0.38, 1.25, 0.42), horn, 0.05, 0.4, 0.1, Vector3(0.45, 0, -s * 0.2))
+	for i in 5:
+		var t := float(i)
+		g.box(Vector3(0, -0.35 - t * 0.22, 4.8 + t * 1.9), Vector3(1.5 - t * 0.2, 1.25 - t * 0.16, 1.95), scale_col if i % 2 == 0 else obsidian, 0.1, 0.38, 0.05)
+	return g.bake()
+
+
+static func dragon_wing_mesh(side: int) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	var s := float(side)
+	var obsidian := Color("26173b")
+	var horn := Color("6e4a9c")
+	var neon := Color("ff3af2")
+	g.box(Vector3(s * 4.5, 0.1, 0), Vector3(9.2, 0.56, 0.72), horn, 0.06, 0.38, 0.12)
+	g.box(Vector3(s * 4.4, -0.05, 2.0), Vector3(8.6, 0.24, 3.8), obsidian, 0.05, 0.42, 0.18)
+	g.box(Vector3(s * 7.8, -0.02, 1.7), Vector3(3.2, 0.28, 2.9), Color("7b2cd1"), 0.05, 0.30, 0.45)
+	g.box(Vector3(s * 4.4, 0.02, 3.95), Vector3(8.2, 0.30, 0.46), neon, 0.04, 0.2, 0.85)
 	return g.bake()

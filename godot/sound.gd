@@ -61,8 +61,33 @@ func setup(profile: Dictionary):
 	effects["ko"] = chime([[520.0, 0.0, 0.10], [390.0, 0.08, 0.12], [260.0, 0.16, 0.22]])
 	effects["reward"] = chime([[523.25, 0.0, 0.16], [659.25, 0.07, 0.18], [783.99, 0.14, 0.22], [1046.5, 0.21, 0.28]])
 	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
+	effects["creeper_hiss"] = noise_sweep(0.55, 0.20, 0.85, 0.0, 0.0)
+	effects["creeper_boom"] = noise_sweep(0.42, 0.95, 0.05, 180.0, 38.0)
+	effects["stage_shift"] = chime([[293.66, 0.0, 0.16], [440.0, 0.06, 0.20], [587.33, 0.12, 0.28], [880.0, 0.18, 0.34]])
 	sync(false)
 	say("welcome")
+
+func noise_sweep(dur: float, start_gain: float, end_gain: float, boom_start := 0.0, boom_end := 0.0) -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(dur * float(rate))
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42069
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / maxf(1.0, float(count))
+		var env := lerpf(start_gain, end_gain, t) * minf(1.0, t * 25.0) * pow(1.0 - t, 0.85)
+		var sig := rng.randf_range(-1.0, 1.0) * env * 0.65
+		if boom_start > 0.0:
+			phase += lerpf(boom_start, boom_end, t) * TAU / float(rate)
+			sig += sin(phase) * pow(1.0 - t, 1.45) * 0.85
+		bytes.encode_s16(i * 2, int(clampf(sig, -0.95, 0.95) * 26000.0))
+	var clip := AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = rate
+	clip.data = bytes
+	return clip
 
 func sweep(args: Array, amp: float = 15000.0):
 	var clip := AudioStreamWAV.new()

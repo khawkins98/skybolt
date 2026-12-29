@@ -76,12 +76,15 @@ static func render(u):
 					u.slab(Rect2(1164,20,251,144),INK,8)
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
 				u.slab(Rect2(1184,141,212,43),INK,22)
-				var z_label := "Zombies   Blasted!" if gap == INF else ("%s   %d m" % ["Big Zombie" if closest_giant else "Zombies", roundi(gap)])
+				var pursuer: String = m.giant_name() if closest_giant else "Zombies"
+				var z_label := "Zombies   Blasted!" if gap == INF else ("%s   %d m" % [pursuer, roundi(gap)])
 				var z_col: Color = u.RED if (closest_giant and gap <= 15.0) else (u.GREEN if (gap == INF or gap > 10.0) else u.GOLD)
-				u.txt(z_label,1192,141,196,43,19,z_col)
+				u.txt(z_label,1192,141,196,43,18 if closest_giant else 19,z_col)
 				var tier: int = m.zone_tier(position.z)
-				u.slab(Rect2(1176,189,228,34),INK,15)
-				u.txt("Tier %d • %s" % [tier + 1, m.TIER_NAMES[tier]],1184,189,212,34,17,u.PALE if tier < 2 else u.GOLD)
+				var stage_col: Color = Color("ff8c42") if tier == 2 else (Color("e07aff") if tier == 3 else u.PALE)
+				var stage_border: Color = Color("ff5c2b") if tier == 2 else (Color("d84cff") if tier == 3 else INK)
+				u.slab(Rect2(1176,189,228,34),INK,15,stage_border,2 if tier >= 2 else 0)
+				u.txt("Stage %d • %s" % [1 if tier < 2 else tier, m.TIER_NAMES[tier]],1184,189,212,34,17,stage_col)
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
@@ -112,23 +115,32 @@ static func render(u):
 	u.sprite(3,27,98,48)
 	u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
 	if not game.exploring and game.mode == "run":
+		var r_max_hp := maxi(1, int(p.max_hp))
+		var r_hp := clampi(int(p.hp), 0, r_max_hp)
+		var low_r := r_hp == 1
+		var r_pulse := (0.68 + 0.32 * sin(game.timer * 10.0)) if low_r else 1.0
+		var r_border := Color(1.0, 0.25, 0.35, r_pulse) if low_r else INK
+		u.slab(Rect2(26, 154, 292, 42), Color("4a1020eb") if low_r else INK, 16, r_border, 2)
+		u.txt("Hearts  %d/%d" % [r_hp, r_max_hp], 38, 154, 150, 42, 18, Color("ff8096") if low_r else u.WHITE, u.TITLE, 0)
+		for hi in r_max_hp:
+			_draw_heart(u, 226.0 + float(hi) * 28.0, 175.0, 10.5, hi < r_hp, r_pulse)
 		var a_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
 		var t_spec: Dictionary = u.Kit.ARMOR_TIERS[a_tier]
 		var max_plates: int = int(t_spec.plates)
 		var border_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else INK)
 		var bg_col: Color = Color("2b1b3deb") if a_tier == 4 else INK
-		u.slab(Rect2(26,154,292,48),bg_col,16,border_col,2)
+		u.slab(Rect2(26,202,292,46),bg_col,16,border_col,2)
 		var label_col: Color = Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else u.PALE)
 		var label_txt: String = t_spec.name if a_tier > 0 else "Armor: Recruit"
-		u.txt(label_txt,38,154,180,48,18,label_col,u.TITLE,0)
+		u.txt(label_txt,38,202,180,46,18,label_col,u.TITLE,0)
 		for pip in 4:
 			var px := 228.0 + float(pip) * 20.0
 			var active_pip := pip < int(p.armor_plates)
 			var valid_pip := pip < max_plates
 			var pip_col: Color = (Color("ff6b2b") if a_tier == 4 else t_spec.trim) if active_pip else (Color("ffffff35") if valid_pip else Color("ffffff12"))
-			u.draw_circle(Vector2(px, 178.0), 6.5 if active_pip else 5.5, pip_col)
+			u.draw_circle(Vector2(px, 225.0), 6.5 if active_pip else 5.5, pip_col)
 			if valid_pip:
-				u.draw_arc(Vector2(px, 178.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
+				u.draw_arc(Vector2(px, 225.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
 	if not game.exploring and game.mode == "flag":
 		var max_hp := maxi(1, int(p.max_hp))
 		var cur_hp := clampi(int(p.hp), 0, max_hp)
@@ -378,6 +390,25 @@ static func item_labels(u) -> void:
 		var lw: float = clampf(float(ltxt.length()) * 9.5 + 24.0, 74.0, 148.0)
 		u.slab(Rect2(sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0), INK, 10, lcol, 2)
 		u.txt(ltxt, sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0, 13, lcol)
+
+static func _draw_heart(u, cx: float, cy: float, sz: float, filled: bool, pulse: float) -> void:
+	var pts := PackedVector2Array([
+		Vector2(cx, cy + sz * 0.85),
+		Vector2(cx - sz * 0.95, cy - sz * 0.05),
+		Vector2(cx - sz * 0.95, cy - sz * 0.52),
+		Vector2(cx - sz * 0.48, cy - sz * 0.88),
+		Vector2(cx, cy - sz * 0.42),
+		Vector2(cx + sz * 0.48, cy - sz * 0.88),
+		Vector2(cx + sz * 0.95, cy - sz * 0.52),
+		Vector2(cx + sz * 0.95, cy - sz * 0.05),
+	])
+	if filled:
+		u.draw_colored_polygon(pts, Color(0.95, 0.16, 0.28, pulse))
+		u.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(1.0, 0.72, 0.78, pulse), 1.6, true)
+		u.draw_circle(Vector2(cx - sz * 0.36, cy - sz * 0.34), sz * 0.16, Color(1.0, 1.0, 1.0, 0.65))
+	else:
+		u.draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, 0.12))
+		u.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(1.0, 1.0, 1.0, 0.32), 1.5, true)
 
 static func _draw_red_head(u, cx: float, cy: float, sz: float, highlight: bool) -> void:
 	var r := sz * 0.5

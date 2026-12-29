@@ -21,7 +21,7 @@ const GREEN = Color("79ff9e")
 const RED = Color("dd234b")
 const WHITE = Color.WHITE
 const POWER_COLORS = {"speed":GOLD,"shield":CYAN,"jump":GREEN}
-const REGION_COLORS = {"castle":Color("599fff"),"canyon":Color("ff9556"),"maze":Color("85ed4c"),"village":Color("ffce59"),"cave":Color("b296ff"),"crystal":Color("55e4ff"),"snow":Color("d9faff"),"forest":Color("38edac")}
+const REGION_COLORS = {"castle":Color("599fff"),"canyon":Color("ff9556"),"maze":Color("85ed4c"),"village":Color("ffce59"),"cave":Color("b296ff"),"crystal":Color("55e4ff"),"snow":Color("d9faff"),"forest":Color("38edac"),"nether":Color("ff5c2b"),"end":Color("d84cff")}
 var g
 var data
 var journal

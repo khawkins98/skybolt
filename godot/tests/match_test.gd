@@ -71,6 +71,13 @@ func _geometry(t: Track) -> void:
 	else:
 		for kind in ["castle","village","canyon","maze","cave"]:
 			check(kinds.has(kind),"Missing district "+kind)
+		for idx in range(9, 14):
+			check(t.zones[idx].kind == "nether", "District %d should be Nether" % (idx + 1))
+		for idx in range(14, 18):
+			check(t.zones[idx].kind == "end", "District %d should be The End" % (idx + 1))
+		check(t.sky_blocks.size() >= 90, "Zombie Run spawns floating side sky-blocks")
+		for sb in t.sky_blocks:
+			check(is_equal_approx(t.height_at(sb.x, sb.z), float(sb.y)) and float(sb.y) > -20.0, "Floating sky-block top matches height_at")
 	for surface in t.surfaces:
 		check(surface.y0 > -20 and surface.y1 > -20,"Scenery suspended over an unmodelled surface")
 		var mid := t.height_at(surface.x, surface.z)
@@ -498,13 +505,20 @@ func _race() -> void:
 	for i in 45:
 		m.tick(STEP,IDLE,false,false)
 	check("splash" in events and absf(m.player.pos.z+3400)<1,"Course edge did not restore checkpoint")
-	m.player.safe=0.0
-	m.player.armor_plates=0
+	m.player.safe = 0.0
+	m.player.armor_plates = 0
+	m.player.hp = 3
 	m.runners[4].reset_to(m.player.pos)
-	m.tick(STEP,IDLE,false,false)
-	check(m.caught==1 and m.player.knocked_out,"Zombie catch sends player to Sky Jail")
+	m.tick(STEP, IDLE, false, false)
+	check(m.player.hp == 2 and not m.player.knocked_out and "heart_lost" in events, "First unarmored hit costs 1 heart instead of instant Sky Jail")
+	m.player.safe = 0.0
+	m.player.hp = 1
+	m.runners[4].reset_to(m.player.pos)
+	m.tick(STEP, IDLE, false, false)
+	check(m.caught == 1 and m.player.hp == 0 and m.player.knocked_out, "Last heart lost sends player to Sky Jail")
 	check(m.active_encounter.get("kind","") == "jailbreak" and "jailbreak" in events,"Sky Jailbreak encounter emitted")
 	m.encounter_correct()
+	check(m.player.hp == m.player.max_hp, "Sky Jailbreak restores full hearts")
 	m.teleport(0,-3590.0)
 	m.tick(STEP,IDLE,false,false)
 	check(m.active_encounter.get("boss", "") == "dragon","Ender Dragon guards the finish")
@@ -592,20 +606,21 @@ func _encounters_and_revives() -> void:
 	check(m.runners[2].knocked_out and m.jailed_names().has(m.runners[2].name), "Zombie sends teammate to Sky Jail")
 	var freed := m.free_jailed_mate()
 	check(freed == m.runners[2].name and not m.runners[2].knocked_out and m.revives >= 1, "free_jailed_mate frees jailed teammate")
-	# Player capture opens Sky Jailbreak; other zombies keep shambling forward instead of stalling.
+	# Player capture opens Sky Jailbreak after last heart; other zombies keep shambling forward instead of stalling.
 	m.teleport(0, -200.0)
 	m.runners[1].knocked_out = true
 	m.player.safe = 0.0
+	m.player.hp = 1
 	m.runners[4].reset_to(m.player.pos + Vector3(0.3, 0, 0.3))
 	m.runners[5].reset_to(m.player.pos + Vector3(-2.0, 0, 4.0))
 	m.tick(STEP, IDLE, false, false)
-	check(m.player.knocked_out and m.active_encounter.get("kind", "") == "jailbreak", "Player catch triggers Sky Jailbreak")
+	check(m.player.knocked_out and m.player.hp == 0 and m.active_encounter.get("kind", "") == "jailbreak", "Player catch on last heart triggers Sky Jailbreak")
 	var z5_before := m.runners[5].pos.z
 	m.tick(STEP * 12.0, IDLE, false, false)
 	check(m.runners[5].pos.z < z5_before - 1.0, "Other zombies keep shambling past jailed player")
 	m.runners[4].reset_to(m.player.pos + Vector3(3.0, 0, 2.0))
 	m.encounter_correct()
-	check(not m.player.knocked_out and m._standing_mates().size() == 3 and m.runners[4].flung > 0.0, "Sky Jailbreak frees everyone and blasts nearby zombies")
+	check(not m.player.knocked_out and m.player.hp == m.player.max_hp and m._standing_mates().size() == 3 and m.runners[4].flung > 0.0, "Sky Jailbreak frees everyone, restores hearts and blasts nearby zombies")
 	# Runner separation prevents overlapping active runners.
 	m.runners[1].reset_to(t.safe_point(-240.0))
 	m.runners[2].reset_to(m.runners[1].pos)
@@ -692,18 +707,25 @@ func _encounters_and_revives() -> void:
 	gm.player.armor_plates = 2
 	var recharged := gm.upgrade_armor()
 	check(not recharged.upgraded and gm.player.armor_plates == 4 and gm.coins == pre_recharge_coins + 5, "Forging at max Netherite recharges plates and gives +5 coins")
-	# Armor plate absorbs zombie catch and blasts zombies before Sky Jail can trigger.
+	# Armor plate absorbs zombie catch and blasts zombies before hearts or Sky Jail can trigger.
 	gm.player.armor_plates = 1
+	gm.player.hp = 3
 	gm.player.safe = 0.0
 	gm.runners[5].reset_to(gm.player.pos + Vector3(0.4, 0, 0.4))
 	gm.runners[5].flung = 0.0
 	gm.tick(STEP, IDLE, false, false)
-	check(gm.player.armor_plates == 0 and not gm.player.knocked_out and gm.runners[5].flung > 0.0, "Armor plate absorbs zombie hit and blasts pack back")
+	check(gm.player.armor_plates == 0 and gm.player.hp == 3 and not gm.player.knocked_out and gm.runners[5].flung > 0.0, "Armor plate absorbs zombie hit before hearts and blasts pack back")
 	gm.player.safe = 0.0
 	gm.runners[5].reset_to(gm.player.pos + Vector3(0.4, 0, 0.4))
 	gm.runners[5].flung = 0.0
 	gm.tick(STEP, IDLE, false, false)
-	check(gm.player.knocked_out and gm.active_encounter.get("kind", "") == "jailbreak", "Unarmored hit after plates break opens Sky Jailbreak")
+	check(gm.player.hp == 2 and not gm.player.knocked_out, "Unarmored hit after plates break costs 1 heart before Sky Jail")
+	gm.player.safe = 0.0
+	gm.player.hp = 1
+	gm.runners[5].reset_to(gm.player.pos + Vector3(0.4, 0, 0.4))
+	gm.runners[5].flung = 0.0
+	gm.tick(STEP, IDLE, false, false)
+	check(gm.player.knocked_out and gm.player.hp == 0 and gm.active_encounter.get("kind", "") == "jailbreak", "Unarmored hit on last heart opens Sky Jailbreak")
 	# Big Zombie (Goliath), teammate pickup exclusivity, and independent teammate AI.
 	var bm := Match.new(t, true)
 	check(bm.runners.size() == 13, "Zombie Run spawns 13 runners (4 squad + 8 road/flank zombies + Goliath)")
@@ -751,6 +773,68 @@ func _encounters_and_revives() -> void:
 	for m_idx in range(1, 4):
 		var dz: float = float(before_z[m_idx - 1]) - im.runners[m_idx].pos.z
 		check(dz > 12.0, "%s keeps racing forward independently when Lucian stops" % im.runners[m_idx].name)
+	# Giant pursuer era transitions: Big Zombie -> Big Piglin (Nether) -> Ender Dragon (The End).
+	var em := Match.new(t, true)
+	em.cue.connect(_on_cue)
+	events.clear()
+	em.teleport(0.0, -200.0)
+	em.tick(STEP, IDLE, false, false)
+	check(em.giant_era() == 0 and em.giant_name() == "Big Zombie", "Overworld giant pursuer is Big Zombie")
+	em.player.hp = 1
+	em.teleport(0.0, -2000.0)
+	em.tick(STEP, IDLE, false, false)
+	check(em.giant_era() == 1 and em.giant_name() == "Big Piglin" and em.player.hp == em.player.max_hp and "stage_shift" in events, "Nether stage shifts pursuer to Big Piglin and restores hearts")
+	events.clear()
+	em.teleport(0.0, -3050.0)
+	em.tick(STEP, IDLE, false, false)
+	check(em.giant_era() == 2 and em.giant_name() == "Ender Dragon" and "stage_shift" in events, "The End stage shifts pursuer to Ender Dragon")
+	# Creepers hiss, defuse if player dashes away, pop and cost 1 heart if close, and sword/dash clears fuse.
+	var cm := Match.new(t, true)
+	cm.cue.connect(_on_cue)
+	events.clear()
+	check(cm.runners[6].creeper and cm.runners[10].creeper and cm.runners[12].creeper, "Zombie Run spawns 3 Creepers")
+	cm.teleport(0.0, -200.0)
+	for zi in [4, 5, 7, 8, 9, 10, 11, 12]:
+		cm.runners[zi].reset_to(t.ground(12.0 if zi % 2 == 0 else -12.0, -100.0))
+	cm.player.safe = 0.0
+	cm.player.hp = 3
+	var cr := cm.runners[6]
+	cr.reset_to(cm.player.pos + Vector3(3.0, 0.0, 0.0))
+	cm.tick(STEP, IDLE, false, false)
+	check(cr.creeper_fuse > 0.5 and "creeper_hiss" in events, "Creeper starts fuse and hisses when close")
+	cm.blast_zombies(cr.pos, 3.0)
+	check(cr.flung > 0.0 and cr.creeper_fuse == 0.0, "Blasting Creeper flings it and clears fuse")
+	cr.reset_to(cm.player.pos + Vector3(3.0, 0.0, 0.0))
+	cm.tick(STEP, IDLE, false, false)
+	check(cr.creeper_fuse > 0.5, "Creeper re-arms after respawn near player")
+	cm.teleport(0.0, -214.0)
+	cm.tick(STEP, IDLE, false, false)
+	check(cr.creeper_fuse == 0.0, "Creeper defuses when player gets far away")
+	events.clear()
+	cm.player.safe = 0.0
+	cm.player.hp = 3
+	cr.reset_to(cm.player.pos + Vector3(2.2, 0.0, 0.0))
+	for step_i in 65:
+		cm.tick(STEP, IDLE, false, false)
+		if "creeper_boom" in events:
+			break
+	check("creeper_boom" in events and cm.player.hp == 2 and not cm.player.knocked_out, "Creeper explosion deals 1 heart damage")
+	# Floating side sky-blocks: Rookie jumping reaches them, Rookie walking stays protected, Giant chases onto them.
+	var sm := Match.new(t, true)
+	var first_sb: Dictionary = t.sky_blocks[0]
+	var sb_side: float = float(first_sb.side)
+	sm.teleport(sb_side * 12.6, float(first_sb.z))
+	for step_i in 35:
+		sm.tick(STEP, Vector2(sb_side, 0.0), false, false)
+	check(absf(sm.player.pos.x) <= 14.0, "Rookie walking sideways stays protected on the road edge")
+	for step_i in 50:
+		sm.tick(STEP, Vector2(sb_side, 0.0) if step_i < 18 else IDLE, step_i == 0, false)
+	check(absf(sm.player.pos.x) > 15.0 and sm.player.pos.y >= float(first_sb.y) - 0.1, "Rookie jumping sideways reaches floating sky-block")
+	var sg := sm.giant_zombie()
+	sg.reset_to(t.ground(sb_side * 11.5, float(first_sb.z) + 2.0))
+	for step_i in 45:
+		sm.tick(STEP, IDLE, false, false)
+	check(absf(sg.pos.x) > 12.5, "Giant pursuer steers toward floating sky-block to chase Lucian")
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)

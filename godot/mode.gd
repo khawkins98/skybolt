@@ -29,9 +29,9 @@ const SPECS := {
 	"run": {
 		"id": "run",
 		"title": "Zombie Run",
-		"subtitle": "18 districts    •    3.6 km course",
+		"subtitle": "Overworld • Nether • The End",
 		"map_caption": "3.6 km obstacle race",
-		"controls_goal": "Jump obstacles, blast zombies with Dash or pickups, and break gate barriers and bosses. Solve one puzzle to break out of Sky Jail or free a teammate.",
+		"controls_goal": "Race through Overworld, Nether and The End while dodging Creepers and the giant pursuer (Big Zombie, Big Piglin, Ender Dragon). Jump onto floating side sky-blocks for bonus gear, guard your 3 hearts, and solve one puzzle to break out of Sky Jail or free a teammate.",
 		"controls_pairs": [
 			["W A S D", "Run"], ["Mouse", "Look around"],
 			["Space", "Jump"], ["Shift / click", "Dash & blast"],
@@ -39,7 +39,7 @@ const SPECS := {
 			["E", "Classroom"], ["M", "World map"],
 			["1  2  3", "Choose answer"], ["Esc", "Pause or close"],
 		],
-		"intro_hint": "Get through all 18 districts. Every gate saves your place.",
+		"intro_hint": "Outrun Big Zombie, Big Piglin & Ender Dragon! Leap onto side sky-blocks for gear!",
 		"districts": 18,
 		"player_pace": 15.0,
 		"has_flags": false,

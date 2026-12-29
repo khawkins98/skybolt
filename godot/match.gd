@@ -23,7 +23,7 @@ const BOLT_RADIUS := 1.75
 const ITEM_RESPAWN := 24.0
 const FORGE_COST := 15
 const BUFF_KEYS := ["speed", "shield", "jump"]
-const TIER_NAMES := ["Shamblers", "Sprinters", "Shadow Pack", "Void Pack"]
+const TIER_NAMES := ["Overworld", "Overworld II", "The Nether", "The End"]
 
 var track: Track
 var mode: String
@@ -56,6 +56,7 @@ var checkpoint := 0
 var caught := 0
 var done := false
 var _hint_wait := 0.0
+var _last_giant_era := 0
 
 func _init(course: Track, rookie: bool = true) -> void:
 	track = course
@@ -84,6 +85,9 @@ func _init(course: Track, rookie: bool = true) -> void:
 		for i in range(1, runners.size()):
 			runners[i].max_hp = 3
 			runners[i].hp = 3
+	elif mode == "run":
+		player.max_hp = 3
+		player.hp = 3
 	for fside in [1, -1]:
 		flags[fside] = {
 			"state": "home",
@@ -126,6 +130,9 @@ func _place_racer(a: Runner) -> void:
 	if a.id >= 9:
 		var idx := a.id - 9
 		a.zombie = true
+		a.creeper = a.id in [10, 12]
+		if a.creeper:
+			a.name = "Creeper"
 		a.heading = 0.0
 		a.role = "zombie"
 		a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
@@ -134,6 +141,9 @@ func _place_racer(a: Runner) -> void:
 		a.spawn = _lift_above_blocks(track.ground(a.lane, road_z))
 		return
 	a.zombie = a.id >= 4
+	a.creeper = a.id == 6
+	if a.creeper:
+		a.name = "Creeper"
 	a.heading = 0.0
 	a.role = "zombie" if a.zombie else "racer"
 	a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
@@ -148,6 +158,45 @@ func giant_zombie() -> Runner:
 	if runners.size() > 8 and runners[8].giant:
 		return runners[8]
 	return null
+
+func giant_era(z_pos: float = NAN) -> int:
+	var z_val := player.pos.z if is_nan(z_pos) else z_pos
+	var d := track.zone_index(z_val)
+	if d < 9:
+		return 0
+	if d < 14:
+		return 1
+	return 2
+
+func giant_name(era: int = -1) -> String:
+	var idx := giant_era() if era < 0 else era
+	return ["Big Zombie", "Big Piglin", "Ender Dragon"][clampi(idx, 0, 2)]
+
+func _damage_run_player(attacker: Runner, source_name: String) -> void:
+	if player.armor_plates > 0:
+		player.armor_plates -= 1
+		player.safe = maxf(player.safe, 2.8)
+		blast_zombies(player.pos, 24.0 if player.armor_tier == 4 else 16.0)
+		var tier_name: String = Kit.ARMOR_TIERS[clampi(player.armor_tier, 0, 4)].name
+		cue.emit("armor_block", "%s blocked %s! (%d left)" % [tier_name, source_name, player.armor_plates], player)
+		return
+	if player.hp > 1:
+		player.hp -= 1
+		player.safe = maxf(player.safe, 2.8)
+		blast_zombies(player.pos, 22.0)
+		player.vy = maxf(player.vy, 7.5)
+		player.air = maxf(player.air, 0.12)
+		cue.emit("heart_lost", "%s got you! Lost 1 heart (%d/%d left)" % [source_name, player.hp, player.max_hp], player)
+		return
+	player.hp = 0
+	caught += 1
+	player.knocked_out = true
+	player.ko_timer = 0.0
+	player.velocity = Vector2.ZERO
+	if attacker != null and attacker.giant:
+		blast_zombies(player.pos, 24.0)
+	active_encounter = {"kind": "jailbreak", "gate": checkpoint, "boss": "", "name": "Sky Jail", "hp": 1, "max_hp": 1}
+	cue.emit("jailbreak", "Out of hearts! Caught by %s! Solve 1 puzzle to break free!" % source_name, player)
 
 func flag_world_pos(flag_side: int) -> Vector3:
 	if not flags.has(flag_side):
@@ -463,6 +512,7 @@ func blast_zombies(origin: Vector3, radius: float) -> int:
 			blasted += 1
 			continue
 		var side := signf(dx) if absf(dx) > 0.1 else a.flank_side
+		a.creeper_fuse = 0.0
 		a.flung = 1.9
 		a.knock_vel = Vector3(side * 25.0, 14.5, 4.0)
 		a.velocity = Vector2.ZERO
@@ -562,6 +612,8 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 			cue.emit("pad", ("Blast Shield! Blasted %d zombies!" % blasted if blasted > 0 else "Blast Shield! Protected!") if is_p else ("%s grabbed Blast Shield!" % actor.name), actor)
 		"magnet":
 			actor.magnet = maxf(actor.magnet, 10.0)
+			if is_p and mode == "run":
+				player.hp = mini(player.max_hp, player.hp + 1)
 			var woken := _revive_all_mates()
 			var blasted := blast_zombies(actor.pos, 18.0)
 			if is_p:
@@ -642,6 +694,7 @@ func _manual_swing(actor: Runner) -> void:
 						tags += 1
 				else:
 					var side := signf(dx) if absf(dx) > 0.1 else z.flank_side
+					z.creeper_fuse = 0.0
 					z.flung = 1.9
 					z.knock_vel = Vector3(side * 28.0, 15.5, 4.0)
 					z.velocity = Vector2.ZERO
@@ -695,6 +748,7 @@ func _run_tools() -> void:
 							cue.emit("slash", "", actor)
 					else:
 						var side := signf(dx) if absf(dx) > 0.1 else z.flank_side
+						z.creeper_fuse = 0.0
 						z.flung = 1.9
 						z.knock_vel = Vector3(side * 28.0, 15.5, 4.0)
 						z.velocity = Vector2.ZERO
@@ -735,7 +789,7 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		dash = false
 		jump = false
 	var direction := move.normalized() if move.length_squared() > 0.001 else Vector2.ZERO
-	if a == player and easy and absf(direction.y) > 0.9:
+	if a == player and easy and absf(direction.y) > 0.9 and (mode != "run" or absf(a.pos.x) <= 14.0):
 		# Keep a novice aligned at narrow bridge entries. Deliberate strafing
 		# overrides this correction. A steady push against a low hurdle helps
 		# after the jump prompt has had time to be read.
@@ -814,7 +868,11 @@ func _inside(x: float,z: float,b: Dictionary) -> bool:
 func _can_enter(a: Runner,x: float,z: float) -> bool:
 	var floor_y := track.height_at(x,z)
 	if floor_y == Track.VOID:
-		return a == player and not easy
+		if a == player:
+			return not easy or (mode == "run" and a.air > 0.0)
+		if a.giant and mode == "run":
+			return absf(player.pos.x) > 13.5 and absf(x) <= 28.0 and (giant_era() == 2 or a.air > 0.0)
+		return false
 	if a.away_from_ground > 0 and a.pos.y < floor_y - 0.2:
 		return false
 	for b in track.around(z):
@@ -846,6 +904,17 @@ func _land(a: Runner,dt: float) -> void:
 	if floor_y != Track.VOID:
 		a.away_from_ground = 0.0
 	else:
+		if a.giant and mode == "run":
+			if giant_era() == 2:
+				a.pos.y = maxf(a.pos.y, player.pos.y)
+				a.vy = 0.0
+				a.away_from_ground = 0.0
+				return
+			a.away_from_ground += dt
+			if a.pos.y < a.last_safe.y - 4.0 or a.away_from_ground > 1.4:
+				a.reset_to(_lift_above_blocks(track.ground(clampf(player.pos.x, -10.0, 10.0), minf(9.0, player.pos.z + 16.0))))
+				a.spawn_fade = 0.4
+			return
 		a.away_from_ground += dt
 		if a.pos.y < a.last_safe.y - 4.5 or a.away_from_ground > 1.9:
 			var spot := a.last_safe
@@ -1495,9 +1564,10 @@ func _race_bot(a: Runner, dt: float) -> void:
 	var pace := 12.8 + a.id * 0.6
 	var wants_dash := false
 	if a.giant:
-		# Relentless Big Zombie pursuing right down the middle of the road behind Lucian.
+		# Relentless Giant Pursuer (Big Zombie -> Big Piglin -> Ender Dragon).
 		var district := track.zone_index(player.pos.z)
 		a.mob_tier = zone_tier(player.pos.z)
+		a.giant_era = giant_era()
 		pace = (8.6 if easy else 10.0) + float(district) * 0.15
 		if gap > 65.0:
 			var rz := minf(9.0, player.pos.z + 28.0)
@@ -1512,12 +1582,17 @@ func _race_bot(a: Runner, dt: float) -> void:
 			var standing := _standing_mates()
 			if not standing.is_empty():
 				g_target = _nearest_runner(standing, a.flat())
-		var desired_gx := clampf(g_target.pos.x if g_target else 0.0, -10.5, 10.5)
-		desired_gx = _avoid_obstacles(a, desired_gx, true)
+		var chasing_side := g_target == player and absf(player.pos.x) > 13.5
+		var desired_gx: float
+		if chasing_side:
+			desired_gx = clampf(player.pos.x, -26.0, 26.0)
+		else:
+			desired_gx = _avoid_obstacles(a, clampf(g_target.pos.x if g_target else 0.0, -10.5, 10.5), true)
 		var gz_dir := 0.25 if gap < -6.0 else -1.0
 		direction = Vector2(clampf((desired_gx - a.pos.x) * 0.55, -0.95, 0.95), gz_dir).normalized()
 	elif a.zombie:
 		if a.flung > 0.0:
+			a.creeper_fuse = 0.0
 			a.pos += a.knock_vel * dt
 			a.knock_vel.y -= FALL_GRAVITY * dt
 			if a.pos.y < -18.0:
@@ -1530,6 +1605,23 @@ func _race_bot(a: Runner, dt: float) -> void:
 		if gap > behind_limit or gap < -92.0:
 			_spawn_flank_zombie(a)
 			gap = a.pos.z - player.pos.z
+		if a.creeper:
+			if not player.knocked_out and not shield(player) and absf(player.pos.y - a.pos.y) <= 2.2:
+				var pdist := a.flat().distance_to(player.flat())
+				if a.creeper_fuse <= 0.0 and pdist <= 5.2:
+					a.creeper_fuse = 0.90
+					cue.emit("creeper_hiss", "Sss... Creeper! Dash or slash away!", a)
+			if a.creeper_fuse > 0.0:
+				a.creeper_fuse -= dt
+				if a.flat().distance_to(player.flat()) > 7.2 or player.knocked_out:
+					a.creeper_fuse = 0.0
+				elif a.creeper_fuse <= 0.0:
+					cue.emit("creeper_boom", "", a)
+					var hit_p := (not player.knocked_out and not shield(player) and absf(player.pos.y - a.pos.y) <= 2.5 and a.flat().distance_to(player.flat()) <= 6.2)
+					_spawn_flank_zombie(a)
+					if hit_p:
+						_damage_run_player(a, "Creeper")
+					return
 		var target_actor: Runner = null
 		var best_dist := INF
 		var candidates: Array[Runner] = []
@@ -1546,6 +1638,8 @@ func _race_bot(a: Runner, dt: float) -> void:
 				best_dist = d
 				target_actor = cand
 		pace = _zombie_pace(a)
+		if a.creeper and a.creeper_fuse > 0.0:
+			pace *= 0.35
 		if target_actor == null or best_dist < 1.2:
 			direction = Vector2(-a.flank_side * 0.2, -1.0)
 		else:
@@ -1625,6 +1719,9 @@ func _race_bot(a: Runner, dt: float) -> void:
 					steer_x += (signf(offset.x) if absf(offset.x) > 0.01 else (1.0 if a.id % 2 == 0 else -1.0)) * 0.85
 			direction = Vector2(steer_x, -1.0).normalized()
 	var jump := a.air == 0 and _approaching_hurdle(a, direction, 5.0)
+	if a.giant and a.air == 0 and giant_era() < 2 and absf(player.pos.x) > 13.5:
+		if track.height_at(a.pos.x + direction.x * 2.4, a.pos.z + direction.y * 2.4) == Track.VOID:
+			jump = true
 	_move(a, direction, jump, wants_dash, pace, dt)
 	if not a.zombie:
 		return
@@ -1632,7 +1729,7 @@ func _race_bot(a: Runner, dt: float) -> void:
 		var blast_dist := 2.65 if a.giant else 2.2
 		if absf(player.pos.y - a.pos.y) <= 1.8 and a.flat().distance_to(player.flat()) < blast_dist:
 			if blast_zombies(player.pos, 3.0) > 0:
-				cue.emit("notice", "Knocked Goliath back!" if a.giant else "Blasted a zombie off the edge!", player)
+				cue.emit("notice", ("Knocked %s back!" % giant_name()) if a.giant else "Blasted a zombie off the edge!", player)
 			return
 	var mate_reach := 2.15 if a.giant else 1.65
 	for i in range(1, mini(4, runners.size())):
@@ -1650,25 +1747,11 @@ func _race_bot(a: Runner, dt: float) -> void:
 			mate.ko_timer = 0.0
 			mate.velocity = Vector2.ZERO
 			cue.emit("jailed", "%s caught in Sky Jail! Press E to free them!" % mate.name, mate)
-	if player.knocked_out or shield(player) or absf(player.pos.y - a.pos.y) > 1.6:
+	if a.creeper or player.knocked_out or shield(player) or absf(player.pos.y - a.pos.y) > 1.6:
 		return
 	var player_reach := 2.05 if a.giant else 1.55
 	if a.flat().distance_to(player.flat()) < player_reach:
-		if player.armor_plates > 0:
-			player.armor_plates -= 1
-			player.safe = maxf(player.safe, 2.8)
-			blast_zombies(player.pos, 24.0 if player.armor_tier == 4 else 16.0)
-			var tier_name: String = Kit.ARMOR_TIERS[clampi(player.armor_tier, 0, 4)].name
-			cue.emit("armor_block", "%s blocked the zombie! (%d left)" % [tier_name, player.armor_plates], player)
-			return
-		caught += 1
-		player.knocked_out = true
-		player.ko_timer = 0.0
-		player.velocity = Vector2.ZERO
-		if a.giant:
-			blast_zombies(player.pos, 24.0)
-		active_encounter = {"kind": "jailbreak", "gate": checkpoint, "boss": "", "name": "Sky Jail", "hp": 1, "max_hp": 1}
-		cue.emit("jailbreak", "Caught by Goliath! Solve 1 puzzle to break free!" if a.giant else "Caught in Sky Jail! Solve 1 puzzle to break free!", player)
+		_damage_run_player(a, giant_name() if a.giant else "Zombie")
 
 func _separate_runners() -> void:
 	for i in runners.size():
@@ -1717,12 +1800,14 @@ func encounter_correct() -> Dictionary:
 		"barrier":
 			unlocked_gates[gate] = true
 			_revive_all_mates()
+			player.hp = player.max_hp
 			player.safe = maxf(player.safe, 3.0)
 			blast_zombies(player.pos, 26.0)
 			upgrade_armor()
 		"boss":
 			defeated_bosses[boss] = true
 			_revive_all_mates()
+			player.hp = player.max_hp
 			res.boss_defeated = boss
 			res.bonus_coins = 25 if boss == "warden" else 40
 			player.safe = maxf(player.safe, 4.0)
@@ -1734,10 +1819,12 @@ func encounter_correct() -> Dictionary:
 		"rescue":
 			res.bonus_coins = 5
 			_revive_all_mates()
+			player.hp = player.max_hp
 			player.safe = maxf(player.safe, 3.5)
 			blast_zombies(player.pos, 26.0)
 		"jailbreak":
 			player.revive()
+			player.hp = player.max_hp
 			player.safe = maxf(player.safe, 5.0)
 			_revive_all_mates()
 			blast_zombies(player.pos, 28.0)
@@ -1756,6 +1843,16 @@ func encounter_wrong() -> String:
 	return ""
 
 func _race() -> void:
+	var era := giant_era()
+	if era != _last_giant_era:
+		_last_giant_era = era
+		var g := giant_zombie()
+		if g:
+			g.giant_era = era
+		if era > 0 and not explore:
+			player.hp = player.max_hp
+			var shift_msg := "Entering the Nether! Big Piglin is chasing you!" if era == 1 else "Entering the End! Ender Dragon is chasing you!"
+			cue.emit("stage_shift", shift_msg, g)
 	for gate in Track.BARRIER_GATES:
 		var barrier_z := -float(gate) * track.checkpoint_spacing
 		if not unlocked_gates.has(gate) and player.pos.z <= barrier_z + 5.0 and player.pos.z >= barrier_z - 12.0:

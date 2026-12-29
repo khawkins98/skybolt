@@ -40,6 +40,15 @@ var _last_charge := Color(-1, -1, -1)
 var _last_armor_tier := 0
 var _last_tool_key := ""
 var _cape_cloth := false
+var _creeper_legs: Array[MeshInstance3D] = []
+var _piglin_root: Node3D
+var _piglin_torso: MeshInstance3D
+var _piglin_head: MeshInstance3D
+var _piglin_limbs: Array = []
+var _dragon_root: Node3D
+var _dragon_wings: Array[Node3D] = []
+var _creeper_base_scale := Vector3.ONE
+var _creeper_lit := false
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
@@ -54,32 +63,43 @@ static var _clasp_cache: Dictionary = {}
 func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 	runner = actor
 	scale = kit.body_scale
+	_creeper_base_scale = kit.body_scale
 	position = runner.pos
 	rotation.y = -runner.heading
 	armour.shader = PAINT
-	torso = kit.make(self, &"body", Vector3(0,.978,0), armour)
-	helmet = kit.make(torso, &"helmet", Vector3(0,.733,-.024), armour)
-	if not runner.zombie:
-		eyes = kit.make(helmet, &"eyes", Vector3(0,-.045,-.538), armour)
-		_scarf(kit.trim)
-	for hand in [-1,1]:
-		var shoulder := kit.make(torso, &"upper_arm", Vector3(.461*hand,.137,0), armour, hand)
-		var glove := kit.make(shoulder, &"glove", Vector3(0,-.289,0), armour, hand)
-		var thigh := kit.make(torso, &"thigh", Vector3(.191*hand,-.285,0), armour)
-		var boot := kit.make(thigh, &"boot", Vector3(0,-.282,0), armour, hand)
-		limbs.append({"arm": shoulder, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
-		if hand == 1:
-			grip = Node3D.new()
-			glove.add_child(grip)
-			grip.position = Vector3(0,-.30,-.04)
-			held_tool = MeshInstance3D.new()
-			held_tool.material_override = armour
-			held_tool.position = Vector3(0.06, -0.02, -0.04)
-			held_tool.rotation = Vector3(-0.85, 0.0, -0.18)
-			held_tool.scale = Vector3(1.32, 1.32, 1.32)
-			held_tool.visible = false
-			held_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			grip.add_child(held_tool)
+	if runner.creeper:
+		torso = kit.make(self, &"body", Vector3(0, .90, 0), armour)
+		helmet = kit.make(torso, &"helmet", Vector3(0, .86, 0), armour)
+		for sz in [-1.0, 1.0]:
+			for sx in [-1.0, 1.0]:
+				var leg := kit.make(torso, &"boot", Vector3(sx * .18, -.52, sz * .26), armour, int(sx))
+				_creeper_legs.append(leg)
+	else:
+		torso = kit.make(self, &"body", Vector3(0,.978,0), armour)
+		helmet = kit.make(torso, &"helmet", Vector3(0,.733,-.024), armour)
+		if not runner.zombie:
+			eyes = kit.make(helmet, &"eyes", Vector3(0,-.045,-.538), armour)
+			_scarf(kit.trim)
+		for hand in [-1,1]:
+			var shoulder := kit.make(torso, &"upper_arm", Vector3(.461*hand,.137,0), armour, hand)
+			var glove := kit.make(shoulder, &"glove", Vector3(0,-.289,0), armour, hand)
+			var thigh := kit.make(torso, &"thigh", Vector3(.191*hand,-.285,0), armour)
+			var boot := kit.make(thigh, &"boot", Vector3(0,-.282,0), armour, hand)
+			limbs.append({"arm": shoulder, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+			if hand == 1:
+				grip = Node3D.new()
+				glove.add_child(grip)
+				grip.position = Vector3(0,-.30,-.04)
+				held_tool = MeshInstance3D.new()
+				held_tool.material_override = armour
+				held_tool.position = Vector3(0.06, -0.02, -0.04)
+				held_tool.rotation = Vector3(-0.85, 0.0, -0.18)
+				held_tool.scale = Vector3(1.32, 1.32, 1.32)
+				held_tool.visible = false
+				held_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				grip.add_child(held_tool)
+	if runner.giant:
+		_build_giant_forms()
 	armor_overlay = MeshInstance3D.new()
 	armor_overlay.material_override = armour
 	armor_overlay.visible = false
@@ -265,6 +285,62 @@ func apply_gear(gear: Dictionary) -> void:
 				cape_clasp_node.visible = false
 
 
+func _build_giant_forms() -> void:
+	_piglin_root = Node3D.new()
+	_piglin_root.visible = false
+	add_child(_piglin_root)
+	_piglin_torso = MeshInstance3D.new()
+	_piglin_torso.mesh = Kit.piglin_part(&"body")
+	_piglin_torso.material_override = armour
+	_piglin_torso.position = Vector3(0, 1.02, 0)
+	_piglin_root.add_child(_piglin_torso)
+	_piglin_head = MeshInstance3D.new()
+	_piglin_head.mesh = Kit.piglin_part(&"helmet")
+	_piglin_head.material_override = armour
+	_piglin_head.position = Vector3(0, 0.78, -0.04)
+	_piglin_torso.add_child(_piglin_head)
+	for hand in [-1, 1]:
+		var arm := MeshInstance3D.new()
+		arm.mesh = Kit.piglin_part(&"upper_arm", hand)
+		arm.material_override = armour
+		arm.position = Vector3(0.52 * hand, 0.14, 0)
+		_piglin_torso.add_child(arm)
+		var glove := MeshInstance3D.new()
+		glove.mesh = Kit.piglin_part(&"glove", hand)
+		glove.material_override = armour
+		glove.position = Vector3(0, -0.30, 0)
+		arm.add_child(glove)
+		var thigh := MeshInstance3D.new()
+		thigh.mesh = Kit.piglin_part(&"thigh", hand)
+		thigh.material_override = armour
+		thigh.position = Vector3(0.22 * hand, -0.30, 0)
+		_piglin_torso.add_child(thigh)
+		var boot := MeshInstance3D.new()
+		boot.mesh = Kit.piglin_part(&"boot", hand)
+		boot.material_override = armour
+		boot.position = Vector3(0, -0.28, 0)
+		thigh.add_child(boot)
+		_piglin_limbs.append({"arm": arm, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+	_dragon_root = Node3D.new()
+	_dragon_root.visible = false
+	_dragon_root.position = Vector3(0, 1.65, 0)
+	_dragon_root.scale = Vector3.ONE * 0.42
+	add_child(_dragon_root)
+	var d_body := MeshInstance3D.new()
+	d_body.mesh = Kit.dragon_body_mesh()
+	d_body.material_override = armour
+	_dragon_root.add_child(d_body)
+	for s in [-1, 1]:
+		var wp := Node3D.new()
+		wp.position = Vector3(float(s) * 1.65, 0.95, -0.8)
+		var wing := MeshInstance3D.new()
+		wing.mesh = Kit.dragon_wing_mesh(s)
+		wing.material_override = armour
+		wp.add_child(wing)
+		_dragon_root.add_child(wp)
+		_dragon_wings.append(wp)
+
+
 func _contact(track: RefCounted, p: Vector3) -> void:
 	var y: float = track.height_at(p.x,p.z)
 	shadow.visible = y > -80 and p.y >= y-.15
@@ -284,7 +360,8 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	position = p
 	step = false
 	var jailed_mate: bool = runner.knocked_out and runner.id > 0
-	visible = not jailed_mate and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
+	var dragon_done: bool = runner.giant and sim.defeated_bosses.has("dragon")
+	visible = not jailed_mate and not dragon_done and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
 	if not visible:
 		return
 	var who: int = runner.id
@@ -332,9 +409,19 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	var ko: bool = runner.knocked_out
 	var flung_now: bool = runner.flung > 0.0
 	var rising: bool = runner.air > .07 and not ko and not flung_now
-	if z and runner.mob_tier != _last_tier:
+	if z and runner.creeper and runner.creeper_fuse > 0.0:
+		var pulse_f := 1.0 - clampf(float(runner.creeper_fuse) / 0.90, 0.0, 1.0)
+		scale = _creeper_base_scale * (1.0 + 0.34 * pulse_f)
+		var flash_on := int(t * 20.0) % 2 == 0
+		_creeper_lit = true
+		armour.set_shader_parameter("charge", Color(1.45, 1.45, 1.45) if flash_on else Color("2a6620"))
+	elif z and runner.creeper and _creeper_lit:
+		_creeper_lit = false
+		scale = _creeper_base_scale
+		_last_tier = -1
+	if z and not _creeper_lit and runner.mob_tier != _last_tier:
 		_last_tier = runner.mob_tier
-		var tints := [Color.BLACK, Color("6e4a05"), Color("7a184f"), Color("128fa6")]
+		var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
 		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
 	elif not z:
 		var a_tier: int = clampi(int(runner.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
@@ -410,6 +497,10 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		torso.position.y = .56 + .02 * sin(t * 3.0 + who)
 		torso.rotation = Vector3(.46, 0.0, .09 * sin(t * 2.4 + who))
 		helmet.rotation = Vector3(.30, .12 * sin(t * 1.9 + who), .08)
+	elif runner.creeper:
+		torso.position.y = .91 + bounce
+		torso.rotation = Vector3(-.05 * running, -.06 * sway, -.05 * sway - .14 * tilt)
+		helmet.rotation = Vector3(.04 * breath, .08 * sway + .22 * tilt, .06 * sin(t * 3.8 + who))
 	else:
 		torso.position.y = .978 + bounce - .28 * sneaking
 		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking, -.088*sway, -.055*sway - .21*tilt)
@@ -489,6 +580,32 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			elbow = lerpf(elbow,.51,leap)
 		pair.arm.rotation = Vector3(arm_swing, arm_y, arm_z)
 		pair.glove.rotation.x = elbow
+	if runner.creeper and _creeper_legs.size() == 4:
+		for li in 4:
+			var s_diag := 1.0 if (li == 0 or li == 3) else -1.0
+			_creeper_legs[li].rotation.x = s_diag * sway * 0.78
+	if runner.giant and _piglin_root and _dragon_root:
+		var era: int = sim.giant_era()
+		torso.visible = (era == 0)
+		_piglin_root.visible = (era == 1)
+		_dragon_root.visible = (era == 2)
+		if era == 1:
+			_piglin_torso.position.y = 1.02 + bounce
+			_piglin_torso.rotation = Vector3(-0.08 * running - 0.06, -0.09 * sway, -0.06 * sway - 0.16 * tilt)
+			_piglin_head.rotation = Vector3(0.06 * breath, 0.10 * sway + 0.25 * tilt, 0.06 * sin(t * 3.8))
+			for pair in _piglin_limbs:
+				var s_p: int = pair.sign
+				var l_sw := float(s_p) * sway
+				pair.thigh.rotation.x = 0.05 + 0.85 * l_sw
+				pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
+				pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
+				pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
+		elif era == 2:
+			_dragon_root.position.y = 1.65 + 0.34 * sin(t * 2.8)
+			_dragon_root.rotation = Vector3(-0.14 + 0.06 * sin(t * 1.9), 0.0, -0.25 * tilt)
+			var flap := 0.54 * sin(t * 4.4)
+			_dragon_wings[0].rotation.z = flap
+			_dragon_wings[1].rotation.z = -flap
 	if flung_now or spawn_fade > 0.35:
 		shadow.visible = false
 	else:

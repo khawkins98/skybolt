@@ -37,6 +37,9 @@ var blast_vel := Vector2.ZERO
 var blast_time := 0.0
 var zombie := false
 var giant := false
+var creeper := false
+var creeper_fuse := 0.0
+var giant_era := 0
 var lane := 0.0
 var role := ""
 var stalled := 0.0
@@ -101,6 +104,7 @@ func reset_to(spot: Vector3) -> void:
 	zapped = 0.0
 	blast_vel = Vector2.ZERO
 	blast_time = 0.0
+	creeper_fuse = 0.0
 
 func revive() -> void:
 	knocked_out = false
@@ -120,6 +124,7 @@ func revive() -> void:
 	pickaxe = 0.0
 	swing = 0.0
 	armor_clad = 0.0
+	creeper_fuse = 0.0
 	stun = 0.0
 	safe = maxf(safe, 4.0)
 	rush = maxf(rush, 2.5)
