@@ -1,0 +1,22 @@
+# Skybolt • Island Rush
+
+An original desktop 3D game for Lucian, newly nine. He enjoys quick team competition and construction games. Frustration can interrupt play. No prior attainment is assumed. Use England Years 3 and 4 for short practice, one skill per visit. A win at the console gives a visible team advantage in the stadium.
+
+## Game and learning sequence
+
+1. From the island games lobby choose Capture the Flag or Zombie Run. A rookie blue courier joins a friendly crew racing across floating islands. Carry the rival flag home or escape the shambling green chase pack through the finish gate. Introduce controls and goal before moving.
+2. Enter the classroom from the arena or prepare before launch. Freeze the world. Maths calibrates team speed, English sends shield commands, science powers jumps. Choose a subject and an untimed three-way choice. Familiar cases introduce the skill before varied retrieval.
+3. Identify the clue, choose a method and check it. Offer topic-specific models, worked examples and hints. Allow a read-aloud. A mismatch prompts a rethink, keeps progress and leaves a simpler choice. Show why the corrected choice works. Revisit the idea in a fresh example. Record support separately from independent answers on this device.
+4. Resume with the earned boost. A glowing effect and the team's movement show the result. Tagging costs a moment, never a life. Let the player finish even when rivals do well. Finish with celebration, crew reaction, reward and easy replay. Invite the player to name their strategy in the debrief.
+5. The question data carries the answer key. A grown-up can ask which clue, model or check helped and see where a second example would help. No speed grades, accounts, remote saving or compulsory worksheets.
+
+## Design review before production
+
+- Learning design. Detached trivia could interrupt the race. Map domains to the equipment they control and use island scenarios.
+- Pedagogy. The range is broad. Keep one question visible and help adjacent to it. Do not equate fast clicking with mastery.
+- Story. Giving the runner a team makes good answers useful to others. Show the advantage immediately.
+- Art. Use one sunlit floating fortress panorama, a blue robot courier, gold lightning and bold legible controls. Distinguish landmarks by silhouette and symbol as well as colour. Use live 3D geometry in play.
+- Careful builder simulation. The chase could distract from reading. Pause everyone for thinking and leave an exit.
+- Fast detective simulation. Vary correct positions and model a check after a guess. Keep turns short.
+
+Prioritise a kind recovery loop and readable play over realism. These are design hypotheses pending a real family play-test.

@@ -1,0 +1,80 @@
+import { chromium } from 'playwright'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { strict as assert } from 'node:assert'
+const browser = await chromium.launch({
+  args: ['--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
+})
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+const errors = []
+page.on('pageerror', (err) => {
+  errors.push(err)
+  console.log(err)
+})
+page.on('console', (m) => {
+  if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 200))
+})
+page.on('requestfailed', (req) => console.log('failed', req.url().slice(0, 70)))
+mkdirSync('test-results', { recursive: true })
+const shot = async (n) => {
+  await page.screenshot({ path: 'test-results/' + n + '.jpg', quality: 90 })
+  console.log(n)
+}
+const click = async (selector) => page.locator(selector).click({ timeout: 8000 })
+const press = (key) => page.keyboard.press(key)
+try {
+  await page.goto(pathToFileURL(resolve('dist/Skybolt.html')).href)
+  await page.evaluate(() => document.fonts.ready)
+  await shot('menu')
+  await click('#classroom')
+  await shot('class')
+  await click('#pick-speed')
+  await click('.answer:has-text("9")')
+  await shot('retry')
+  await click('.answer:has-text("6")')
+  await shot('success')
+  await click('#continue')
+  assert.equal(await page.locator('#ready').textContent(), '+1')
+  await click('#profile')
+  await click('#history')
+  await shot('progress')
+  await press('Escape')
+  await press('Escape')
+  await click('#play')
+  await page.waitForTimeout(1000)
+  await shot('match')
+  await page.keyboard.down('w')
+  await page.waitForTimeout(2700)
+  await page.keyboard.up('w')
+  await shot('running')
+  await press('e')
+  await click('#year4')
+  await click('#pick-jump')
+  await click('#model')
+  await shot('science')
+  await press('Escape')
+  await press('Escape')
+  await shot('paused')
+  await click('#quit')
+  await click('#leave')
+  await click('#run')
+  await click('#play')
+  await page.waitForTimeout(900)
+  await shot('race')
+  await page.keyboard.down('w')
+  await page.waitForTimeout(1500)
+  await press('Space')
+  await page.waitForTimeout(500)
+  await shot('jump')
+  await page.keyboard.up('w')
+  await press('Escape')
+  await click('#help')
+  await shot('help')
+  await press('Escape')
+  await click('#options')
+  await shot('settings')
+  assert.equal(errors.length, 0)
+} finally {
+  await browser.close()
+}

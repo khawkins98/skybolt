@@ -1,0 +1,28 @@
+#panel .topic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.56em;
+}
+#topic {
+  font: inherit;
+  font-weight: 1000;
+  color: white;
+  background: #0b285e;
+  border: 0.08rem solid #659de5;
+  border-radius: 0.58rem;
+  padding: 0.25em 0.48em;
+  min-height: max(28px, 1.9rem);
+  max-width: 100%;
+  cursor: pointer;
+  color-scheme: dark;
+  field-sizing: content;
+}
+#topic:hover {
+  border-color: var(--theme);
+}
+#topic:focus-visible {
+  outline: 0.14rem solid white;
+  outline-offset: 0.14rem;
+}
