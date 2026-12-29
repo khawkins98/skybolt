@@ -46,6 +46,9 @@ var reading_index := 0
 var last_click_page := ""
 var seed_input := ""
 var practice_count := 0
+var drag_slot := -1
+var drag_from := Vector2.ZERO
+var drag_at := Vector2.ZERO
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -59,8 +62,10 @@ func _ready():
 	preview()
 
 func _notification(what):
-	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and state == "play":
-		change("pause")
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		drag_slot = -1
+		if state == "play":
+			change("pause")
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		journal.write()
 
@@ -87,6 +92,7 @@ func apply_preferences():
 
 func change(page: String) -> void:
 	keys.clear()
+	drag_slot = -1
 	if page == "play" and state != "loading":
 		# A held movement key survives reading, a jump or dash never does.
 		for code: Key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
@@ -268,6 +274,33 @@ func back() -> void:
 		"worlds","locker":
 			change("lobby")
 
+func open_puzzle():
+	audio.stop()
+	change("question")
+	audio.pronounce(journal.target_word())
+
+func submit(slot: int):
+	if state != "question" or slot < 0 or journal.task.missed.has(slot):
+		return
+	audio.stop()
+	var word := journal.target_word()
+	if journal.answer(slot):
+		practice_count += 1
+		audio.fx("reward")
+		if word.is_empty():
+			audio.say(journal.power)
+		else:
+			audio.pronounce(word)
+		change("success")
+	else:
+		journal.task.preview = -1
+		ui.selected = ""
+		audio.fx("retry")
+		if not word.is_empty():
+			audio.pronounce(word)
+		elif journal.task.missed.size()==1:
+			audio.say("retry")
+
 func action(id: String):
 	if state == "loading":
 		return
@@ -319,9 +352,19 @@ func action(id: String):
 			prefs.year = int(id[-1])
 			journal.write()
 		"speed","shield","jump","another":
-			audio.stop()
 			journal.begin(journal.power if id=="another" else id)
-			change("question")
+			open_puzzle()
+		"model":
+			journal.task.step += 1
+			if journal.task.support == "Solo":
+				journal.task.support = "Model"
+		"hear_word":
+			audio.pronounce(journal.target_word())
+		"hear_mine":
+			if journal.task.preview >= 0:
+				audio.pronounce(journal.word_for(journal.task.preview))
+		"check_word":
+			submit(journal.task.preview)
 		"Hint","Example":
 			journal.help(id)
 			audio.stop()
@@ -346,19 +389,15 @@ func action(id: String):
 				var slot = int(id[-1])
 				if journal.task.missed.has(slot):
 					return
-				audio.stop()
-				if journal.answer(slot):
-					practice_count += 1
-					audio.fx("reward")
-					audio.say(journal.power)
-					change("success")
+				if journal.is_tiles():
+					journal.task.preview = slot
+					ui.selected = ""
+					audio.pronounce(journal.word_for(slot))
 				else:
-					audio.fx("retry")
-					if journal.task.missed.size()==1:
-						audio.say("retry")
+					submit(slot)
 			elif id.begins_with("topic"):
 				journal.choose_topic(int(id.substr(5)))
-				change("question")
+				open_puzzle()
 			elif id.begins_with("scarf"):
 				prefs.scarf = int(id[-1])
 				journal.write()
@@ -401,6 +440,10 @@ func _input(e):
 			action("prev_part" if key==KEY_LEFT else "next_part")
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
+		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
+			action("check_word")
+		elif state=="question" and key==KEY_B:
+			action("hear_word" if journal.is_tiles() else "model")
 		elif state=="worlds" and key>=KEY_0 and key<=KEY_9:
 			if seed_input.length()<6:
 				seed_input += str(key-KEY_0)
@@ -423,7 +466,15 @@ func _input(e):
 			yaw += e.screen_relative.x*0.0025*prefs.sensitivity
 			pitch = clampf(pitch-e.screen_relative.y*0.0021*prefs.sensitivity, -1.2 if prefs.first else -0.9,1.14 if prefs.first else 0.25)
 		else:
+			drag_at = e.position-ui.margin
 			ui.hover(e.position)
+	elif e is InputEventMouseButton and not e.pressed:
+		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
+			var id := "answer"+str(drag_slot)
+			drag_slot = -1
+			var point: Vector2 = e.position-ui.margin
+			if ui.drop_zone().grow(20).has_point(point) or ui.targets.get(id,Rect2()).has_point(point):
+				action(id)
 	elif e is InputEventMouseButton and e.pressed:
 		# Keep a double-click on a subject from answering the question beneath it.
 		if e.double_click and last_click_page != state:
@@ -433,7 +484,15 @@ func _input(e):
 			if e.button_index in [MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_LEFT]:
 				dash = true
 		elif e.button_index == MOUSE_BUTTON_LEFT:
-			ui.click(e.position)
+			ui.hover(e.position)
+			if state=="question" and journal.is_tiles() and ui.pointed.begins_with("answer"):
+				drag_slot = int(ui.pointed[-1])
+				drag_from = e.position-ui.margin
+				drag_at = drag_from
+			elif state=="question" and ui.BOARD.has_point(e.position-ui.margin):
+				action("hear_word" if journal.is_tiles() else "model")
+			elif ui.pointed != "":
+				action(ui.pointed)
 
 func axis(plus,minus):
 	return int(keys.has(plus))-int(keys.has(minus))

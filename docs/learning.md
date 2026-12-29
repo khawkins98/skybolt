@@ -1,6 +1,6 @@
 # A grown-up’s guide to the classroom
 
-The classroom offers 180 original questions. Each subject has 30 questions for each year, in ten groups of three. Each group starts with a model and offers related problems so a learner can try the idea again. Every question has three choices, a hint and a short explanation.
+The desktop classroom offers 198 questions. In each year there are 36 Maths, 33 English and 30 Science questions in groups of three. The [visual guide](visual-learning.md) explains how the models work and which activities to try together. The original browser game includes the 180 shared questions. Every question has three choices, a hint and a short explanation.
 
 ## Playing together
 
@@ -20,22 +20,24 @@ The year labels use England’s lower key stage 2 as a guide. The bank samples c
 
 | Subject | Year 3 practice | Year 4 practice |
 | --- | --- | --- |
-| [Maths](https://www.gov.uk/government/publications/national-curriculum-in-england-mathematics-programmes-of-study/national-curriculum-in-england-mathematics-programmes-of-study) | Equal groups, place value, counting patterns, addition and subtraction, tables, fractions of sets, clocks, money, turns and chart keys | Thousands, rounding, tables, checking totals, equivalent fractions, decimals, units, area and perimeter, coordinates and timetables |
-| [English](https://www.gov.uk/government/publications/national-curriculum-in-england-english-programmes-of-study/national-curriculum-in-england-english-programmes-of-study) | Retrieval, sequence, articles, prefixes, homophones, prepositions, conjunctions, vocabulary, speech marks and feelings | Pronouns, suffixes, spelling, possession, opening phrases, speech punctuation, verb forms, headings, context and inference |
+| [Maths](https://www.gov.uk/government/publications/national-curriculum-in-england-mathematics-programmes-of-study/national-curriculum-in-england-mathematics-programmes-of-study) | Arrays, halving, equal groups, place value, counting patterns, addition and subtraction, tables, fractions of sets, clocks, money, turns and chart keys | Thousands, rounding, tables, checking totals, equivalent fractions, optional percentage grids, decimals, units, area and perimeter, coordinates and timetables |
+| [English](https://www.gov.uk/government/publications/national-curriculum-in-england-english-programmes-of-study/national-curriculum-in-england-english-programmes-of-study) | Sound tiles, retrieval, sequence, articles, prefixes, homophones, prepositions, conjunctions, vocabulary, speech marks and feelings | Sound tiles, pronouns, suffixes, spelling, possession, opening phrases, speech punctuation, verb forms, headings, context and inference |
 | [Science](https://www.gov.uk/government/publications/national-curriculum-in-england-science-programmes-of-study/national-curriculum-in-england-science-programmes-of-study) | Plant parts, flowers and seeds, skeletons, diets, rocks, fossils and soil, light, shadows, magnetism and testing surfaces | Classification, habitats, teeth and digestion, food chains, states of matter, water cycle, sound, pitch and volume, circuits and conductors |
 
 The Department for Education groups English across both years. The split in this game reflects a suggested progression from short, direct clues to choices requiring comparison or inference. Maths and science follow the year-specific strands, with some recall of earlier skills. Science questions include fair comparisons, interpreting measurements and checking claims against evidence.
 
 ## Answer key and checks
 
-The [question bank](../src/questions.ts) stores the correct option and explanation with each question. The correct index starts at zero. To list exact answers in plain text, run this from the repository root with Node 22.18 or newer.
+The [shared question bank](../src/questions.ts) and [desktop activities](../godot/assets/visuals.json) store the correct option and explanation with each question. The correct index starts at zero. To list exact answers in plain text, run this from the repository root with Node 22.18 or newer.
 
 ```sh
 node --input-type=module <<'JS'
 import { questions } from './src/questions.ts'
-for (const q of questions) {
+import { readFileSync } from 'node:fs'
+const desktop = JSON.parse(readFileSync('godot/assets/visuals.json', 'utf8'))
+for (const q of [...questions, ...desktop]) {
   console.log(q.id, q.prompt)
-  console.log(' →', q.choices[q.correct], '—', q.why)
+  console.log(' →', q.target ?? q.choices[q.correct], '—', q.why)
 }
 JS
 ```

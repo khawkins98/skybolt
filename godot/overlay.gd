@@ -1,6 +1,14 @@
 extends "res://interface.gd"
 const HUD = preload("hud.gd")
 
+const BOARD := Rect2(94,202,620,350)
+const Tiles = preload("lessons/tiles.gd")
+const MODELS = {
+	"Maths":preload("lessons/maths.gd"),
+	"Science":preload("lessons/science.gd"),
+	"English":preload("lessons/english.gd")
+}
+
 func _draw():
 	if not g:
 		return
@@ -105,37 +113,92 @@ func classroom():
 		i+=1
 	btn("close",g.return_label(),546,628,348,58,"dark")
 
+func drop_zone() -> Rect2:
+	var box := Tiles.box(journal.question.tiles.find("_"))
+	box.position += BOARD.position
+	return box
+
 func quiz():
 	var j = journal
 	var q = j.question
 	var task = j.task
-	panel(q.subject+"   /   Year "+str(data.year),986,754)
-	var label = "Auto    •    " if j.focus.get(j.topic_key(),"")=="" else ""
-	btn("topics",label+q.topic+"    >",310,141,400,47,"dark",22)
-	txt("Team "+j.POWERS[j.power],747,142,351,49,26,POWER_COLORS[j.power])
-	paragraph(q.prompt,306,211,828,111,30)
-	for i in 3:
-		var id = "answer"+str(i)
-		var y = 337+i*77
-		var r = Rect2(304,y,832,65)
-		var missed = i in task.missed
-		var c = Color("708cb2") if missed else Color("fff094") if interact(id,r) else Color("edf7ff")
-		slab(r,c,16,NAVY,3)
-		slab(Rect2(322,y+11,47,43),OCEAN if missed else BLUE,10)
-		txt(i+1,322,y+10,47,43,24)
-		txt(q.choices[task.order[i]],391,y,723,65,27,NAVY,BODY,0,false)
+	var tiles: bool = j.is_tiles()
+	panel(q.subject+"   /   Year "+str(data.year),1340,762)
+	var label = "Auto    •    " if j.focus.get(j.topic_key(),"")=="" else "Topic    •    "
+	btn("topics",label+q.topic+"    >",94,134,454,51,"dark",24)
+	if not tiles and not j.target_word().is_empty() and not data.muted and data.voice:
+		btn("hear_word","Hear the word",574,134,289,51,"teal",24)
+	txt("Team "+j.POWERS[j.power]+"    +%ds" % j.SECONDS[j.power],907,134,438,51,28,POWER_COLORS[j.power],TITLE,2)
+	var model = MODELS[q.subject]
+	slab(BOARD,Color("fffefa"),22)
+	draw_set_transform(margin+BOARD.position)
+	if tiles:
+		Tiles.render(self,j)
+	else:
+		model.render(self,q,task.step)
+	draw_set_transform(margin)
+	if tiles:
+		word_controls()
+	else:
+		btn("model",model.action_label(q,task.step),94,565,620,53,"teal",25)
+		paragraph(q.prompt,751,191,592,149,30)
+		for i in 3:
+			var id = "answer"+str(i)
+			var y = 349+i*89
+			var r = Rect2(752,y,594,76)
+			var missed = i in task.missed
+			var c = Color("708cb2") if missed else Color("fff094") if interact(id,r) else Color("edf7ff")
+			slab(r,c,16,NAVY,3)
+			slab(Rect2(768,y+15,47,45),OCEAN if missed else BLUE,10)
+			txt(i+1,768,y+14,47,45,24)
+			txt(q.choices[task.order[i]],833,y,494,76,28,NAVY,BODY,0,false)
 	if task.show!="":
 		var lead = "Try this example. " if task.show=="Example" else "Hint. "
-		slab(Rect2(304,574,832,95),NAVY,14)
-		paragraph(lead+q[task.show.to_lower()],323,580,794,83,23,Color("fff3a7"))
-	elif task.missed.size()>0:
-		txt("Choose a remaining answer or get a hint.",304,579,832,84,24,PALE,BODY)
+		slab(Rect2(94,628,1252,65),NAVY,14)
+		paragraph(lead+q[task.show.to_lower()],109,629,1222,63,23,Color("fff3a7"))
+	elif tiles:
+		var tip = "Click or drag a tile to the yellow box. You can try all three."
+		if task.preview>=0:
+			tip = "Try another tile or press Enter to check your word."
+		txt(tip,94,629,1252,62,24,PALE,BODY)
 	else:
-		txt("Take your time. You can try again.",304,579,832,84,24,PALE,BODY)
-	btn("subjects","Subjects",305,693,187,53,"dark",24)
-	btn("Listen","Listen",512,693,178,53,"dark",24)
-	btn("Example","Example",710,693,201,53,"blue",24)
-	btn("Hint","Hint",931,693,204,53,"gold",24)
+		txt("Explore the picture or choose an answer. Take your time.",94,629,1252,62,23,PALE,BODY)
+	btn("subjects","Subjects",94,704,277,53,"dark",24)
+	btn("Listen","Read together" if data.muted or not data.voice else "Listen",389,704,325,53,"dark",24)
+	btn("Example","Example",752,704,284,53,"blue",24)
+	btn("Hint","Hint",1053,704,293,53,"gold",24)
+	if g.drag_slot>=0 and g.drag_at.distance_to(g.drag_from)>8:
+		var r = Rect2(g.drag_at-Vector2(62,45),Vector2(124,80))
+		slab(r,GOLD,14,NAVY,4)
+		txt(q.choices[task.order[g.drag_slot]],r.position.x,r.position.y,124,80,40,NAVY,BODY,1,false)
+
+func word_controls():
+	var q = journal.question
+	var task = journal.task
+	var audible: bool = not data.muted and data.voice
+	if audible:
+		btn("hear_word","Hear the target",94,565,302,53,"teal",24)
+		if task.preview>=0:
+			btn("hear_mine","Hear my word",412,565,302,53,"teal",24)
+		else:
+			txt("Pick a tile to hear it",412,565,302,53,22,PALE,BODY)
+	else:
+		txt("Sound off    •    Use the picture clue",94,565,620,53,23,PALE,BODY)
+	paragraph(q.prompt,754,197,588,117,32)
+	for i in 3:
+		var r := Rect2(757+i*200,340,180,126)
+		var missed = i in task.missed
+		var hot = not missed and interact("answer"+str(i),r)
+		var fill := Color("708cb2") if missed else GOLD if hot else Color("b0f4e3") if i==task.preview else Color("edf7ff")
+		slab(Rect2(r.position+Vector2(0,7),r.size),NAVY,22)
+		slab(r,fill,22,WHITE if hot else NAVY,4)
+		slab(Rect2(r.position+Vector2(11,10),Vector2(30,28)),OCEAN if missed else BLUE,9)
+		txt(i+1,r.position.x+11,r.position.y+9,30,28,19)
+		txt(q.choices[task.order[i]],r.position.x+15,r.position.y+6,150,115,55,NAVY,BODY,1,false)
+	if task.preview>=0:
+		btn("check_word","Check word",813,522,466,76,"gold",31)
+	else:
+		txt("Try a tile    •    1, 2 or 3",755,515,584,80,29,CYAN)
 
 func read_together() -> void:
 	panel("Read together",990,630)
@@ -157,11 +220,14 @@ func read_together() -> void:
 	btn("next_part","Next part" if g.reading_index+1<total else "Try the puzzle",811,605,335,63,"gold")
 
 func topic_list():
-	panel("Choose a topic",856,651)
-	btn("topic-1","Auto   /   Mix practice and review",369,211,702,56,"gold")
+	panel("Choose a topic",856,705)
+	btn("topic-1","Auto   /   Mix practice and review",369,173,702,56,"gold")
 	for i in journal.topics.size():
-		btn("topic"+str(i),journal.topics[i],351+378*(i%2),295+72*floori(i/2.0),357,57,"blue",25)
-	txt("Auto revisits questions that needed help.",336,656,768,42,22,PALE,BODY)
+		btn("topic"+str(i),journal.topics[i],351+378*(i%2),250+66*floori(i/2.0),357,54,"blue",25)
+	var note := "Auto revisits questions that needed help."
+	if data.year==4 and journal.power=="speed":
+		note = "Percentages are a bonus. Auto skips them."
+	txt(note,336,658,768,50,22,PALE,BODY)
 
 func earned():
 	var j = journal
@@ -169,7 +235,7 @@ func earned():
 	panel("Team boost ready!",828,570)
 	txt(j.POWERS[j.power]+"    +"+str(j.SECONDS[j.power])+"s",352,245,736,52,43,POWER_COLORS[j.power])
 	slab(Rect2(357,321,726,161),NAVY,22)
-	txt(q.choices[int(q.correct)],388,328,665,53,29,GOLD)
+	txt(q.get("target",q.choices[int(q.correct)]),388,328,665,53,29,GOLD)
 	paragraph(q.why,382,389,676,81,25)
 	sprite(3,438,499,52)
 	txt("+5 coins in your bank    •    +20 XP",499,501,505,50,28,GOLD)
@@ -201,7 +267,7 @@ func locker():
 		slab(Rect2(311,y,818,36),NAVY,11)
 		txt("Y%d  %s"%[h.year,h.subject],330,y,210,36,21,PALE,BODY,0)
 		txt(h.topic,549,y,358,36,21,WHITE,BODY,0)
-		var method: String = {"Solo":"First try","Example":"With example","Hint":"With hint","Retry":"After a retry"}.get(h.support,h.support)
+		var method: String = {"Solo":"First try","Model":"With picture","Example":"With example","Hint":"With hint","Retry":"After a retry"}.get(h.support,h.support)
 		txt(method,906,y,194,36,21,GOLD,BODY,2)
 	txt("Which clue helped you work it out?",294,682,852,42,22,PALE,BODY)
 

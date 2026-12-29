@@ -68,6 +68,13 @@ func say(key: String):
 	speaker.stream = clips[key]
 	speaker.play()
 
+func pronounce(word: String) -> void:
+	if word.is_empty() or settings.muted or not settings.voice:
+		return
+	if not clips.has(word):
+		clips[word] = load("res://assets/words/"+word+".wav")
+	say(word)
+
 func read(text: String):
 	if settings.muted or not settings.voice:
 		return false

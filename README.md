@@ -6,16 +6,19 @@ Skybolt is a local 3D game for Lucian, age nine. Play on a keyboard and mouse wi
 
 Read the [desktop play guide](docs/desktop.md) for a gentle first trip, controls and rules. The 4v4 flag course spans 1.6 km between bases. Zombie Run covers 3.6 km through 18 districts. Generate a world or return by number. Choose Free roam to explore without rivals. Use **V** to switch first and third person, **E** to pause for a puzzle and **M** for the map.
 
+The [visual classroom](docs/visual-learning.md) opens all 198 puzzles with a model. Try English → Sound tiles, Year 3 Maths → Build arrays or Year 4 Maths → Same amount. The game includes 21 spoken words for spelling practice.
+
 Open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press F5. The project includes its question bank and assets. To build releases from source use the matching 4.8 stable export templates, Bash, Node 22.18+ and Python 3. Set GODOT to the editor executable if it is not called godot.
 
 ```sh
 godot --headless --path godot --import
 godot --headless --path godot --script tests/journey_test.gd
+godot --headless --path godot --script tests/visual_test.gd
 godot --headless --path godot --script tests/match_test.gd -- --full
 GODOT=godot ./tools/build-native.sh
 ```
 
-The build script refreshes the 180 questions and shared art and audio from the original source files, then writes Windows x64, universal macOS and Linux x64 ZIPs to build/. The desktop game needs no Node installation. The local packages are development builds without a verified publisher identity. See the [iteration log](docs/overnight.md) for test results and [learning guide](docs/learning.md) for topics and answer keys.
+The build script refreshes the 180 shared questions, art and audio, includes [18 desktop activities](godot/assets/visuals.json) and writes Windows x64, universal macOS and Linux x64 ZIPs to build/. The desktop game needs no Node installation. The local packages are development builds without a verified publisher identity. See the [iteration log](docs/overnight.md) for test results and [learning guide](docs/learning.md) for topics and answer keys.
 
 [Track generation](godot/track.gd) supplies the same geometry to the [simulation](godot/match.gd) and [streamed scenery](godot/world.gd). [Runners](godot/actors.gd) use animated rigs and first-person gloves. The [desktop controller](godot/main.gd) connects the world, [menus](godot/overlay.gd) and [learning journal](godot/journal.gd).
 

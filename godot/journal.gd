@@ -22,7 +22,8 @@ var task: Dictionary
 var topics: Array = []
 
 func _init():
-	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/bank.json"))
+	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/visuals.json"))
+	bank.append_array(JSON.parse_string(FileAccess.get_file_as_string("res://assets/bank.json")))
 	if FileAccess.file_exists(save_path):
 		var stored = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 		if stored is Dictionary:
@@ -64,13 +65,14 @@ func begin(kind: String):
 		if int(q.year) == data.year and q.subject == SUBJECTS[power]:
 			if not topics.has(q.topic):
 				topics.append(q.topic)
-			if focus.get(topic_key(),"") in ["",q.topic]:
+			var chosen = focus.get(topic_key(),"")
+			if chosen == q.topic or (chosen == "" and not q.get("bonus",false)):
 				options.append(q)
 	question = _next(options)
 	if not pending.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
-		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[]}
+		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
 	task = pending[question.id]
 
 func _next(options: Array):
@@ -104,8 +106,19 @@ func _next(options: Array):
 
 func help(key: String):
 	task.show = key
-	if task.support == "Solo" or (task.support == "Hint" and key == "Example"):
+	if task.support in ["Solo","Model"] or (task.support == "Hint" and key == "Example"):
 		task.support = key
+
+func is_tiles() -> bool:
+	return question.has("tiles")
+
+func target_word() -> String:
+	if question.id.begins_with("e4-spell-"):
+		return question.choices[int(question.correct)]
+	return question.get("target","")
+
+func word_for(slot: int) -> String:
+	return "".join(question.tiles).replace("_",question.choices[task.order[slot]])
 
 func answer(slot: int) -> bool:
 	var choice = task.order[slot]
@@ -132,13 +145,28 @@ func reading_parts() -> Array[Dictionary]:
 	var parts: Array[Dictionary] = [{"label":"Question","text":question.prompt}]
 	if task.show != "":
 		parts.append({"label":task.show,"text":question[task.show.to_lower()]})
+	# Only pronounce real words. Tile fragments and erroneous spellings
+	# can mislead readers if passed to system speech.
+	if target_word() != "":
+		return parts
 	for slot in task.order.size():
 		if not task.missed.has(slot):
 			parts.append({"label":"Choice %d" % (slot+1),"text":question.choices[task.order[slot]]})
 	return parts
 
+# Speech engines can interpret a slash as a date. Expand mathematical
+# fractions only for narration, preserving the notation on the board.
+const READ_FRACTIONS := {
+	"75/100":"seventy five hundredths", "1/2":"one half", "2/2":"two halves",
+	"1/3":"one third", "2/3":"two thirds", "1/4":"one quarter",
+	"2/4":"two quarters", "3/4":"three quarters", "2/6":"two sixths",
+	"6/8":"six eighths"
+}
+
 func narration() -> String:
 	var result := ""
 	for part in reading_parts():
 		result += part.label + ". " + part.text + ". "
+	for fraction in READ_FRACTIONS:
+		result = result.replace(fraction,READ_FRACTIONS[fraction])
 	return result.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")

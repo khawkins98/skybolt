@@ -20,3 +20,9 @@ The files in `public/audio/` were made for this game using OpenAI Sound. The ann
 The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
 
 All files decode at 48 kHz. A reference mix with speech gain at 0.95 and music at 0.32 leaves room for effects. The exported calls, instrumental, loop seam and reference mix were checked by ear. Decoded sample counts match the edited masters.
+
+## Desktop spelling
+
+The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound using the announcer voice. Each utterance was split in silence, levelled, faded at its boundaries and checked by ear. The six tile puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of running, stopped and admitted. Incorrect variants never go to the speech engine. The clips play whole words. Isolated letter sounds are not recorded.
+
+The separate Listen action uses an available English system voice for questions, clues and suitable choices. It expands fractional notation before speaking. The built-in word clips work without system speech. Voice and mute settings apply to both.

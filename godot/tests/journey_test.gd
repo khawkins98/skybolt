@@ -149,6 +149,8 @@ func exercise():
 	key(KEY_E)
 	app.action("shield")
 	app.action("answer"+str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
 	check(app.state=="success","Answering from pause succeeds")
 	key(KEY_ESCAPE)
 	app._process(30)
@@ -185,13 +187,13 @@ func exercise():
 	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	check(app.state=="pause","Focus loss pauses")
 	app.action("home")
-	check(j.bank.size()==180,"Complete bank loaded")
+	check(j.bank.size()==198,"Complete bank loaded")
 	var ids = {}
 	for year in [3,4]:
 		j.data.year = year
 		for subject in j.POWERS:
 			j.begin(subject)
-			check(j.topics.size()==10,"Topic count")
+			check(j.topics.size()=={"speed":12,"shield":11,"jump":10}[subject],"Topic count")
 			for t in j.topics.size():
 				j.choose_topic(t)
 				for k in 3:
@@ -204,7 +206,7 @@ func exercise():
 					check(j.narration().contains(j.question.hint.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")),"Narrated hint")
 					check(j.answer(j.task.order.find(int(j.question.correct))),"Correct shuffled answer")
 					j.begin(subject)
-	check(ids.size()==180,"All puzzle IDs reachable")
+	check(ids.size()==198,"All puzzle IDs reachable")
 	app.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(Journal.save_path)

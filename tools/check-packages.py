@@ -30,7 +30,9 @@ def verify(target):
             size = unpack_from("<Q", exe, len(exe) - 12)[0]
             pack = exe[-size - 12:-12]
         assert pack[:4] == b"GDPC" and unpack_from("<2I", pack, 8) == (4, 8), target
-        for path in (b"assets/bank.json", b"main.gdc", b"journal.gdc", b"actors.gdc",
+        for path in (b"assets/bank.json", b"assets/visuals.json", b"assets/words/ship.wav",
+                     b"lessons/tiles.gdc", b"lessons/maths.gdc", b"lessons/english.gdc",
+                     b"lessons/science.gdc", b"main.gdc", b"journal.gdc", b"actors.gdc",
                      b"world.gdc", b"match.gdc", b"audio/welcome.mp3", b"assets/hero.webp"):
             assert path in pack, (target, path)
         assert b"tests/" not in pack, target
