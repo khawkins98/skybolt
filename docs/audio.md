@@ -62,6 +62,16 @@ The original twelve announcer calls and 198 question recordings were made with O
    - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
    - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
 
+## Tactile UI, footsteps and 3D spatial audio
+
+[sound.gd](../godot/sound.gd) also synthesises subtle, randomised audio cues at runtime (`AudioStreamRandomizer` with `PLAYBACK_RANDOM_NO_REPEATS`, slight pitch and volume jitter) so interface actions and movement stay tactile without sounding repetitive:
+
+- **Interface micro-sounds** (`play_ui()`): `hover` (quiet ~24 ms wooden/glassy tick with a 45 ms debounce, fired on pointer hover and keyboard focus moves in [interface.gd](../godot/interface.gd)), `click` (tactile ~46 ms pop), `toggle` (crisp detent switch for settings, tabs, swatches and outfit picks) and `back` (gentle downward tap on cancel/close/Escape).
+- **Surface-textured footsteps** (`surface_at()` and `play_step()`): ten distinct footstep textures across all modes: `step_grass`, `step_stone`, `step_wood` (CTF bridges), `step_sand` (canyon), `step_snow`, `step_crystal` (cave/crystal and crystal/end sky-blocks), `step_nether`, `step_end`, `step_oil` (slicks and puddles) and `step_bush` (stealth bushes), plus `step_land` (landing thud), `step_giant` (heavy stomp for Big Zombie and Big Piglin) and `wing_flap` (Ender Dragon wingbeat). Local footsteps work in both third-person and first-person views (`rig.gd`).
+- **3D spatial nearby-player audio** (`bind_stage()` and `play_3d()`): a 16-voice `AudioStreamPlayer3D` pool attached to the active `stage` (`inverse distance`, low-pass distance filtering at 4.6 kHz, stereo panning `1.2`) places nearby teammates, rivals, zombies, Creepers and giant pursuers in 3D space around the active `Camera3D` listener. Nearby footsteps, landings, dashes, jumps, bolts, slashes, smashes, Creeper hisses/booms, shield bumps and oil splashes attenuate naturally with distance.
+
+Headless test runs use Godot's Dummy audio driver, so verify loudness and stereo balance by ear in a live desktop launch.
+
 ## Maintaining the library
 
 The [prompt manifest](../godot/assets/questions/manifest.json) pairs question IDs with the exact displayed wording. The game and pack builders skip a mismatched recording. The release check rejects incomplete sets. The target word determines the sound-out filename, so a change from *ship* to *shop* also changes the recording. Follow the [bank guide](../question-bank/README.md) to replace recordings or extend a portable pack.

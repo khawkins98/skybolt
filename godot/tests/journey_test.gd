@@ -176,6 +176,13 @@ func exercise():
 	app.action("expedition")
 	await app.launch()
 	check(app.sim.runners.size()==1 and not app.rear_view,"Solo run without pack")
+	var pad_clear := true
+	for p_entry in app.track.pads_near(0.0):
+		if p_entry.kind == "classroom" and Vector2(float(p_entry.x), float(p_entry.z)).length() < 9.0:
+			pad_clear = false
+	check(pad_clear, "J-02: Start Classroom pad shifted clear of Zombie Run respawn (0, 0)")
+	app.event("splash", "Jetpack rescue!", app.sim.player)
+	check(app.pad_grace > 1.0, "J-02: Jetpack rescue sets pad_grace cooldown")
 	app.sim.teleport(0,-220)
 	app._process(0.1)
 	check(app.active_zone==1 and app.travel_seen.size()==2,"Discovery persisted")
@@ -433,6 +440,7 @@ func exercise():
 	check(not app.get_tree().auto_accept_quit,"Auto-accept quit disabled so close requests prompt first")
 	app._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	check(app.state == "confirm_quit","Window close request opens Quit Skybolt confirmation")
+	check(app.ui.selected == "close","J-14: Quit Skybolt defaults keyboard focus to Keep playing")
 	app.back()
 	check(app.state == "lobby","Cancelling close confirmation returns to lobby")
 	var cmd_q := InputEventKey.new()
@@ -455,7 +463,19 @@ func exercise():
 	await process_frame
 	await process_frame
 	check(app.mode == "adventure" and app.state == "play","Adventure Mode launches cleanly from 2x2 lobby card")
+	check(app.ui.Mode.of("flag").world_style == "arcade_islands" and app.ui.Mode.of("run").world_style == "dungeons" and app.ui.Mode.of("adventure").world_style == "dungeons","Mode specs declare expected world_style")
+	check(app.arena.style_id() == "dungeons","Adventure Mode uses dungeons world style")
 	check(app.party._npc_nodes.size() == 9 and app.party._chest_nodes.size() >= 12,"Adventure renders 9 NPCs and >=12 chests")
+	check(app.camera.fov < 45.0 and app.camera.position.y > app.sim.player.pos.y + 12.0,"Adventure uses elevated 3/4 isometric camera")
+	check(app.rear_view == null and app.map_view != null and app.map_camera != null,"Adventure drops rear-view mirror and enables dungeon minimap")
+	# J-01: Classroom forge_armor in Adventure Mode uses Run Gold and reports shortfalls.
+	app.sim.run_gold = 5
+	app.prefs.coins = 50
+	app.classroom()
+	app.action("forge_armor")
+	check(app.sim.player.armor_tier == 0 and app.encounter_banner != "","J-01: Adventure Classroom forge checks Run Gold and reports shortfall")
+	app.sim.run_gold = 15
+	app.back()
 	app.started = true
 	var bs_npc: Dictionary
 	for npc in app.track.npcs:
@@ -492,6 +512,69 @@ func exercise():
 	if j.is_tiles():
 		app.action("check_word")
 	check(app.state == "play" and app.sim.player.hp == 3 and app.sim.player.sword_tier == 2,"Checkpoint Rally restores full hearts and keeps sword upgrade")
+	app.action("home")
+	# Tactile UI, surface footsteps, and 3D spatial audio pool checks.
+	for new_fx in ["hover", "click", "toggle", "back", "step_grass", "step_stone", "step_wood", "step_sand", "step_snow", "step_crystal", "step_nether", "step_end", "step_oil", "step_bush", "step_land", "step_giant", "wing_flap"]:
+		check(app.audio.effects.has(new_fx) and app.audio.effects[new_fx] != null, "Audio FX loaded: " + new_fx)
+	check(app.audio._pool3d.is_empty(), "3D spatial audio pool cleared on returning to lobby")
+	app.action("play_flag")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.arena.style_id() == "arcade_islands","Capture the Flag keeps arcade_islands world style")
+	check(app.audio._pool3d.size() == 16, "3D spatial audio pool allocates 16 voices in play")
+	var saved_pos: Vector3 = app.sim.player.pos
+	var saved_hidden: bool = app.sim.player.hidden
+	app.sim.player.hidden = false
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, 85.0), 85.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "wood", "CTF bridge classifies as wood surface")
+	app.sim.player.pos = Vector3(22.0, app.track.height_at(22.0, 190.0), 190.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "grass", "CTF off-lane turf classifies as grass surface")
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, 240.0), 240.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "stone", "CTF paved lane classifies as stone surface")
+	app.sim.player.hidden = true
+	check(app.audio.surface_at(app.sim, app.sim.player) == "bush", "Stealth bush classifies as bush surface")
+	app.sim.player.hidden = saved_hidden
+	app.sim.player.pos = saved_pos
+	# First-person walking & spatial calls execute cleanly without error.
+	var prev_first: bool = app.prefs.first
+	app.prefs.first = true
+	app.sim.player.moving = true
+	app.sim.player.air = 0.0
+	app.sim.player.stride = 4.0
+	app.party.update(0.05, app.camera, true, app.audio)
+	app.audio.play_step(app.sim, app.sim.player, true)
+	app.audio.play_step(app.sim, app.sim.runners[1], false)
+	app.audio.play_land(app.sim, app.sim.player, true)
+	app.audio.play_3d("step_stone", app.sim.runners[1].pos)
+	app.prefs.first = prev_first
+	app.ui.hover(Vector2(200.0, 450.0) + app.ui.margin)
+	app.audio.play_ui("hover")
+	app.action("home")
+	check(app.audio._pool3d.is_empty(), "3D spatial audio pool cleared after home")
+	app.action("play_adventure")
+	await process_frame
+	await process_frame
+	await process_frame
+	app.sim.oil_slicks.append({"x": app.sim.player.pos.x, "y": app.sim.player.pos.y, "z": app.sim.player.pos.z, "r": 4.0, "life": 8.0, "max_life": 8.0})
+	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "Adventure oil slick classifies as oil surface")
+	app.sim.oil_slicks.clear()
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -900.0), -900.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "nether", "Adventure Nether zone classifies as nether surface")
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(1.0, "nether")
+	check(app.arena._active.size() > 0, "Nether district builds cleanly in dungeons style")
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -1500.0), -1500.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "end", "Adventure End zone classifies as end surface")
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(1.0, "end")
+	check(app.arena._active.size() > 0, "End district builds cleanly in dungeons style")
+	app.action("home")
+	app.action("play_run")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.arena.style_id() == "dungeons","Zombie Run shares dungeons world style with chase camera")
 	app.action("home")
 	for check_mode in ["flag", "run", "adventure"]:
 		app.action(check_mode)

@@ -81,3 +81,14 @@ All four atlases below are stored in `public/art/` and mirrored to `godot/assets
   - Row 2: `apple`, `apple_cut`, `berries`, `grass`, `snail`, `seeds`, `leaves`, `bell`.
   - Row 3: `shield`, `bag`, `boot`, `keys`, `map`, `tent`, `cap`, `badge`.
   - `Spider` and `Beetle` stay vector-drawn in `godot/lessons/science.gd` so the interactive leg-counting clue aligns with each limb, and character expressions, clocks, gates, bridges and geometric diagrams remain vector-drawn in `science.gd` and `english.gd`.
+
+## Adventure & Dungeons environment concept plates
+
+Four 16:9 elevated 3/4 isometric environment concept plates (generated with Nano Banana referencing `public/art/hero.webp` and *Minecraft Dungeons* environment principles: stepped cliffs, organic curved paths, clustered prop vignettes, warm/cool value separation and framed foreground canopies) live under `docs/concept-art/` as visual targets for the shared `dungeons` world style (`godot/world/style_dungeons.gd`, `godot/world/props.gd`, `godot/world/biome_palette.gd`):
+
+- `docs/concept-art/concept-01-oakhearth-village.jpg`: Oakhearth Village safe camp hub (inspired by *The Camp*): tiered mossy cliffs, twin waterfall brook and timber bridges, radial cobblestone fountain square, Blacksmith smithy, Oil Trader alchemy wagon, Scout watchtower, lantern-lit Stage Gate, campfire nooks and blossom trees.
+- `docs/concept-art/concept-02-overworld-dungeon.jpg`: Overworld Woodland Dungeon (inspired by *Creeper Woods* and *Pumpkin Pastures*): vine-draped stepped cliffs, sunken stream and wooden bridge, mossy ruins and watchtower, campfire nook, fissured secret-chest wall, iridescent oil splash, zombies and Creeper.
+- `docs/concept-art/concept-03-nether-fortress.jpg`: Crimson Bastion & Magma Crossing (inspired by *Flames of the Nether*): ash-grey basalt combat bridges over molten lava channels, gilded blackstone bastion gate with portcullis teeth and braziers, contrasting red Crimson and teal Warped giant fungi, quartz clusters and Big Piglin.
+- `docs/concept-art/concept-04-end-sanctuary.jpg`: Obsidian Sanctuary & End Wilds (inspired by *Echoing Void*): stepped cream-gold End-stone floating islands over starry indigo-violet cosmic space, lavender Purpur brick temple ruins and End-Rod bridge, obsidian crystal spires, Chorus trees, flanking cracked treasure vault and swooping Ender Dragon.
+
+These plates are reference targets for the live procedural 3D renderer and are not packed into runtime atlases or synced by `npm run bank:sync`.

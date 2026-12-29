@@ -53,6 +53,9 @@ var _slip_lit := false
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
+var landed := false
+var wing_beat := false
+var _wing_phase := 0
 static var _overlay_cache: Dictionary = {}
 static var _tool_cache: Dictionary = {}
 static var _outfit_cache: Dictionary = {}
@@ -360,9 +363,19 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	var previous := visible
 	position = p
 	step = false
+	landed = false
+	wing_beat = false
 	var jailed_mate: bool = runner.knocked_out and runner.id > 0
 	var dragon_done: bool = runner.giant and sim.defeated_bosses.has("dragon")
 	visible = not jailed_mate and not dragon_done and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
+	if runner.id == 0 and first and not runner.knocked_out and runner.flung <= 0.0:
+		var fp_rising: bool = runner.air > 0.07
+		if incoming < -3.0 and runner.vy >= -0.2 and not fp_rising:
+			landed = true
+		incoming = runner.vy
+		var fp_step_now := floori(runner.stride / PI)
+		step = fp_step_now != foot_beat and not fp_rising and runner.moving
+		foot_beat = fp_step_now
 	if not visible:
 		return
 	var who: int = runner.id
@@ -383,6 +396,8 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			fade = .14 + .86 * smoothstep(.49,1.29,side)
 		if first:
 			fade = maxf(.10, smoothstep(.33,1.1,lens.distance_to(p+Vector3.UP*1.5)))
+		elif sim.mode != "adventure" and not runner.zombie:
+			fade = minf(fade, smoothstep(1.3, 3.2, lens.distance_to(p + Vector3.UP * 1.4)))
 	var spawn_fade: float = runner.spawn_fade
 	var emerge := clampf(1.0 - spawn_fade / 0.75, 0.0, 1.0) if spawn_fade > 0.0 else 1.0
 	if spawn_fade > 0.0:
@@ -427,10 +442,14 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	elif z and _slip_lit:
 		_slip_lit = false
 		_last_tier = -1
-	if z and not _creeper_lit and not _slip_lit and runner.mob_tier != _last_tier:
-		_last_tier = runner.mob_tier
-		var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
-		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
+	if z and not _creeper_lit and not _slip_lit:
+		if runner.hit_flash > 0.0:
+			armour.set_shader_parameter("charge", Color(1.6, 1.45, 1.2) * clampf(runner.hit_flash / 0.22, 0.3, 1.0))
+			_last_tier = -1
+		elif runner.mob_tier != _last_tier:
+			_last_tier = runner.mob_tier
+			var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
+			armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
 	elif not z:
 		var a_tier: int = clampi(int(runner.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 		if a_tier != _last_armor_tier:
@@ -500,6 +519,7 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	sneaking = lerpf(sneaking, 1.0 if (runner.crouch and not ko) else 0.0, blend)
 	if incoming < -3.0 and runner.vy >= -.2 and not rising:
 		landing = minf(1.0, -incoming*.08)
+		landed = true
 	incoming = runner.vy
 	landing = maxf(0.0, landing - dt*5.45)
 	var slipping: bool = z and runner.slip_timer > 0.0 and not flung_now and not ko
@@ -670,6 +690,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			var flap := 0.54 * sin(t * 4.4)
 			_dragon_wings[0].rotation.z = flap
 			_dragon_wings[1].rotation.z = -flap
+			step = false
+			var wing_now := floori((t * 4.4 + PI * 0.5) / TAU)
+			if wing_now != _wing_phase:
+				wing_beat = previous
+				_wing_phase = wing_now
 	if flung_now or spawn_fade > 0.35:
 		shadow.visible = false
 	else:

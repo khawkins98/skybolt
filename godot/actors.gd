@@ -634,16 +634,20 @@ func oil_burst(pos: Vector3) -> void:
 func slash_arc(actor) -> void:
 	if actor == null or _sparks.is_empty():
 		return
-	var a_tier: int = clampi(int(actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
-	var col: Color = Kit.ARMOR_TIERS[a_tier].blade_glow
+	var is_adv: bool = _sim != null and _sim.mode == "adventure"
+	var tier_idx: int = clampi(int(actor.sword_tier if is_adv else actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+	var col: Color = Kit.ARMOR_TIERS[tier_idx].blade_glow
 	var forward := Vector3(sin(float(actor.heading)), 0.0, -cos(float(actor.heading)))
 	var right := Vector3(cos(float(actor.heading)), 0.0, sin(float(actor.heading)))
-	for i in 16:
-		var u := float(i) / 15.0
-		var angle := lerpf(-1.05, 1.05, u)
+	var spark_count := 24 if is_adv else 16
+	var half_span := 1.30 if is_adv else 1.05
+	for i in spark_count:
+		var u := float(i) / float(spark_count - 1)
+		var angle := lerpf(-half_span, half_span, u)
 		var arc_dir := forward * cos(angle) + right * sin(angle)
-		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * 2.25
-		_spawn(pos, arc_dir * 6.5 + Vector3.UP * 1.4, 0.24, 0.13, Kit.GOLD if i % 4 == 0 else col, 4.0)
+		var rad := (2.9 + 0.7 * float(i % 2)) if is_adv else 2.25
+		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * rad
+		_spawn(pos, arc_dir * (8.0 if is_adv else 6.5) + Vector3.UP * 1.4, 0.28 if is_adv else 0.24, 0.16 if is_adv else 0.13, Kit.GOLD if i % 4 == 0 else col, 4.0)
 
 
 func clad_burst(actor) -> void:
@@ -814,13 +818,20 @@ func _update_bolts() -> void:
 	_bolts.visible_instance_count = out
 
 
-func update(dt: float, camera: Camera3D, first_person: bool) -> void:
+func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> void:
 	_time += dt
 	_boost_tick -= dt
 	for rig in _rigs:
 		rig.pose(dt,_time,_sim,camera,first_person)
 		if rig.visible and (rig.step or _boost_tick <= 0.0):
 			_trail(rig)
+		if audio != null:
+			if rig.step:
+				audio.play_step(_sim, rig.runner, rig.runner.id == 0)
+			if rig.landed:
+				audio.play_land(_sim, rig.runner, rig.runner.id == 0)
+			if rig.wing_beat:
+				audio.play_wing(rig.runner)
 	if _boost_tick <= 0.0:
 		_boost_tick = .029
 	if not _sim.recent_smashes.is_empty():
