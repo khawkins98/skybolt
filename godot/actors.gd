@@ -1,0 +1,577 @@
+extends Node3D
+
+## Third-person and first-person renderers share the same armour and materials.
+## All positions are in metres, with Y up and the default runner facing -Z.
+const Kit = preload("actors/kit.gd")
+const Rig = preload("actors/rig.gd")
+const ShapeBuilder = preload("actors/geometry.gd")
+const Mode = preload("mode.gd")
+const PAINT = preload("actors/paint.gdshader")
+const CLOTH = preload("actors/cloth.gdshader")
+const CHUNK := 40.0
+const SPARK_LIMIT := 280
+
+var _sim: RefCounted
+var _time := 0.0
+var _rigs: Array[Rig] = []
+var _flags: Array[Dictionary] = []
+var _hands: Node3D
+var _fists: Array[Node3D] = []
+var _fp_tool: MeshInstance3D
+var _fp_tool_key := ""
+var _fp_tool_cache: Dictionary = {}
+var _fp_armor_tier := 0
+var _coins: MultiMesh
+var _sparkles: MultiMesh
+var _bolts: MultiMesh
+var _item_nodes: Array[Node3D] = []
+var _bins := {}
+var _armour := ShaderMaterial.new()
+var _gauntlets := ShaderMaterial.new()
+var _random := RandomNumberGenerator.new()
+var _sparks: Array[Spark] = []
+var _waves: Array[Dictionary] = []
+var _next := 0
+var _run := 0.0
+var _boost_tick := 0.0
+
+
+class Spark:
+	var pos: Vector3
+	var velocity: Vector3
+	var time := 0.0
+	var radius := 0.0
+	var colour: Color
+	var gravity := 0.0
+
+
+func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array = []) -> void:
+	_sim = sim
+	_armour.shader = PAINT
+	_random.seed = 61138
+	var player_kit := Kit.new(1, false, Kit.SCARVES[posmod(scarf_index,Kit.SCARVES.size())], skin_index, 0)
+	for actor in sim.runners:
+		var kit: Kit
+		if actor.id == 0:
+			kit = player_kit
+		elif actor.zombie:
+			kit = Kit.new(-1, true, Kit.MOSS, -1, 4 if actor.giant else posmod(actor.id - 4, 4), actor.giant, actor.creeper)
+		elif actor.side == 1:
+			kit = Kit.new(1, false, Color("35d8e8"), -1, actor.id)
+		else:
+			kit = Kit.new(-1, false, Kit.ORANGE, -1, actor.id - 4)
+		var gear: Dictionary = {}
+		if actor.side == 1 and actor.id < 4 and actor.id < squad_gear.size() and squad_gear[actor.id] is Dictionary:
+			gear = squad_gear[actor.id]
+		var rig := Rig.new()
+		add_child(rig)
+		rig.build(actor, kit, gear)
+		_rigs.append(rig)
+	_build_hands(player_kit)
+	if Mode.of(sim.mode).has_flags:
+		_build_flag(-1)
+		_build_flag(1)
+	var item_meshes := {}
+	for entry in sim.items:
+		var kind: String = entry.kind
+		if not item_meshes.has(kind):
+			item_meshes[kind] = Kit.item_mesh(kind)
+		var mesh_node := MeshInstance3D.new()
+		mesh_node.mesh = item_meshes[kind]
+		mesh_node.material_override = _armour
+		mesh_node.position = entry.pos
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mesh_node)
+		_item_nodes.append(mesh_node)
+	# Bucket the pickup references once. This keeps update and draw costs
+	# bounded even over a course several kilometres long.
+	for star in sim.stars:
+		var key := floori(star.pos.z / CHUNK)
+		if not _bins.has(key):
+			_bins[key] = []
+		_bins[key].append(star)
+	var capacity := 1
+	for key in _bins:
+		var local_count := 0
+		for i in range(key, key + 7):
+			local_count += _bins.get(i,[]).size()
+		capacity = maxi(capacity, local_count)
+	_coins = _make_batch(Kit.coin(),_armour,capacity,false)
+	var motes := StandardMaterial3D.new()
+	motes.vertex_color_use_as_albedo = true
+	motes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
+	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
+	for i in SPARK_LIMIT:
+		_sparks.append(Spark.new())
+
+
+func _make_batch(mesh: Mesh, surface: Material, amount: int, colour: bool) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.mesh = mesh
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = colour
+	batch.instance_count = amount
+	batch.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	node.material_override = surface
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return batch
+
+
+func _build_hands(kit: Kit) -> void:
+	_gauntlets.shader = PAINT
+	_hands = Node3D.new()
+	add_child(_hands)
+	_hands.visible = false
+	for hand in [-1,1]:
+		var part := kit.make(_hands,&"glove",Vector3.ZERO,_gauntlets,hand)
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fists.append(part)
+	_fp_tool = MeshInstance3D.new()
+	_fp_tool.material_override = _gauntlets
+	_fp_tool.visible = false
+	_fp_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fp_tool.position = Vector3(-0.04, -0.34, -0.06)
+	_fp_tool.rotation = Vector3(-1.82, -0.22, 0.24)
+	_fp_tool.scale = Vector3(1.18, 1.18, 1.18)
+	_fists[1].add_child(_fp_tool)
+
+
+func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
+	_hands.visible = first
+	if not first:
+		return
+	var p = _sim.player
+	# First-person runners can still see the activated boost on their cuffs.
+	var a_tier: int = clampi(int(p.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+	if a_tier != _fp_armor_tier:
+		_fp_armor_tier = a_tier
+		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
+		_gauntlets.set_shader_parameter("armor_tint", t_spec.primary)
+		_gauntlets.set_shader_parameter("armor_mix", 0.0 if a_tier == 0 else (0.94 if a_tier == 4 else 0.86))
+		_gauntlets.set_shader_parameter("armor_metal", float(t_spec.metal))
+	if _fp_tool:
+		var tool_kind := "sword" if p.sword > 0.0 else ("pickaxe" if p.pickaxe > 0.0 else "")
+		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+		if tool_key != _fp_tool_key:
+			_fp_tool_key = tool_key
+			if tool_kind.is_empty():
+				_fp_tool.visible = false
+			else:
+				if not _fp_tool_cache.has(tool_key):
+					_fp_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+				_fp_tool.mesh = _fp_tool_cache[tool_key]
+				_fp_tool.visible = true
+	var energized := Color.BLACK
+	if p.cloak > 0.0:
+		energized = Color("8a44f5")
+	elif p.hidden:
+		energized = Color("28e8a8")
+	elif _sim.shield(p):
+		var sh_left := maxf(float(_sim.boosts.shield), float(p.safe))
+		if p.dash > 0.0 and sh_left <= 0.0:
+			sh_left = 10.0
+		if sh_left < 5.0:
+			var frac := clampf(sh_left / 5.0, 0.0, 1.0)
+			var flick := 0.45 + 0.55 * sin(_time * (26.0 if sh_left < 2.2 else 13.0))
+			energized = Kit.CYAN.lerp(Color("ffbe2e"), clampf((3.0 - sh_left) / 3.0, 0.0, 0.72)) * lerpf(0.25, 1.0, frac) * flick
+		else:
+			energized = Kit.CYAN
+	elif _sim.boosts.jump > 0 and p.air > .04:
+		energized = Color("7aff8d")
+	elif _sim.boosts.speed > 0 or p.rush > 0:
+		energized = Kit.LEMON
+	elif a_tier > 0 and p.armor_clad > 0.0:
+		energized = Kit.ARMOR_TIERS[a_tier].trim * (1.25 * clampf(float(p.armor_clad) / 0.9, 0.0, 1.0))
+	elif a_tier > 0:
+		energized = Kit.ARMOR_TIERS[a_tier].glow * (0.75 if a_tier == 4 else 0.35)
+	_gauntlets.set_shader_parameter("charge", energized * (.72 + .18*sin(_time*7.0)))
+	var viewport := camera.get_viewport().get_visible_rect().size
+	var aspect := clampf(viewport.aspect(),1.15,2.4)
+	var height := tan(deg_to_rad(camera.fov)*.5)
+	var scale_factor := height * .38
+	# Keep the full gauntlet closer than the collision radius. This prevents
+	# props from cutting through the glove when the camera brushes a wall.
+	_hands.global_transform = camera.global_transform.scaled_local(Vector3.ONE * .52)
+	_run = lerpf(_run, float(p.moving),1.0-exp(-dt*12.0))
+	var stride := sin(float(p.stride)) * _run
+	for k in 2:
+		var s := float(k*2-1)
+		var carry: bool = p.carry and k == 1
+		var pulse: float = stride*s if not carry else .08*stride*s
+		var recoil: float = maxf(0.0, (float(p.fire_cd) - 0.35) * 0.42) if k == 1 else 0.0
+		var sw := sin(clampf(float(p.swing) / 0.32, 0.0, 1.0) * PI) if k == 1 else 0.0
+		var fist := _fists[k]
+		var clad_lift := 0.08 * sin(clampf(float(p.armor_clad) / 0.65, 0.0, 1.0) * PI) if p.armor_clad > 0.0 else 0.0
+		var reach := .242 if carry else .267
+		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14 + sw * 0.12 + clad_lift
+		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18 - sw * 0.12)
+		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75-sw*0.95,s*.24-sw*0.35,s*.31)
+		fist.scale = Vector3.ONE * scale_factor
+
+
+func _build_flag(side: int) -> void:
+	var flag := Node3D.new()
+	add_child(flag)
+	var g := ShapeBuilder.new()
+	var vertical := Vector3(PI*.5,0,0)
+	g.disc(Vector3(0,1.98,0),.060,3.98,Kit.SILVER,vertical,.22)
+	g.disc(Vector3(0,3.98,0),.148,.177,Kit.GOLD,vertical,.25,.25,8)
+	g.disc(Vector3(0,.655,0),.069,.678,Kit.NAVY,vertical)
+	for y in [2.4,3.83]:
+		g.disc(Vector3(0,y,0),.083,.076,Kit.GOLD,vertical)
+	var pole := MeshInstance3D.new()
+	pole.mesh = g.bake()
+	pole.material_override = _armour
+	flag.add_child(pole)
+	var fabric := ShaderMaterial.new()
+	fabric.shader = CLOTH
+	fabric.set_shader_parameter("tint", Kit.BLUE if side == 1 else Kit.RED)
+	fabric.set_shader_parameter("banner",true)
+	fabric.set_shader_parameter("phase",float(side))
+	var plane := PlaneMesh.new()
+	plane.orientation = PlaneMesh.FACE_Z
+	plane.size = Vector2(2.34,1.49)
+	plane.subdivide_width = 23
+	plane.subdivide_depth = 4
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = plane
+	cloth.material_override = fabric
+	cloth.extra_cull_margin = .5
+	cloth.position = Vector3(1.18,3.116,0)
+	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	flag.add_child(cloth)
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.28
+	cyl.bottom_radius = 0.44
+	cyl.height = 40.0
+	beam.mesh = cyl
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.albedo_color = Color(0.18, 0.68, 1.0, 0.28) if side == 1 else Color(1.0, 0.20, 0.32, 0.32)
+	beam.material_override = bmat
+	beam.position = Vector3(0.0, 22.0, 0.0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.visible = false
+	flag.add_child(beam)
+	_flags.append({"node":flag,"fabric":fabric,"beam":beam,"side":side})
+
+
+func _update_flags(camera: Camera3D, first: bool) -> void:
+	for data in _flags:
+		var flag: Node3D = data.node
+		var beam: MeshInstance3D = data.beam
+		data.fabric.set_shader_parameter("time",_time)
+		var f: Dictionary = _sim.flags[data.side]
+		var f_state: String = f.state
+		beam.visible = (f_state != "home")
+		if beam.visible:
+			var bp := 1.0 + 0.22 * sin(_time * 6.0)
+			beam.scale = Vector3(bp, 1.0, bp)
+		if f_state == "home":
+			var p := Vector3(0,0,_sim.track.flag_z * data.side)
+			var dx: Vector3 = p - _sim.player.pos
+			var out := camera.global_basis.z
+			var behind := out.dot(dx)
+			var dist: float = camera.global_position.distance_to(_sim.player.pos)
+			flag.visible = first or behind < 0 or behind > dist or (dx - out*behind).length() > 2.85
+			flag.global_transform = Transform3D(Basis(Vector3.UP, PI if data.side == 1 else 0.0),p)
+		elif f_state == "dropped":
+			flag.visible = true
+			var dp: Vector3 = f.pos + Vector3(0.0, 0.28 + 0.16 * sin(_time * 4.2), 0.0)
+			flag.global_transform = Transform3D(Basis(Vector3.UP, _time * 1.6), dp)
+		else:
+			var owner = f.owner
+			if owner != null and owner.id == 0 and first:
+				# The held baton sits just outside the clear central view. Its
+				# trailing pennant uses the team colour and lightning emblem.
+				var hand := _fists[1]
+				var grip := hand.global_transform * Vector3(0,-.303,-.028)
+				var height := tan(deg_to_rad(camera.fov)*.5)
+				var basis := camera.global_basis.orthonormalized().rotated(camera.global_basis.z.normalized(),-.113)
+				var size := Vector3(.052,.071,.061) * height
+				flag.visible = true
+				flag.global_transform = Transform3D(basis.scaled_local(size),grip - basis.y*size.y*.65)
+			elif owner != null:
+				var rig := _rigs[owner.id]
+				flag.visible = rig.visible
+				var b_norm := rig.global_basis.orthonormalized()
+				var basis := b_norm.rotated(b_norm.z,-.143).rotated(b_norm.x,-.063)
+				var size := Vector3.ONE * .665
+				var pos := rig.grip.global_position - basis.y * size.y * .65
+				flag.global_transform = Transform3D(basis.scaled_local(size), pos)
+			else:
+				flag.visible = false
+
+
+func _update_items(camera: Camera3D) -> void:
+	var lens := camera.global_position
+	for i in _item_nodes.size():
+		var data: Dictionary = _sim.items[i]
+		var node := _item_nodes[i]
+		if data.taken:
+			node.visible = false
+			continue
+		var p: Vector3 = data.pos
+		var d2 := lens.distance_squared_to(p)
+		node.visible = d2 < 160.0 * 160.0
+		if not node.visible:
+			continue
+		var phase := p.z * 0.23 + i * 1.1
+		node.position = p + Vector3(0, 0.22 * sin(_time * 3.1 + phase), 0)
+		node.rotation = Vector3(0.15 * sin(_time * 2.2 + phase), _time * 1.9 + phase, 0)
+
+
+func _update_coins(camera: Camera3D) -> void:
+	var lens := camera.global_position
+	var key := floori(lens.z/CHUNK)
+	var n := 0
+	for k in range(key-3,key+4):
+		if not _bins.has(k):
+			continue
+		for coin in _bins[k]:
+			if coin.taken:
+				continue
+			var p: Vector3 = coin.pos
+			var d2 := lens.distance_squared_to(p)
+			if d2 > 140.0*140.0:
+				continue
+			var phase := p.z*.51+p.x*.18
+			p.y += .138*sin(_time*3.6+phase)
+			var scale_factor := (1.51 if coin.bonus else 1.0) * (1.0-smoothstep(120.0,140.0,sqrt(d2)))
+			var basis := Basis.from_euler(Vector3(.11*sin(_time*3.0+phase),_time*2.35+phase,.09))
+			_coins.set_instance_transform(n,Transform3D(basis.scaled(Vector3.ONE*scale_factor),p))
+			n += 1
+	_coins.visible_instance_count = n
+
+
+func _spawn(pos: Vector3, velocity: Vector3, lifetime: float, size: float, tint: Color, gravity: float) -> void:
+	var spark := _sparks[_next]
+	_next = (_next+1)%SPARK_LIMIT
+	spark.pos = pos
+	spark.velocity = velocity
+	spark.radius = size
+	spark.time = lifetime
+	spark.colour = tint
+	spark.gravity = gravity
+
+
+func burst_at(pos: Vector3, count: int, tint: Color) -> void:
+	if _sparks.is_empty():
+		return
+	for i in mini(count, SPARK_LIMIT):
+		var angle := _random.randf() * TAU
+		var spread := 1.4 + _random.randf() * 5.2
+		var push := Vector3(cos(angle) * spread, 2.0 + _random.randf() * 7.2, sin(angle) * spread)
+		var col := Kit.GOLD if i % 3 == 0 else tint
+		_spawn(pos, push, 0.38 + _random.randf() * 0.34, 0.095 + _random.randf() * 0.09, col, 18.0)
+
+
+func slash_arc(actor) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	var a_tier: int = clampi(int(actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+	var col: Color = Kit.ARMOR_TIERS[a_tier].blade_glow
+	var forward := Vector3(sin(float(actor.heading)), 0.0, -cos(float(actor.heading)))
+	var right := Vector3(cos(float(actor.heading)), 0.0, sin(float(actor.heading)))
+	for i in 16:
+		var u := float(i) / 15.0
+		var angle := lerpf(-1.05, 1.05, u)
+		var arc_dir := forward * cos(angle) + right * sin(angle)
+		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * 2.25
+		_spawn(pos, arc_dir * 6.5 + Vector3.UP * 1.4, 0.24, 0.13, Kit.GOLD if i % 4 == 0 else col, 4.0)
+
+
+func clad_burst(actor) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	var a_tier: int = clampi(int(actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+	var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
+	var c1: Color = t_spec.trim
+	var c2: Color = t_spec.blade_glow
+	for i in 44:
+		var u := float(i) / 43.0
+		var angle := u * TAU * 3.0
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var pos: Vector3 = actor.pos + radial * (1.05 + 0.45 * (1.0 - u)) + Vector3.UP * (0.25 + u * 2.15)
+		_spawn(pos, radial * (1.6 + _random.randf() * 2.0) + Vector3.UP * (2.6 + u * 3.2), 0.56 + _random.randf() * 0.25, 0.125, c1 if i % 2 == 0 else c2, 5.5)
+
+
+func zap_burst(actor) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	for i in 34:
+		var u := float(i) / 33.0
+		var angle := u * TAU * 3.5
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var pos: Vector3 = actor.pos + radial * (0.85 + 0.35 * sin(u * PI)) + Vector3.UP * (0.4 + u * 2.2)
+		var col: Color = Kit.CYAN if i % 2 == 0 else Kit.LEMON
+		_spawn(pos, radial * (2.0 + _random.randf() * 2.6) + Vector3.UP * (1.8 + _random.randf() * 2.6), 0.48 + _random.randf() * 0.28, 0.12, col, 4.0)
+
+
+func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+	var root_w := Node3D.new()
+	root_w.position = origin + Vector3.UP * 0.45
+	add_child(root_w)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.80
+	torus.outer_radius = 1.00
+	torus.rings = 28
+	torus.ring_segments = 10
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.92)
+	var ring_mesh := MeshInstance3D.new()
+	ring_mesh.mesh = torus
+	ring_mesh.material_override = ring_mat
+	ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_w.add_child(ring_mesh)
+	var dome := SphereMesh.new()
+	dome.radius = 0.92
+	dome.height = 1.15
+	dome.radial_segments = 24
+	dome.rings = 10
+	var dome_mat := StandardMaterial3D.new()
+	dome_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dome_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dome_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dome_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dome_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.36)
+	var dome_mesh := MeshInstance3D.new()
+	dome_mesh.mesh = dome
+	dome_mesh.material_override = dome_mat
+	dome_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_w.add_child(dome_mesh)
+	_waves.append({"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": max_radius, "tint": tint})
+	for i in 56:
+		var ang := TAU * float(i) / 56.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var col: Color = Kit.GOLD if i % 3 == 0 else (Kit.ICE if i % 3 == 1 else tint)
+		_spawn(origin + Vector3.UP * 0.55 + radial * 0.9, radial * (18.0 + _random.randf() * 14.0) + Vector3.UP * (1.2 + _random.randf() * 2.8), 0.45 + _random.randf() * 0.24, 0.14, col, 6.0)
+
+
+func burst(actor, count: int) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	for i in mini(count,SPARK_LIMIT):
+		var angle := _random.randf()*TAU
+		var spread := 1.0+_random.randf()*4.1
+		var push := Vector3(cos(angle)*spread, _random.randf()*7.8, sin(angle)*spread)
+		var tint := Kit.GOLD if i%3 else Kit.ICE
+		if count > 15 and i%2:
+			tint = Kit.CYAN if actor.side == 1 else Kit.RED
+		_spawn(actor.pos + Vector3.UP*.88,push,.42+_random.randf()*.34,.078+_random.randf()*.083,tint,16.0)
+
+
+func _trail(rig: Rig) -> void:
+	var actor = rig.runner
+	var player: bool = actor.side == 1
+	var speed: bool = actor.rush > 0 or actor.dash > 0 or (player and _sim.boosts.speed > 0 and actor.moving)
+	var jump: bool = player and actor.air > .1 and _sim.boosts.jump > 0
+	if not speed and not jump and not rig.step:
+		return
+	var offset := rig.global_basis.z*.21 if rig.visible else Vector3.ZERO
+	var p: Vector3 = actor.pos + offset
+	var tint := Kit.LEMON if speed else Color("83ffad") if jump else Color("fff3d4")
+	var count := 5 if speed else 3
+	var stream := rig.global_basis.z * 3.8 if (speed and rig.visible) else Vector3.ZERO
+	for i in count:
+		var push := Vector3(_random.randf()-.5,_random.randf(),_random.randf()-.5)
+		var pos := p + Vector3(_random.randf()*.56-.28,.12,0)
+		if speed:
+			pos.y += .62*_random.randf()
+			var col: Color = [Kit.LEMON, Kit.CYAN, Kit.ICE][i % 3]
+			_spawn(pos, push*2.2 + stream,.28,.11,col,5.0)
+		elif jump:
+			pos.y += .54*_random.randf()
+			_spawn(pos, push*2.2,.23,.087,tint,7.0)
+		else:
+			_spawn(pos,push*1.6,.19,.073,tint,2.0)
+
+
+func _update_effects(dt: float) -> void:
+	var n := 0
+	for spark in _sparks:
+		if spark.time <= 0.0:
+			continue
+		spark.time -= dt
+		spark.velocity.y -= dt * spark.gravity
+		spark.pos += spark.velocity*dt
+		var size := spark.radius * minf(1.0,maxf(0.0,spark.time)*6.66)
+		var basis := Basis(Vector3(1,1,1).normalized(),_time*6.0+n)
+		_sparkles.set_instance_transform(n,Transform3D(basis.scaled(Vector3.ONE*size),spark.pos))
+		_sparkles.set_instance_color(n,spark.colour)
+		n += 1
+	_sparkles.visible_instance_count = n
+	for wi in range(_waves.size() - 1, -1, -1):
+		var w: Dictionary = _waves[wi]
+		w.t = float(w.t) + dt
+		var u := clampf(float(w.t) / float(w.dur), 0.0, 1.0)
+		var wn: Node3D = w.node
+		if u >= 1.0:
+			wn.queue_free()
+			_waves.remove_at(wi)
+			continue
+		var r := lerpf(1.0, float(w.max_r), 1.0 - pow(1.0 - u, 2.4))
+		wn.scale = Vector3(r, lerpf(1.0, 2.4, u), r)
+		var fade := pow(1.0 - u, 2.0)
+		var tc: Color = w.tint
+		w.ring_mat.albedo_color = Color(tc.r, tc.g, tc.b, 0.92 * fade)
+		w.dome_mat.albedo_color = Color(tc.r, tc.g, tc.b, 0.36 * fade)
+
+
+func _update_bolts() -> void:
+	if _bolts == null:
+		return
+	var active: Array = _sim.bolts
+	var n := mini(active.size(), 32)
+	var out := 0
+	for i in n:
+		var b: Dictionary = active[i]
+		var b_pos: Vector3 = b.pos + Vector3.UP * 0.13
+		var b_vel: Vector2 = b.vel
+		var yaw := atan2(b_vel.x, b_vel.y)
+		var dir3 := Vector3(b_vel.x, 0.0, b_vel.y).normalized()
+		var tint := Kit.CYAN if int(b.side) == 1 else Color("ff3b63")
+		var flare := Kit.ICE if int(b.side) == 1 else Color("fff0a0")
+		var body_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.34, 0.34, 2.15))
+		_bolts.set_instance_transform(out, Transform3D(body_basis, b_pos))
+		_bolts.set_instance_color(out, tint)
+		out += 1
+		var nose_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.44, 0.44, 0.45))
+		_bolts.set_instance_transform(out, Transform3D(nose_basis, b_pos + dir3 * 0.95))
+		_bolts.set_instance_color(out, flare)
+		out += 1
+		for k in 2:
+			_spawn(b_pos - dir3 * (0.8 + 0.55 * float(k)), Vector3(_random.randf() - 0.5, _random.randf() * 0.9, _random.randf() - 0.5), 0.22, 0.14, tint, 2.0)
+	_bolts.visible_instance_count = out
+
+
+func update(dt: float, camera: Camera3D, first_person: bool) -> void:
+	_time += dt
+	_boost_tick -= dt
+	for rig in _rigs:
+		rig.pose(dt,_time,_sim,camera,first_person)
+		if rig.visible and (rig.step or _boost_tick <= 0.0):
+			_trail(rig)
+	if _boost_tick <= 0.0:
+		_boost_tick = .029
+	if not _sim.recent_smashes.is_empty():
+		for smash_pos in _sim.recent_smashes:
+			burst_at(smash_pos, 26, Color("ff9e38"))
+		_sim.recent_smashes.clear()
+	_position_hands(dt,camera,first_person)
+	_update_flags(camera,first_person)
+	_update_coins(camera)
+	_update_items(camera)
+	_update_bolts()
+	_update_effects(dt)

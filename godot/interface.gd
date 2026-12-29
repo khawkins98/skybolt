@@ -1,0 +1,266 @@
+extends Control
+## Canvas UI in 1440 × 810 design coordinates. Layout, keyboard focus and
+## pointer hits all use the same rectangles, including in ultrawide windows.
+const TITLE = preload("res://assets/lilita-one.ttf")
+const BODY = preload("res://assets/nunito.ttf")
+const HERO = preload("res://assets/hero.webp")
+const LOGO = preload("res://assets/logo.webp")
+const ICONS = preload("res://assets/icons.webp")
+const AVATARS = preload("res://assets/avatars.webp")
+const STORE_ART = preload("res://assets/store-items.webp")
+const SUBJECT_ART = preload("res://assets/subjects.webp")
+const Mode = preload("mode.gd")
+const Kit = preload("actors/kit.gd")
+const NAVY = Color("061944")
+const OCEAN = Color("113676")
+const BLUE = Color("1663dd")
+const PALE = Color("bce8ff")
+const CYAN = Color("57eeff")
+const GOLD = Color("ffdb27")
+const GREEN = Color("79ff9e")
+const RED = Color("dd234b")
+const WHITE = Color.WHITE
+const POWER_COLORS = {"speed":GOLD,"shield":CYAN,"jump":GREEN}
+const REGION_COLORS = {"castle":Color("599fff"),"canyon":Color("ff9556"),"maze":Color("85ed4c"),"village":Color("ffce59"),"cave":Color("b296ff"),"crystal":Color("55e4ff"),"snow":Color("d9faff"),"forest":Color("38edac"),"nether":Color("ff5c2b"),"end":Color("d84cff")}
+var g
+var data
+var journal
+var targets := {}
+var pointed := ""
+var selected := ""
+var margin := Vector2.ZERO
+var paints := {}
+
+func setup(root):
+	g = root
+	data = g.prefs
+	journal = g.journal
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func reset():
+	targets.clear()
+	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","read":"next_part"}.get(g.state,"")
+	pointed = ""
+	queue_redraw()
+
+func hover(pos):
+	var prev_pointed := pointed
+	var prev_selected := selected
+	pointed = ""
+	selected = ""
+	for id in targets:
+		if targets[id].has_point(pos-margin):
+			pointed = id
+			break
+	if pointed != prev_pointed or selected != prev_selected:
+		queue_redraw()
+
+func click(pos):
+	hover(pos)
+	if pointed != "":
+		g.action(pointed)
+
+func keyboard(code,shift):
+	var ids = targets.keys()
+	if ids.is_empty():
+		return
+	var prev_selected := selected
+	if code in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_TAB]:
+		var move := -1 if code in [KEY_UP,KEY_LEFT] or shift else 1
+		# The X and bottom button both need independent mouse targets. Tab
+		# reaches the X last, after useful actions on the current panel.
+		if ids.has("dismiss"):
+			ids.erase("dismiss")
+			ids.append("dismiss")
+		var idx = ids.find(selected)
+		if idx < 0 and g.state == "lobby" and code in [KEY_DOWN,KEY_UP]:
+			idx = ids.find("play_" + g.mode)
+		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
+		pointed = ""
+		if selected != prev_selected:
+			queue_redraw()
+	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		if selected in ids:
+			g.action(selected)
+		elif g.state=="lobby":
+			g.action("play")
+		elif g.state=="pause":
+			g.action("resume")
+		elif g.state=="success":
+			g.action("close")
+
+func interact(id:String,r:Rect2):
+	targets[id] = r
+	return pointed==id or selected==id
+
+func slab(r:Rect2,c:Color,radius:int=18,border:Color=NAVY,width:int=0):
+	var key := "%s-%d-%s-%d" % [c.to_html(),radius,border.to_html(),width]
+	if not paints.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = c
+		style.set_corner_radius_all(radius)
+		style.corner_detail = 8
+		style.border_color = border
+		style.set_border_width_all(width)
+		paints[key] = style
+	draw_style_box(paints[key],r)
+
+func txt(s, x:float, y:float, w:float, h:float, px:int=27, c:Color=WHITE, font:Font=TITLE, align:int=1, shadow:=true):
+	var text := str(s)
+	var fs := px
+	while fs>13 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w:
+		fs-=1
+	var baseline := Vector2(roundf(x),roundf(y+h*0.5+(font.get_ascent(fs)-font.get_descent(fs))*0.5))
+	if shadow:
+		draw_string(font,baseline+Vector2(0,2),text,align,w,fs,Color("001039bb"))
+	draw_string(font,baseline,text,align,w,fs,c)
+
+func paragraph(text:String,x,y,w,h,fs=27,c=WHITE):
+	var lines := []
+	var line := ""
+	for word in text.split(" "):
+		var next = word if line.is_empty() else line+" "+word
+		if BODY.get_string_size(next,0,-1,fs).x>w:
+			lines.append(line)
+			line = word
+		else:
+			line = next
+	lines.append(line)
+	var step = mini(fs+9,int(h/lines.size()))
+	for i in lines.size():
+		txt(lines[i],x,y+(h-step*lines.size())/2+i*step,w,step,mini(fs,step-3),c,BODY)
+
+func sprite(num:int,x,y,d):
+	var source := Rect2((num%2)*627+14, floori(num/2.0)*627+14,599,599)
+	draw_texture_rect_region(ICONS,Rect2(x,y,d,d),source)
+
+func keycap(text,x,y,w):
+	slab(Rect2(x,y,w,30),Color("cbe4ff"),7)
+	txt(text,x,y,w,30,18,NAVY,TITLE,1,false)
+
+func runner_avatar(cx: float, cy: float, sz: float, actor_id: int, jailed: bool) -> void:
+	var r := sz * 0.5
+	var col: int = posmod(int(data.skin), Kit.SKINS.size()) if actor_id == 0 else (5 + clampi(actor_id, 1, 3))
+	var row := 1 if jailed else 0
+	var rim: Color = GOLD if jailed else CYAN
+	if actor_id == 0 and not jailed and int(data.skin) > 0:
+		var skin: Dictionary = Kit.SKINS[posmod(int(data.skin), Kit.SKINS.size())]
+		rim = skin.paint
+	slab(Rect2(cx - r, cy - r, sz, sz), Color("4c2900") if jailed else NAVY, maxi(5, int(sz * 0.20)), rim, 2)
+	var src := Rect2(float(col) * 256.0, float(row) * 256.0, 256.0, 256.0)
+	var inset := 2.0
+	draw_texture_rect_region(AVATARS, Rect2(cx - r + inset, cy - r + inset, sz - inset * 2.0, sz - inset * 2.0), src)
+
+func btn(id:String,title:String,x,y,w,h=58,kind="blue",fs=26):
+	var r = Rect2(x,y,w,h)
+	var active = interact(id,r)
+	var c:Color = {"blue":BLUE,"dark":OCEAN,"gold":GOLD,"purple":Color("6445d9"),"teal":Color("077875"),"red":RED}.get(kind,BLUE)
+	if active:
+		r.position.y-=3
+		c = c.lightened(0.13)
+		slab(r.grow(4),WHITE,20)
+	slab(Rect2(r.position+Vector2(0,5),r.size),NAVY,17)
+	slab(r,c.darkened(0.26),17,NAVY,3)
+	r = r.grow(-3)
+	r.size.y -= 5
+	slab(r,c,14)
+	draw_line(r.position+Vector2(13,2),r.position+Vector2(r.size.x-13,2),Color(1,1,1,0.38),3,true)
+	txt(title,r.position.x+7,r.position.y,r.size.x-14,r.size.y,fs,Color("452306") if kind=="gold" else WHITE,TITLE,1,kind!="gold")
+
+func panel(title:String,w:int,h:int,close_id:="dismiss"):
+	draw_rect(Rect2(-margin,size),Color("041438af"))
+	var r := Rect2(720-w/2,405-h/2,w,h)
+	slab(Rect2(r.position+Vector2(0,9),r.size),NAVY,32)
+	slab(r.grow(3),Color("54b8ff"),35)
+	slab(r,Color("0c285f"),32,NAVY,4)
+	slab(Rect2(r.position+Vector2(4,4),Vector2(w-8,90)),Color("124693"),27)
+	txt(title,r.position.x+80,r.position.y+2,w-160,90,44)
+	if close_id!="":
+		btn(close_id,"X",r.end.x-73,r.position.y+20,50,48,"dark",24)
+	return r.position
+
+func progress(amount,x,y,w,h,c=CYAN):
+	slab(Rect2(x,y,w,h),Color("051536"),h/2)
+	var pixels = clampf(amount,0,1)*(w-6)
+	if pixels>1:
+		slab(Rect2(x+3,y+3,pixels,h-6),c,(h-6)/2)
+
+func art():
+	var scale_factor = maxf(size.x/HERO.get_width(),size.y/HERO.get_height())
+	var extent = HERO.get_size()*scale_factor
+	draw_texture_rect(HERO,Rect2((size-extent)/2-margin,extent),false)
+
+func lobby_card(id: String, title: String, sub: String, y: float, fill: Color, rim_col: Color, icon_kind: int) -> void:
+	var r := Rect2(110.0, y, 465.0, 96.0)
+	var hot: bool = interact(id, r)
+	if hot:
+		r.position.y -= 3.0
+		slab(r.grow(4.0), WHITE, 24)
+	var rim: Color = WHITE if hot else rim_col
+	var body_col: Color = fill.lightened(0.08) if hot else fill
+	slab(Rect2(r.position + Vector2(0.0, 6.0), r.size), NAVY, 24)
+	slab(r.grow(2.0), NAVY, 24)
+	slab(r, body_col, 22, rim, 4)
+	draw_line(r.position + Vector2(24.0, 7.0), r.position + Vector2(441.0, 7.0), Color("ffffff55"), 3.0)
+	if icon_kind == 2:
+		var med := Rect2(r.position.x + 14.0, r.position.y + 11.0, 86.0, 74.0)
+		slab(med, NAVY, 16, GOLD, 2)
+		draw_texture_rect_region(STORE_ART, Rect2(med.position.x + 4.0, med.position.y + 15.0, 78.0, 44.0), Rect2(320.0, 180.0, 320.0, 180.0))
+		txt(title, r.position.x + 112.0, r.position.y + 12.0, 246.0, 38.0, 32, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 112.0, r.position.y + 52.0, 250.0, 28.0, 18, Color("e6fff9"), BODY, 0)
+		var pill := Rect2(r.position.x + 364.0, r.position.y + 26.0, 88.0, 44.0)
+		slab(pill, NAVY, 14, GOLD, 2)
+		var gx := pill.position.x + 20.0
+		var gy := pill.position.y + 22.0
+		var hex := PackedVector2Array()
+		for k in 6:
+			var ang := float(k) * TAU / 6.0 - PI * 0.5
+			hex.append(Vector2(gx + cos(ang) * 10.5, gy + sin(ang) * 10.5))
+		draw_colored_polygon(hex, GOLD)
+		var inner_hex := PackedVector2Array()
+		for k in 6:
+			var ang := float(k) * TAU / 6.0 - PI * 0.5
+			inner_hex.append(Vector2(gx + cos(ang) * 6.5, gy + sin(ang) * 6.5))
+		draw_colored_polygon(inner_hex, CYAN)
+		txt(str(int(data.tokens)), pill.position.x + 34.0, pill.position.y, 48.0, 44.0, 22, GOLD, TITLE, 1, false)
+	else:
+		sprite(icon_kind, r.position.x + 8.0, r.position.y - 2.0, 98.0)
+		txt(title, r.position.x + 110.0, r.position.y + 12.0, 290.0, 38.0, 33, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 110.0, r.position.y + 52.0, 290.0, 28.0, 19, Color("e0f7ff"), BODY, 0)
+		var pc := Vector2(r.position.x + 424.0, r.position.y + 48.0)
+		draw_circle(pc + Vector2(0.0, 3.0), 22.0, NAVY, true, -1, true)
+		draw_circle(pc, 22.0, GOLD, true, -1, true)
+		draw_arc(pc, 22.0, 0.0, TAU, 24, NAVY, 2.5, true)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-6.0, -10.0), pc + Vector2(10.0, 0.0), pc + Vector2(-6.0, 10.0)]), Color("432705"))
+
+func lobby():
+	art()
+	var avatar = Rect2(30,26,226,64)
+	slab(avatar,Color("103266"),17,WHITE if interact("locker",avatar) else NAVY,3)
+	runner_avatar(62.0, 58.0, 54.0, 0, false)
+	txt(data.player_name,107,30,87,32,25)
+	txt("LV. "+str(1+int(data.xp/100)),195,33,49,26,18,GOLD)
+	progress((int(data.xp)%100)*0.01,110,66,128,12)
+	if not journal.profile.saved:
+		slab(Rect2(282,27,678,59),NAVY,17,GOLD,2)
+		var reason := "Your old file is unchanged." if not journal.profile.writable else "Please tell a grown-up."
+		txt("You can play, but progress isn't saving.  "+reason,296,27,650,59,23,GOLD,BODY)
+	slab(Rect2(986,29,106,56),OCEAN,26,NAVY,3)
+	sprite(3,986,30,54)
+	txt(data.coins,1039,26,45,60,24)
+	btn("muted","Unmute" if data.muted else "Sound on",1106,29,137,53,"dark",23)
+	btn("settings","Settings",1257,29,155,53,"dark",24)
+	draw_set_transform(margin+Vector2(341,232+sin(g.timer*1.8)*3),-0.058)
+	draw_texture_rect(LOGO,Rect2(-289,-109,578,218),false)
+	draw_set_transform(margin)
+	var flag_spec: Dictionary = Mode.of("flag")
+	var run_spec: Dictionary = Mode.of("run")
+	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, 364.0, Color("136de4"), CYAN, 0)
+	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, 478.0, Color("104e9e"), GREEN, 1)
+	lobby_card("store", "Outfit Store", "Try on outfits, hats & wings", 592.0, Color("0a7a78"), GOLD, 2)
+	btn("controls","Controls",30,728,175,56,"dark",23)
+	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),223,728,345,56,"dark",23)
+	btn("view","V    "+("First person" if data.first else "Third person"),586,728,235,56,"dark",22)
+	btn("boss_battle","Boss Battle",839,728,270,56,"red",26)
+	btn("classroom","Classroom"+("   +" if data.boosts.values().max()>0 else ""),1127,728,283,56,"purple",26)

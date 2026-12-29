@@ -1,0 +1,1161 @@
+extends Node
+
+const Journal = preload("journal.gd")
+const Track = preload("track.gd")
+const Music = preload("sound.gd")
+const Overlay = preload("overlay.gd")
+const Mode = preload("mode.gd")
+const Kit = preload("actors/kit.gd")
+const StorePreview = preload("store_preview.gd")
+const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
+const STEP := 1.0 / 60.0
+
+var journal := Journal.new()
+var prefs: Dictionary = journal.data
+var audio := Music.new()
+var ui := Overlay.new()
+var state := "lobby"
+var mode := "flag"
+var exploring := false
+var sim
+var track
+var arena
+var party
+var bosses
+var camera: Camera3D
+var rear_view: SubViewport
+var rear_camera: Camera3D
+var map_view: SubViewport
+var map_camera: Camera3D
+var stage: Node3D
+var started := false
+var travel_seen: Array = []
+var keys := {}
+var jump := false
+var dash := false
+var fire := false
+var yaw := 0.0
+var view := 0.0
+var pitch := -0.22
+var pitch_view := -0.22
+var boom := 6.1
+var mouse_settle := 0.0
+var danger_flash := 0.0
+var shake := 0.0
+var timer := 0.0
+var accumulator := 0.0
+var on_pad := false
+var announcement := ""
+var announce_left := 0.0
+var active_zone := -1
+var reward := 0
+var record := false
+var frozen_round := false
+var return_page := "lobby"
+var reading_parts: Array[Dictionary] = []
+var reading_index := 0
+var missing_reader := false
+var last_click_page := ""
+var seed_input := ""
+var practice_count := 0
+var drag_slot := -1
+var drag_from := Vector2.ZERO
+var drag_at := Vector2.ZERO
+var quiz_context := {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+var encounter_banner := ""
+var pending_boss_rush := false
+var editing_name := false
+var name_input := ""
+var freed_mate_name := ""
+var forged_armor_name := ""
+var store_member := 0
+var store_tab := "sets"
+var store_return := "lobby"
+var quit_return := "lobby"
+var store_preview: StorePreview
+var store_preview_gear := {"outfit": 0, "hat": 0, "cape": 0}
+var store_preview_skin := 0
+var store_dragging := false
+var store_drag_x := 0.0
+var round_tokens := 0
+
+func _reset_quiz_context() -> void:
+	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+
+func _update_camera_near() -> void:
+	if camera:
+		camera.near = 0.06 if prefs.first else 0.25
+
+func _ready():
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false
+	add_child(audio)
+	audio.setup(prefs)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(ui)
+	ui.setup(self)
+	store_preview = StorePreview.new()
+	add_child(store_preview)
+	apply_preferences()
+	preview()
+
+func _notification(what):
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		drag_slot = -1
+		if state == "play":
+			change("pause")
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		request_quit()
+
+func request_quit() -> void:
+	if state == "confirm_quit":
+		return
+	journal.write()
+	quit_return = "pause" if state == "play" else ("lobby" if state == "loading" else state)
+	change("confirm_quit")
+
+func preview():
+	track = Track.new(mode, prefs.route)
+	var key = mode + str(prefs.route)
+	if not prefs.discoveries.has(key):
+		prefs.discoveries[key] = []
+	travel_seen = prefs.discoveries[key]
+
+func apply_preferences():
+	get_viewport().msaa_3d = Viewport.MSAA_2X if prefs.quality else Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale = 1.0 if prefs.quality else 0.7
+	if arena and arena.sun:
+		arena.sun.shadow_enabled = prefs.quality
+	if sim:
+		sim.easy = prefs.easy
+	if DisplayServer.get_name() != "headless":
+		var full = DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+		if full != prefs.fullscreen:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if prefs.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	audio.sync(state not in ["lobby","play"])
+	journal.write()
+
+func change(page: String) -> void:
+	keys.clear()
+	drag_slot = -1
+	if page == "play" and state != "loading":
+		# A held movement key survives reading, a jump or dash never does.
+		for code: Key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+			if Input.is_physical_key_pressed(code):
+				keys[code] = true
+	dash = false
+	jump = false
+	fire = false
+	state = page
+	store_dragging = false
+	if store_preview:
+		store_preview.set_active(page == "store")
+	ui.reset()
+	if page == "play":
+		mouse_settle = 0.15
+	if stage:
+		stage.process_mode = Node.PROCESS_MODE_INHERIT if state=="play" else Node.PROCESS_MODE_DISABLED
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if state=="play" else Input.MOUSE_MODE_VISIBLE
+	audio.sync(page not in ["play","lobby"])
+
+func _dispose():
+	_reset_quiz_context()
+	if stage:
+		stage.queue_free()
+	stage = null
+	rear_view = null
+	rear_camera = null
+	map_view = null
+	map_camera = null
+	party = null
+	bosses = null
+	arena = null
+	camera = null
+	sim = null
+	encounter_banner = ""
+
+func launch():
+	_dispose()
+	change("loading")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var rush_start := pending_boss_rush
+	pending_boss_rush = false
+	started = false
+	on_pad = false
+	jump = false
+	dash = false
+	fire = false
+	record = false
+	frozen_round = false
+	announce_left = 0
+	active_zone = -1
+	accumulator = 0
+	practice_count = 0
+	forged_armor_name = ""
+	round_tokens = 0
+	stage = Node3D.new()
+	add_child(stage)
+	camera = Camera3D.new()
+	camera.far = 590
+	_update_camera_near()
+	stage.add_child(camera)
+	camera.current = true
+	sim = load("res://match.gd").new(track,prefs.easy)
+	sim.player.name = prefs.player_name
+	sim.explore = exploring
+	if exploring:
+		sim.runners.resize(1)
+	sim.boosts = prefs.boosts
+	sim.cue.connect(event)
+	arena = load("res://world.gd").new()
+	stage.add_child(arena)
+	arena.build(track)
+	party = load("res://actors.gd").new()
+	stage.add_child(party)
+	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
+	if Mode.of(mode).has_rear_view and not exploring:
+		bosses = load("res://bosses.gd").new()
+		stage.add_child(bosses)
+		bosses.build(track)
+		rear_view = SubViewport.new()
+		rear_view.size = Vector2i(320,180)
+		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		stage.add_child(rear_view)
+		rear_camera = Camera3D.new()
+		rear_view.add_child(rear_camera)
+		rear_camera.far = 110
+		rear_camera.fov = 43
+		rear_camera.current = true
+	if exploring or Mode.of(mode).has_minimap:
+		map_view = SubViewport.new()
+		map_view.size = Vector2i(360, 360)
+		map_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		stage.add_child(map_view)
+		map_camera = Camera3D.new()
+		map_camera.fov = 52.0
+		map_camera.far = 380.0
+		map_view.add_child(map_camera)
+		map_camera.current = true
+	if rush_start:
+		sim.boss_rush = true
+		sim.player.armor_tier = 3
+		sim.player.armor_plates = 3
+		for gate in Track.BARRIER_GATES:
+			sim.unlocked_gates[gate] = true
+		sim.checkpoint = 14
+		sim.teleport(0, -2982.0)
+		for i in range(1, 4):
+			sim.runners[i].reset_to(track.safe_point(-2978.0 + i))
+		sim._push_zombies_back(18.0)
+	apply_preferences()
+	align_camera()
+	discover()
+	change("play")
+	if rush_start:
+		notify("Boss Battle! Beat Deep Warden & Ender Dragon!", 3.2)
+	elif not exploring:
+		audio.say(mode)
+
+func align_camera():
+	yaw = 0
+	view = 0
+	pitch = -0.075 if prefs.first else -0.22
+	pitch_view = pitch
+	boom = 6.1
+	shake = 0.0
+	if camera:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+	_update_camera_near()
+	arena.focus_on(sim.player.pos)
+	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
+	follow(0.25)
+	party.update(0.2,camera,prefs.first)
+	if bosses:
+		bosses.update(0.0, sim)
+
+func toggle_view():
+	prefs.first = not prefs.first
+	pitch = -0.075 if prefs.first else -0.22
+	pitch_view = pitch
+	shake = 0.0
+	if camera:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+	_update_camera_near()
+	if sim:
+		follow(0.25)
+		party.update(0.0,camera,prefs.first)
+		notify("First person" if prefs.first else "Third person",1.3)
+	journal.write()
+
+func notify(message: String, life := 2.2):
+	announcement = message
+	announce_left = life
+
+func event(key: String, message: String, actor):
+	if key in ["star","dash","tag","jumpFX","splash","bolt","shock","cloak","slash","smash","forge","armor_block","sword_get","pickaxe_get","shield_bump"]:
+		audio.fx(key)
+		if key == "shield_bump" and sim and (actor == sim.player or actor.pos.distance_to(sim.player.pos) < 8.0):
+			shake = maxf(shake, 0.14)
+		elif key == "shock":
+			shake = maxf(shake, 0.38)
+		elif key == "smash":
+			shake = maxf(shake, 0.22)
+		elif key == "forge":
+			shake = maxf(shake, 0.22)
+			if state == "play" and actor == sim.player and actor.armor_tier > 0:
+				var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+				audio.say(armor_clips[clampi(int(actor.armor_tier), 0, 4)])
+		elif key == "sword_get" and actor == sim.player:
+			audio.say("sword")
+		elif key == "pickaxe_get" and actor == sim.player:
+			audio.say("pickaxe")
+		elif key == "armor_block":
+			shake = maxf(shake, 0.32)
+	elif key == "blast":
+		audio.fx("tag")
+	elif key == "hit_player":
+		audio.fx("hit")
+		danger_flash = maxf(danger_flash, 0.78)
+		shake = maxf(shake, 0.42)
+	elif key == "heart_lost":
+		audio.fx("hit")
+		danger_flash = maxf(danger_flash, 0.85)
+		shake = maxf(shake, 0.45)
+		if party and actor:
+			party.burst(actor, 32)
+	elif key == "creeper_hiss":
+		audio.fx("creeper_hiss")
+	elif key == "creeper_boom":
+		audio.fx("creeper_boom")
+		shake = maxf(shake, 0.48)
+		if party and actor:
+			party.shockwave_ring(actor.pos, 8.5, Color("66ff66"))
+			party.burst(actor, 36)
+	elif key == "stage_shift":
+		audio.fx("stage_shift")
+		shake = maxf(shake, 0.25)
+		if party and sim:
+			party.burst(sim.player, 34)
+	elif key == "ko_player":
+		audio.fx("ko")
+		danger_flash = 0.92
+		shake = 0.55
+		if party and actor:
+			party.burst(actor, 40)
+		if prefs.turn:
+			yaw = 0.0
+	elif key == "ko_rival":
+		audio.fx("ko")
+		shake = maxf(shake, 0.26)
+		if party and actor:
+			party.burst(actor, 44)
+	elif key in ["jailed", "jailbreak"]:
+		audio.fx("retry")
+		if key == "jailed":
+			danger_flash = maxf(danger_flash, 0.65)
+			shake = maxf(shake, 0.30)
+		elif key == "jailbreak":
+			danger_flash = 0.95
+			shake = maxf(shake, 0.55)
+	elif key in ["revive", "rescue"]:
+		audio.fx("reward")
+	elif key in ["grab","score","checkpoint"]:
+		audio.say(key)
+	elif key=="pad":
+		audio.fx("dash")
+	if key in ["tag", "hit_player", "blast"] and actor and actor.zapped > 0.0:
+		audio.fx("zap")
+		if party:
+			party.zap_burst(actor)
+	if message != "":
+		notify(message)
+	if actor and party:
+		if key == "shock":
+			party.shockwave_ring(actor.pos, 18.0, Kit.GOLD)
+		elif key == "pad" and ((mode == "flag" and message.contains("Turbo")) or (mode == "run" and message.contains("Blast Shield"))):
+			party.shockwave_ring(actor.pos, 10.0 if mode == "flag" else 20.0, Kit.CYAN)
+		if key == "forge":
+			party.clad_burst(actor)
+		elif key in ["slash", "smash"]:
+			party.slash_arc(actor)
+		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
+			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
+	if key in ["barrier", "boss", "jailbreak", "rescue"]:
+		encounter_banner = message
+		return_page = "play"
+		audio.say("classroom")
+		change("encounter")
+		return
+	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
+		if key == "grab":
+			yaw = PI
+		elif key == "score":
+			yaw = 0.0
+
+func discover():
+	var n = track.zone_index(sim.player.pos.z)
+	if n == active_zone:
+		return
+	active_zone = n
+	var place = track.zones[n].name
+	if not travel_seen.has(place):
+		travel_seen.append(place)
+		prefs.xp += 5
+		journal.write()
+		if started and announce_left <= 0.0:
+			notify("Discovered " + place + "    +5 XP",2.5)
+
+func finish():
+	if frozen_round:
+		return
+	frozen_round = true
+	reward = sim.coins + 2*sim.tags + 5*sim.player.score
+	if not exploring:
+		reward += 10
+		prefs.xp += 35
+		prefs.rounds += 1
+		prefs.tokens += 2
+		round_tokens += 2
+		if Mode.of(mode).has_records:
+			var id = str(prefs.route)
+			record = prefs.records.get(id,INF) > sim.elapsed
+			if record:
+				prefs.records[id] = sim.elapsed
+			if sim.caught == 0:
+				reward += 10
+		audio.say("victory")
+	prefs.coins += reward
+	journal.write()
+	change("finish")
+
+func classroom() -> void:
+	_reset_quiz_context()
+	freed_mate_name = ""
+	forged_armor_name = ""
+	return_page = state
+	audio.say("classroom")
+	change("classroom")
+
+func return_label() -> String:
+	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby"}[return_page]
+
+func back() -> void:
+	match state:
+		"play":
+			change("pause")
+		"pause":
+			change("encounter" if (sim and not sim.active_encounter.is_empty()) else "play")
+		"encounter":
+			change("pause")
+		"map":
+			change(return_page)
+		"classroom","question","success":
+			audio.stop()
+			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			_reset_quiz_context()
+			change("encounter" if in_encounter else return_page)
+		"topics","read":
+			audio.stop()
+			change("question")
+		"quit":
+			change("pause")
+		"confirm_quit":
+			change(quit_return)
+		"finish":
+			action("home")
+		"controls","settings":
+			change("pause" if sim else "lobby")
+		"worlds":
+			change("lobby")
+		"locker":
+			editing_name = false
+			change("lobby")
+		"store":
+			change(store_return)
+
+func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
+	quiz_context = {
+		"kind": context.get("kind", "boost"),
+		"on_correct": context.get("on_correct", Callable()),
+		"on_wrong": context.get("on_wrong", Callable()),
+	}
+	journal.begin(power_kind)
+	open_puzzle()
+
+func open_puzzle():
+	audio.prepare_question(journal.question)
+	change("question")
+	audio.hear_question(journal.target_word())
+
+func submit(slot: int):
+	if state != "question" or slot < 0 or journal.task.missed.has(slot):
+		return
+	audio.stop()
+	freed_mate_name = ""
+	forged_armor_name = ""
+	var word := journal.target_word()
+	var award_boost: bool = quiz_context.kind == "boost"
+	if journal.answer(slot, award_boost):
+		practice_count += 1
+		audio.fx("reward")
+		var on_correct: Callable = quiz_context.on_correct
+		if on_correct.is_valid():
+			_reset_quiz_context()
+			on_correct.call(journal.question, word)
+		else:
+			audio.cheer(word, journal.power)
+			if award_boost and not exploring and mode == "run" and sim:
+				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
+				var freed: String = sim.free_jailed_mate()
+				if freed != "":
+					freed_mate_name = freed
+					prefs.coins += 5
+					journal.write()
+					if party:
+						party.burst(sim.player, 36)
+				var upg: Dictionary = sim.upgrade_armor()
+				if upg.upgraded:
+					forged_armor_name = upg.name
+					if party:
+						party.burst(sim.player, 40)
+			change("success")
+	else:
+		journal.task.preview = -1
+		ui.selected = ""
+		audio.fx("retry")
+		audio.encourage(word, journal.task.missed.size() >= 2)
+		var on_wrong: Callable = quiz_context.on_wrong
+		if on_wrong.is_valid():
+			on_wrong.call(journal.question, journal.task.missed.size())
+
+func _on_encounter_correct(_q, word := "") -> void:
+	if not sim:
+		change("lobby")
+		return
+	var was_kind: String = sim.active_encounter.get("kind", "")
+	var res: Dictionary = sim.encounter_correct()
+	if res.bonus_coins > 0:
+		prefs.coins += res.bonus_coins
+		journal.write()
+	if sim.active_encounter.is_empty():
+		encounter_banner = ""
+		audio.cheer(word, "victory" if was_kind == "boss" else "")
+		if was_kind == "barrier":
+			notify("Gate unlocked! Zombies blasted away!", 2.5)
+		elif was_kind == "rescue":
+			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
+		elif was_kind == "jailbreak":
+			notify("Broke free from Sky Jail! Zombies blasted away!", 2.8)
+		elif res.boss_defeated == "warden":
+			prefs.tokens += 2
+			round_tokens += 2
+			journal.write()
+			notify("Deep Warden defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.0)
+			if sim.boss_rush:
+				sim.teleport(0, -3578.0)
+				for i in range(1, 4):
+					sim.runners[i].reset_to(track.safe_point(-3574.0 + i))
+				sim._push_zombies_back(22.0)
+				align_camera()
+		elif res.boss_defeated == "dragon":
+			prefs.tokens += 2
+			round_tokens += 2
+			journal.write()
+			notify("Ender Dragon defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.5)
+		if sim.done:
+			finish()
+		else:
+			change("play")
+	else:
+		audio.cheer(word)
+		var extra := (" %s revived!" % res.revived_name) if res.revived_name != "" else ""
+		encounter_banner = "Direct hit! %d left to beat %s.%s" % [int(sim.active_encounter.hp), sim.active_encounter.name, extra]
+		change("encounter")
+
+func _on_encounter_wrong(_q, miss_count: int) -> void:
+	if not sim or sim.active_encounter.get("kind", "") != "boss":
+		return
+	if miss_count == 1:
+		var victim: String = sim.encounter_wrong()
+		if victim != "":
+			danger_flash = maxf(danger_flash, 0.60)
+			encounter_banner = "%s sent %s to Sky Jail! Use the hint — a hit frees them!" % [sim.active_encounter.name, victim]
+		else:
+			encounter_banner = "All teammates are in Sky Jail! Use the hint — a hit frees everyone!"
+		ui.queue_redraw()
+
+func action(id: String):
+	if state == "loading":
+		return
+	audio.fx("click")
+	match id:
+		"flag","run":
+			mode = id
+			preview()
+		"play_flag","play_run":
+			mode = id.substr(5)
+			preview()
+			launch()
+		"home":
+			audio.stop()
+			journal.write()
+			_dispose()
+			change("lobby")
+		"close","resume","dismiss":
+			back()
+		"quit_app":
+			audio.stop()
+			journal.write()
+			get_tree().quit()
+		"controls","locker","pause","settings","quit":
+			change(id)
+		"store":
+			store_return = state if state in ["lobby", "locker"] else "lobby"
+			store_preview_gear = prefs.squad_gear[store_member].duplicate()
+			store_preview_skin = int(prefs.skin)
+			change("store")
+			_sync_store_preview(true)
+		"trade_token":
+			if prefs.coins >= 100:
+				prefs.coins -= 100
+				prefs.tokens += 1
+				audio.fx("reward")
+				journal.write()
+		"tab_sets","tab_outfits","tab_hats","tab_capes":
+			store_tab = id.substr(4)
+			if store_preview:
+				store_preview.face_back(store_tab == "capes")
+		"buy_preview":
+			_buy_store_preview()
+		"reset_preview":
+			store_preview_gear = prefs.squad_gear[store_member].duplicate()
+			store_preview_skin = int(prefs.skin)
+			_sync_store_preview(false)
+		"spin_left":
+			if store_preview:
+				store_preview.spin_by(-0.68)
+		"spin_right":
+			if store_preview:
+				store_preview.spin_by(0.68)
+		"topics":
+			audio.stop()
+			change(id)
+		"worlds":
+			seed_input = ""
+			change("worlds")
+		"map":
+			return_page = state
+			change("map")
+		"roll","apply":
+			if id == "roll":
+				prefs.route = randi_range(1000,9999)
+			elif int(seed_input)>0:
+				prefs.route = int(seed_input)
+			seed_input = ""
+			preview()
+			journal.write()
+		"expedition":
+			exploring = not exploring
+		"view":
+			toggle_view()
+		"music","voice","muted","easy","turn","quality","fullscreen":
+			prefs[id] = not prefs[id]
+			apply_preferences()
+		"sensitivity":
+			var steps: Array[float] = [0.4, 0.7, 1.0, 1.3]
+			var next_sens: float = steps[0]
+			for s in steps:
+				if s > prefs.sensitivity + 0.01:
+					next_sens = s
+					break
+			prefs.sensitivity = next_sens
+			apply_preferences()
+		"play":
+			launch()
+		"boss_battle":
+			mode = "run"
+			exploring = false
+			pending_boss_rush = true
+			preview()
+			launch()
+		"edit_name":
+			editing_name = true
+			name_input = prefs.player_name
+		"save_name":
+			var cleaned: String = name_input.replace("\n", " ").replace("\r", " ").replace("\t", " ").strip_edges()
+			if cleaned.length() >= 1 and cleaned.length() <= 18:
+				prefs.player_name = cleaned
+				if sim:
+					sim.player.name = cleaned
+				journal.write()
+			editing_name = false
+		"cancel_name":
+			editing_name = false
+		"enc_speed","enc_shield","enc_jump":
+			if sim and not sim.active_encounter.is_empty():
+				start_quiz(id.substr(4), {
+					"kind": sim.active_encounter.kind,
+					"on_correct": _on_encounter_correct,
+					"on_wrong": _on_encounter_wrong,
+				})
+		"collect":
+			finish()
+		"classroom":
+			classroom()
+		"forge_armor":
+			if sim and not exploring and mode == "run" and sim.player.armor_tier < 4 and prefs.coins >= sim.FORGE_COST:
+				prefs.coins -= sim.FORGE_COST
+				sim.upgrade_armor()
+				journal.write()
+				var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+				audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+		"year3","year4":
+			prefs.year = int(id[-1])
+			journal.write()
+		"speed","shield","jump","another":
+			start_quiz(journal.power if id=="another" else id)
+		"model":
+			journal.task.step += 1
+			if journal.task.support == "Solo":
+				journal.task.support = "Model"
+		"hear_question":
+			audio.hear_question(journal.target_word())
+		"sound_out":
+			audio.sound_out()
+		"hear_word":
+			audio.pronounce(journal.target_word())
+		"hear_mine":
+			if journal.task.preview >= 0:
+				audio.pronounce(journal.word_for(journal.task.preview))
+		"check_word":
+			submit(journal.task.preview)
+		"Hint","Example":
+			journal.help(id)
+			audio.stop()
+		"Listen":
+			audio.stop()
+			reading_parts = journal.reading_parts()
+			reading_index = 0
+			missing_reader = false
+			change("read")
+		"read_part":
+			if not audio.read(journal.narration(reading_index)):
+				missing_reader = true
+				ui.selected = "next_part"
+		"prev_part":
+			audio.stop()
+			reading_index = maxi(0,reading_index-1)
+			ui.selected = "next_part"
+		"next_part":
+			audio.stop()
+			if reading_index + 1 == reading_parts.size():
+				back()
+			else:
+				reading_index += 1
+		"subjects":
+			audio.stop()
+			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			_reset_quiz_context()
+			change("encounter" if in_enc else "classroom")
+		_:
+			if id.begins_with("answer"):
+				var slot = int(id[-1])
+				if journal.task.missed.has(slot):
+					return
+				if journal.is_tiles():
+					journal.task.preview = slot
+					ui.selected = ""
+					audio.pronounce(journal.word_for(slot))
+				else:
+					submit(slot)
+			elif id.begins_with("topic"):
+				journal.choose_topic(int(id.substr(5)))
+				open_puzzle()
+			elif id.begins_with("scarf"):
+				prefs.scarf = int(id[-1])
+				journal.write()
+			elif id.begins_with("skin"):
+				prefs.skin = clampi(int(id.substr(4)), 0, 5)
+				journal.write()
+			elif id.begins_with("preview_skin"):
+				store_preview_skin = clampi(int(id.substr(12)), 0, 5)
+				prefs.skin = store_preview_skin
+				journal.write()
+				_sync_store_preview(false)
+			elif id.begins_with("member"):
+				store_member = clampi(int(id.substr(6)), 0, 3)
+				store_preview_gear = prefs.squad_gear[store_member].duplicate()
+				store_preview_skin = int(prefs.skin)
+				_sync_store_preview(false)
+			elif id.begins_with("pick_item"):
+				_pick_store_item(int(id.substr(9)))
+			elif id.begins_with("warp") and exploring:
+				var zone = track.zones[int(id.substr(4))]
+				if travel_seen.has(zone.name):
+					var dest: Vector3 = sim.player.spawn if zone == track.zones[0] else track.safe_point(zone.z)
+					sim.teleport(dest.x,dest.z)
+					align_camera()
+					discover()
+					change(return_page)
+					notify(zone.name)
+	ui.queue_redraw()
+
+func _sync_store_preview(orient_for_tab := false) -> void:
+	if store_preview == null:
+		return
+	store_preview.show_member(store_member, int(prefs.scarf), store_preview_skin, store_preview_gear)
+	if orient_for_tab:
+		store_preview.face_back(store_tab == "capes")
+
+func store_set_cost(set_idx: int) -> Dictionary:
+	var s: Dictionary = Kit.SETS[clampi(set_idx, 0, Kit.SETS.size() - 1)]
+	var slots := [["outfits", Kit.OUTFITS, int(s.outfit)], ["hats", Kit.HATS, int(s.hat)], ["capes", Kit.CAPES, int(s.cape)]]
+	var raw := 0
+	var locked_count := 0
+	for pair in slots:
+		var cat: String = pair[0]
+		var catalog: Array = pair[1]
+		var idx: int = pair[2]
+		if idx > 0 and not prefs.unlocked[cat].has(idx):
+			raw += int(catalog[idx].cost)
+			locked_count += 1
+	var cost := raw
+	if locked_count >= 2:
+		cost = maxi(1, raw - int(s.discount))
+	return {"cost": cost, "saved": maxi(0, raw - cost)}
+
+func store_preview_cost() -> Dictionary:
+	var slot_defs := [
+		["outfits", "outfit", Kit.OUTFITS],
+		["hats", "hat", Kit.HATS],
+		["capes", "cape", Kit.CAPES],
+	]
+	var raw := 0
+	var locked: Array[Dictionary] = []
+	for spec in slot_defs:
+		var cat: String = spec[0]
+		var key: String = spec[1]
+		var catalog: Array = spec[2]
+		var idx := int(store_preview_gear.get(key, 0))
+		if idx > 0 and not prefs.unlocked[cat].has(idx):
+			raw += int(catalog[idx].cost)
+			locked.append({"cat": cat, "idx": idx})
+	var cost := raw
+	if locked.size() >= 2:
+		for s in Kit.SETS:
+			if int(s.outfit) == int(store_preview_gear.outfit) and int(s.hat) == int(store_preview_gear.hat) and int(s.cape) == int(store_preview_gear.cape):
+				cost = maxi(1, raw - int(s.discount))
+				break
+	return {"cost": cost, "saved": maxi(0, raw - cost), "locked": locked}
+
+func _apply_owned_preview() -> void:
+	prefs.squad_gear[store_member] = store_preview_gear.duplicate()
+	if store_member == 0:
+		prefs.skin = store_preview_skin
+	journal.write()
+
+func _pick_store_item(idx: int) -> void:
+	if store_tab == "sets":
+		if idx < 0 or idx >= Kit.SETS.size():
+			return
+		var s: Dictionary = Kit.SETS[idx]
+		store_preview_gear = {"outfit": int(s.outfit), "hat": int(s.hat), "cape": int(s.cape)}
+		if store_member == 0:
+			store_preview_skin = int(s.skin)
+		if store_preview_cost().cost == 0:
+			_apply_owned_preview()
+		_sync_store_preview(false)
+		return
+	var catalog: Array = Kit.OUTFITS if store_tab == "outfits" else (Kit.HATS if store_tab == "hats" else Kit.CAPES)
+	var slot_key := "outfit" if store_tab == "outfits" else ("hat" if store_tab == "hats" else "cape")
+	if idx < 0 or idx >= catalog.size():
+		return
+	store_preview_gear[slot_key] = idx
+	if store_preview_cost().cost == 0:
+		_apply_owned_preview()
+	_sync_store_preview(false)
+
+func _buy_store_preview() -> void:
+	var info := store_preview_cost()
+	var cost := int(info.cost)
+	if cost <= 0:
+		return
+	if int(prefs.tokens) < cost:
+		audio.fx("retry")
+		return
+	prefs.tokens -= cost
+	for entry in info.locked:
+		var cat: String = entry.cat
+		var idx: int = entry.idx
+		if not prefs.unlocked[cat].has(idx):
+			prefs.unlocked[cat].append(idx)
+	prefs.squad_gear[store_member] = store_preview_gear.duplicate()
+	if store_member == 0:
+		prefs.skin = store_preview_skin
+	audio.fx("reward")
+	journal.write()
+	_sync_store_preview(false)
+
+func _input(e):
+	if state == "loading":
+		return
+	if e is InputEventKey:
+		var key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
+		if not e.pressed:
+			keys.erase(key)
+			return
+		if e.echo:
+			return
+		if key == KEY_F11 or (key == KEY_F and e.meta_pressed and e.ctrl_pressed):
+			action("fullscreen")
+		elif key == KEY_Q and (e.meta_pressed or e.ctrl_pressed):
+			request_quit()
+			get_viewport().set_input_as_handled()
+		elif state=="locker" and editing_name:
+			if key == KEY_ESCAPE:
+				action("cancel_name")
+			elif key == KEY_BACKSPACE:
+				name_input = name_input.left(-1)
+				ui.queue_redraw()
+			elif key in [KEY_ENTER, KEY_KP_ENTER]:
+				action("save_name")
+			elif e.unicode >= 32 and e.unicode < 127 and name_input.length() < 18:
+				var ch := String.chr(e.unicode)
+				if ch.is_valid_identifier() or ch in [" ", "-", "'"] or (e.unicode >= 48 and e.unicode <= 57):
+					name_input += ch
+					ui.queue_redraw()
+		elif key == KEY_ESCAPE:
+			back()
+		elif state=="play":
+			match key:
+				KEY_E: classroom()
+				KEY_M: action("map")
+				KEY_V: toggle_view()
+				KEY_Q: yaw += PI
+				KEY_P: change("pause")
+				KEY_SPACE: jump = true
+				KEY_SHIFT: dash = true
+				KEY_F:
+					if mode in ["flag", "run"]:
+						fire = true
+				_: keys[key] = true
+		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
+			action("prev_part" if key==KEY_LEFT else "next_part")
+		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
+			action("answer"+str(key-KEY_1))
+		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
+			action("check_word")
+		elif state=="question" and key==KEY_B:
+			action("hear_word" if journal.is_tiles() else "model")
+		elif state=="worlds" and ((key>=KEY_0 and key<=KEY_9) or (key>=KEY_KP_0 and key<=KEY_KP_9)):
+			if seed_input.length()<6:
+				var digit: int = key - KEY_0 if key <= KEY_9 else key - KEY_KP_0
+				seed_input += str(digit)
+				ui.queue_redraw()
+		elif state=="worlds" and key==KEY_BACKSPACE:
+			seed_input = seed_input.left(-1)
+			ui.queue_redraw()
+		elif state=="worlds" and key in [KEY_ENTER,KEY_KP_ENTER] and seed_input!="":
+			action("apply")
+		elif key == KEY_V and state in ["lobby","pause"]:
+			toggle_view()
+		elif key == KEY_E and state in ["lobby","pause"]:
+			classroom()
+		elif key==KEY_M and state=="pause":
+			action("map")
+		elif key==KEY_M and state=="map":
+			back()
+		else:
+			ui.keyboard(key,e.shift_pressed)
+	elif e is InputEventMouseMotion:
+		if state=="play":
+			if mouse_settle <= 0.0:
+				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
+				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
+				yaw += dx * 0.00105 * prefs.sensitivity
+				pitch = clampf(pitch - dy * 0.00095 * prefs.sensitivity, -1.0 if prefs.first else -0.75, 0.9 if prefs.first else 0.22)
+		else:
+			if state == "store" and store_dragging and store_preview:
+				store_preview.spin_by((e.position.x - store_drag_x) * 0.012)
+				store_drag_x = e.position.x
+			drag_at = e.position-ui.margin
+			ui.hover(e.position)
+			if drag_slot >= 0:
+				ui.queue_redraw()
+	elif e is InputEventMouseButton and not e.pressed:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			store_dragging = false
+		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
+			var id := "answer"+str(drag_slot)
+			drag_slot = -1
+			ui.queue_redraw()
+			var point: Vector2 = e.position-ui.margin
+			if ui.drop_zone().grow(20).has_point(point) or ui.targets.get(id,Rect2()).has_point(point):
+				action(id)
+	elif e is InputEventMouseButton and e.pressed:
+		# Keep a double-click on a subject from answering the question beneath it.
+		if e.double_click and last_click_page != state:
+			return
+		last_click_page = state
+		if state == "play":
+			if e.button_index == MOUSE_BUTTON_RIGHT:
+				dash = true
+			elif e.button_index == MOUSE_BUTTON_LEFT:
+				if mode == "flag" or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
+					fire = true
+				else:
+					dash = true
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			ui.hover(e.position)
+			if state=="question" and journal.is_tiles() and ui.pointed.begins_with("answer"):
+				drag_slot = int(ui.pointed[-1])
+				drag_from = e.position-ui.margin
+				drag_at = drag_from
+			elif state=="question" and ui.BOARD.has_point(e.position-ui.margin):
+				action("hear_word" if journal.is_tiles() else "model")
+			elif state=="store" and STORE_PREVIEW_RECT.has_point(e.position-ui.margin) and not (ui.pointed in ["spin_left", "spin_right"]):
+				store_dragging = true
+				store_drag_x = e.position.x
+			elif ui.pointed != "":
+				action(ui.pointed)
+
+func axis(plus,minus):
+	return int(keys.has(plus))-int(keys.has(minus))
+
+func _process(dt):
+	timer += dt
+	mouse_settle = maxf(0.0, mouse_settle - dt)
+	danger_flash = maxf(0.0, danger_flash - dt * 1.4)
+	shake = maxf(0.0, shake - dt * 1.8)
+	if state=="play" or state=="question":
+		announce_left = maxf(0,announce_left-dt)
+	if state=="play":
+		advance(minf(dt,0.12))
+	elif state=="store" and store_preview:
+		store_preview.step(minf(dt, 0.05))
+		ui.queue_redraw()
+	if state in ["play", "lobby", "loading"] or announce_left > 0.0 or danger_flash > 0.0 or drag_slot >= 0:
+		ui.queue_redraw()
+
+func advance(dt: float):
+	yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
+	view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
+	pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
+	var motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
+	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
+	var aim_vec := Vector2(sin(view), -cos(view))
+	started = started or motion.length_squared()>0.0 or jump or dash or fire
+	var p = sim.player
+	accumulator += dt
+	while accumulator >= STEP:
+		if started:
+			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,aim_vec)
+			dash = false
+			jump = false
+			fire = false
+		accumulator -= STEP
+	arena.focus_on(p.pos)
+	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
+	if mode == "run" and not sim.smashed_blocks.is_empty():
+		arena.sync_smashed(sim.smashed_blocks)
+	follow(dt)
+	party.update(dt,camera,prefs.first)
+	if bosses:
+		bosses.update(dt, sim)
+	discover()
+	if sim.done:
+		finish()
+		return
+	var touching := false
+	for pad in track.pads_near(p.pos.z):
+		if pad.kind=="classroom" and p.pos.distance_to(Vector3(pad.x,pad.y,pad.z))<2.65:
+			touching = true
+	if touching and not on_pad:
+		classroom()
+	on_pad = touching
+
+func follow(dt: float):
+	var p = sim.player
+	var forward := Vector3(sin(view),0,-cos(view))
+	var look := forward*cos(pitch_view)+Vector3.UP*sin(pitch_view)
+	var eye: Vector3 = p.pos + Vector3.UP * (1.26 if p.crouch else 1.60)
+	var fov := 74.0 if prefs.first else 63.0
+	if prefs.first:
+		camera.position = eye
+		camera.look_at(eye+look)
+	else:
+		var target = eye + Vector3.UP*0.24
+		var distance := 6.15 + (0.85 if p.dash > 0.0 else (0.65 if (p.rush > 0.0 and sim.boosts.speed > 0.0) else (0.45 if (p.rush > 0.0 or sim.boosts.speed > 0.0) else 0.0)))
+		for i in range(1,26):
+			var d = i*0.25
+			var pos = target-look*d
+			var blocked = pos.y < track.height_at(pos.x,pos.z)+0.4 or pos.y > arena.camera_limit(pos.x,pos.z)
+			for b in track.around(pos.z):
+				if pos.y<b.y+b.h+0.32 and absf(pos.x-b.x)<b.w/2+0.34 and absf(pos.z-b.z)<b.d/2+0.34:
+					blocked=true
+					break
+			if blocked:
+				distance = maxf(0.30,d-0.42)
+				break
+		boom = minf(distance,boom+dt*10.0)
+		camera.position = target-look*boom
+		camera.look_at(target+look*2.7+Vector3.UP*0.3)
+	if p.dash > 0.0:
+		fov += 12.0
+	elif p.rush > 0.0 and sim.boosts.speed > 0.0:
+		fov += 10.0
+	elif p.rush > 0.0 or sim.boosts.speed > 0.0:
+		fov += 8.0
+	camera.fov = lerpf(camera.fov,fov,1-exp(-11*dt))
+	if shake > 0.0:
+		var s2: float = shake * shake
+		camera.h_offset = sin(timer * 58.0) * s2 * 0.28
+		camera.v_offset = cos(timer * 49.0) * s2 * 0.22
+	else:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+
+	if rear_camera:
+		var target_pos: Vector3 = p.pos + Vector3(0, 0, 14.0)
+		var best_gap := INF
+		var avg_x := 0.0
+		var active_count := 0
+		var tracked_giant := false
+		for z in sim.runners:
+			if not z.zombie or z.flung > 0.0:
+				continue
+			if z.pos.z >= p.pos.z - 2.0:
+				var gap: float = z.pos.z - p.pos.z
+				if gap < best_gap:
+					best_gap = gap
+					target_pos = z.pos
+					tracked_giant = z.giant
+				avg_x += z.pos.x * (2.0 if z.giant else 1.0)
+				active_count += 2 if z.giant else 1
+		var giant = sim.giant_zombie()
+		if active_count == 0 and giant != null and giant.pos.z >= p.pos.z - 2.0:
+			target_pos = giant.pos
+			avg_x = giant.pos.x
+			active_count = 1
+			tracked_giant = true
+		avg_x = (avg_x / float(active_count)) if active_count > 0 else p.pos.x
+		var rear_g: float = track.height_at(avg_x, target_pos.z)
+		var front_y: float = rear_g if rear_g > Track.VOID else p.pos.y
+		var front := Vector3(avg_x, front_y, target_pos.z)
+		var is_dragon: bool = tracked_giant and sim.giant_era() == 2
+		var rear_z: float = front.z - (15.5 if is_dragon else (12.2 if tracked_giant else 7.2))
+		var rear_ground: float = track.height_at(avg_x, rear_z)
+		var lift := 5.6 if is_dragon else (4.8 if tracked_giant else 3.8)
+		var cam_y: float = maxf(front.y + lift, (rear_ground + 3.2) if rear_ground > Track.VOID else front.y + lift)
+		rear_camera.position = Vector3(avg_x, cam_y, rear_z)
+		rear_camera.look_at(front + Vector3(0, 3.5 if is_dragon else (2.75 if tracked_giant else 1.35), 0.5 if tracked_giant else 1.0))
+
+	if map_camera:
+		var is_cave: bool = track.zone_kind(p.pos.z) == "cave"
+		map_camera.position = Vector3(p.pos.x * 0.40, p.pos.y + (24.0 if is_cave else 82.0), p.pos.z + (12.0 if is_cave else 36.0))
+		map_camera.look_at(Vector3(p.pos.x * 0.40, p.pos.y, p.pos.z - 8.0))

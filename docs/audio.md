@@ -1,0 +1,67 @@
+# Skybolt audio
+
+The files in `public/audio/` were made for this game. The first twelve announcer calls come from one OpenAI Sound studio-style read; the last three feedback clips were rendered locally on macOS. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
+
+| File | Seconds | Spoken line |
+|---|---:|---|
+| welcome.mp3 | 3.04 | Welcome to Skybolt! Ready, Blue Team? |
+| flag.mp3 | 5.26 | Grab the red flag and bring it back to blue base. First team to two wins! |
+| run.mp3 | 3.40 | Zombie Run! Race through the gates to the finish! |
+| grab.mp3 | 2.46 | Flag secured! Back to blue base! |
+| score.mp3 | 2.43 | Nice delivery! One more to go! |
+| checkpoint.mp3 | 0.93 | Checkpoint! |
+| classroom.mp3 | 3.39 | Classroom time! Pick a boost for your team. |
+| retry.mp3 | 2.57 | Take your time. Try the hint. |
+| speed.mp3 | 1.97 | Speed boost! Go, go, go! |
+| shield.mp3 | 0.96 | Shields up! |
+| jump.mp3 | 2.33 | Super jump! Reach for the clouds! |
+| victory.mp3 | 2.01 | Great finish, Blue Team! |
+| good_job.mp3 | 1.26 | Good job! You got it! *(macOS Samantha)* |
+| awesome.mp3 | 1.56 | Awesome work! Keep going! *(macOS Samantha)* |
+| try_again.mp3 | 1.93 | Nice try! Give it another go! *(macOS Samantha)* |
+| iron_armor.mp3 | 0.62 | Iron armor! *(macOS Samantha)* |
+| gold_armor.mp3 | 0.60 | Gold armor! *(macOS Samantha)* |
+| diamond_armor.mp3 | 0.72 | Diamond armor! *(macOS Samantha)* |
+| netherite_armor.mp3 | 0.87 | Netherite armor! *(macOS Samantha)* |
+| sword.mp3 | 0.69 | Sword ready! *(macOS Samantha)* |
+| pickaxe.mp3 | 0.82 | Pickaxe ready! *(macOS Samantha)* |
+
+The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
+
+All files decode at 48 kHz. A reference mix with speech gain at 0.95 and music at 0.32 leaves room for effects. The exported calls, instrumental, loop seam and reference mix were checked by ear. Decoded sample counts match the edited masters.
+
+## Recorded questions
+
+The desktop game and both portable viewers include 198 offline prompt recordings, about 21 minutes in all. The earlier browser game embeds the 180 prompts it uses. OpenAI Sound generated the voices from timed scripts. The narrator varies across takes. We wrote out fractions, times and units for the spoken version and used “blank” for a missing word. We listened to the takes, split them in silent gaps and levelled and faded each clip. The question files are 32 kHz mono MP3s at 80 kbps.
+
+With voice enabled, each game plays the question once when it opens. The desktop **Hear question** and browser **Question** buttons replay it. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
+
+The desktop **Read together** cards include any open clue and the remaining choices. On these extra cards **Read with device voice** requests an English system voice. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
+
+## Spelling
+
+The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound. Each utterance was split in silence, levelled, faded and checked by ear. The six Sound tiles puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of *running*, *stopped* and *admitted*.
+
+The six **Sound it out** MP3s in [godot/assets/blends](../godot/assets/blends/) model *ship*, *hat*, *bug*, *boat*, *light* and *shop*. Each plays three separated sounds followed by the natural word. We edited sounds from a dedicated AI phonics take and from the recorded words, including the short vowel of *ship*. The cues are fixed recordings for these words. They are supplementary practice, and have not been evaluated by a phonics teacher or a child. They are 32 kHz mono at 96 kbps.
+
+## Making voices & SFX in a Gemini session
+
+The original twelve announcer calls and 198 question recordings were made with OpenAI Sound (and vary slightly across takes). Later feedback lines (`good_job.mp3`, `awesome.mp3`, `try_again.mp3`) were produced locally on macOS so every future Gemini session can add supportive lines offline with zero external API keys:
+
+1. **Audition voices:** list installed voices with `say -v '?' | grep -iE 'en_GB|en_US'`. On this machine `Samantha` (`en_US`) sounded warmest and least robotic at `-r 185`; always render a test line across 2 to 3 voices and listen by ear before committing.
+2. **Render & master to match existing clips** (48 kHz mono MP3, 128 kbps, ~−16 LUFS, trimmed silence, gentle fade-in):
+   ```sh
+   say -v "Samantha" -r 185 -o raw.aiff "Good job! You got it!"
+   ffmpeg -y -i raw.aiff -ar 48000 -ac 1 \
+     -af "highpass=f=85,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,acompressor=threshold=-18dB:ratio=2.5:attack=10:release=80,loudnorm=I=-16:TP=-1.5:LRA=9,afade=t=in:st=0:d=0.015" \
+     -b:a 128k public/audio/good_job.mp3
+   ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/good_job.mp3
+   ```
+3. **Verify by ear & sync:** listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
+4. **Synthesized SFX, chimes & chaining:** [sound.gd](../godot/sound.gd) synthesizes sweep effects (`click`, `star`, `tag`, `dash`, `jumpFX`, `splash`, `bolt`, `shock`, `slash` and `smash`) and warm metallic chimes (`chime()`) at runtime for `cloak`, `armor_clad` (also aliased as `forge`), `sword_get`, `pickaxe_get`, `armor_block`, `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
+   - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
+   - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
+
+## Maintaining the library
+
+The [prompt manifest](../godot/assets/questions/manifest.json) pairs question IDs with the exact displayed wording. The game and pack builders skip a mismatched recording. The release check rejects incomplete sets. The target word determines the sound-out filename, so a change from *ship* to *shop* also changes the recording. Follow the [bank guide](../question-bank/README.md) to replace recordings or extend a portable pack.
