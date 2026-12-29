@@ -1,5 +1,7 @@
 # Desktop iteration log
 
+This is a historical record. Follow the [maintenance guide](maintenance.md) for the current setup, tests and packaging instructions.
+
 Skybolt lives in the separate repository at `/home/khawkins/orca/workspaces/lucian-learning/skybolt`. Work here for the native edition. The older browser game and the separate learning workspace are independent. The learning design skill is at `../capture-the-flag/.agents/skills/design-learning-missions/SKILL.md`. The user journey skill is at `~/.agents/skills/evaluate-user-journeys/SKILL.md`.
 
 ## Baseline · 29 December 2026

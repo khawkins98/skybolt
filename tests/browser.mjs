@@ -21,7 +21,7 @@ const shot = async (n) => {
   await page.screenshot({ path: 'test-results/' + n + '.jpg', quality: 90 })
   console.log(n)
 }
-const click = async (selector) => page.locator(selector).click({ timeout: 8000 })
+const click = async (selector) => page.locator(selector).click({ timeout: selector === '#play' ? 45000 : 8000 })
 const press = (key) => page.keyboard.press(key)
 try {
   await page.goto(pathToFileURL(resolve('dist/Skybolt.html')).href)

@@ -34,7 +34,7 @@ def verify(target):
         assert pack[:4] == b"GDPC" and unpack_from("<2I", pack, 8) == (4, 8), target
         for path in (b"assets/bank.json", b"assets/visuals.json", b"assets/words/ship.wav",
                      b"lessons/tiles.gdc", b"lessons/maths.gdc", b"lessons/english.gdc",
-                     b"lessons/science.gdc", b"main.gdc", b"journal.gdc", b"actors.gdc",
+                     b"lessons/science.gdc", b"main.gdc", b"journal.gdc", b"profile.gdc", b"actors.gdc",
                      b"world.gdc", b"match.gdc", b"audio/welcome.mp3", b"assets/hero.webp"):
             assert path in pack, (target, path)
         assets = BUILD.parent / "godot/assets"

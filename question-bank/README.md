@@ -12,26 +12,15 @@ Both viewers play local recordings on request. The bank includes 198 question pr
 - **Hear target** plays the word to spell. On a Sound tiles question, **Sound it out** plays the three sounds separately, followed by the whole word at natural speed.
 - Select a tile to hear the word you made. Use **Hear my word** and **Hear target** to compare them. Try another tile freely. Select **Check word** when ready. Other questions check your choice immediately.
 
-**Save selection** writes a smaller JSON bank with relative paths. Keep the matching files in **boards/**, **words/**, **questions/** and **blends/** beside that JSON file. Get the media from the ZIP even if you used the standalone viewer to choose the questions.
+**Save selection** writes a smaller JSON bank with relative paths. Keep the matching files in **boards/**, **words/**, **questions/** and **blends/** beside that JSON file. Include **questions/manifest.json** so edits can be checked against the recorded wording. Get these files from the ZIP even if you used the standalone viewer to choose the questions.
 
 ## Connect another game
 
-Read **bank.json** as UTF-8. Any language can use it. The optional JavaScript helpers have no dependencies. For example, save this as **practice.mjs** next to **bank.json** and run `node practice.mjs`.
+Start with the extracted **Question-bank.zip**. Its UTF-8 **bank.json** includes the rendered board paths. The authoring copy in the Skybolt repository still needs the board export.
 
-```js
-import { readFileSync } from 'node:fs'
-import { select } from './select.mjs'
-import { validate } from './validate.mjs'
+With Node.js 22.18 or later, run `node practice.mjs` in the extracted folder. The [example host](practice.mjs) uses only Node built-ins. It selects Year 4 fractions and Year 3 sound tiles, checks the media files and simulates a first choice after shuffling. Look for *ship* as the first preview even though **sh** is the third authored choice.
 
-const bank = JSON.parse(readFileSync(new URL('./bank.json', import.meta.url), 'utf8'))
-validate(bank)
-const round = select(bank, { year: 4, skill: 'fractions.equivalence', maxLevel: 2 })
-for (const topic of round.topics) {
-  for (const item of topic.items) {
-    console.log(item.id, item.prompt, item.boards?.[0]?.image ?? '(source model)', item.choices)
-  }
-}
-```
+In Node, [readPack](read-pack.mjs) loads the exported bank and checks its structure and recorded wording. Pass a file URL to open a saved selection. In a browser, use `validate(bank, { requireBoards: true })` from [validate.mjs](validate.mjs) to check the structure. In any engine, reject unsupported versions and resolve media relative to the JSON file. The [selection helpers](select.mjs) include `mediaPaths(item)`. Use a set of these paths to copy each required file once.
 
 The selection preserves the order of the source and never mutates it. The included items are shared with the source in memory. Give each game its own progress log and shuffle a separate list of choice indices. Preserve the authored indices when checking an answer or loading a preview. Leave rewards, story, retries, controls and saved progress in the host. The pack contains answer keys, so keep it out of competitive client-side scoring systems that need private answers.
 
@@ -79,9 +68,9 @@ For a new year you can copy a topic and give it a new ID, a new year number, an 
 ]
 ```
 
-For a tile item supply the gap and three preview images in answer order. Use `audio` on every frame, with the target on frame zero. The current spelling format accepts lowercase English words and filenames such as `words/ship.wav`. Keep the audio and word in sync. The validator checks structure, IDs and filenames. Check spelling, audio quality and visual accuracy separately.
+For a tile item supply the gap and three preview images in answer order. Omit `action` because selecting a tile controls the picture. Use `audio` on every frame, with the target on frame zero. The current spelling format accepts lowercase English words and filenames such as `words/ship.wav`. The validator checks structure, IDs and filenames. Check spelling, audio quality and visual accuracy separately.
 
-When copying an item or changing the wording, remove `narration` and `blend` until the matching recordings are ready. The viewer hides the corresponding buttons. For a new recording, add the MP3 and its relative path before rebuilding. An extracted pack has no prompt manifest. Rebuilding checks the files but cannot tell whether a voice reads old wording. Listen again after each edit. Use recordings you have permission to share and retain any required credits.
+When changing a prompt, remove `narration` until its new recording is ready. Remove `blend` if the target changes. The viewer hides the corresponding buttons. Listen to the replacement MP3, restore its relative path and record the exact displayed prompt under the item's ID in **questions/manifest.json**. Rebuilding stops if a narrated item disagrees with that entry. Older packs and new IDs without an entry still work but need a manual wording check. Use recordings you have permission to share and retain any required credits.
 
 ## Maintain the Skybolt source
 

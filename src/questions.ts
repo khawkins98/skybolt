@@ -13,6 +13,10 @@ export interface Question {
   hint: string
   why: string
   example: string
+  // Spelling targets are spoken as whole words. Keep the written alternatives silent.
+  target?: string
+  tiles?: string[]
+  bonus?: boolean
 }
 
 // This release has a hand-drawn model for exactly three items in each topic.
@@ -28,7 +32,7 @@ const shared = [
 ]
 const desktop = ['e3-tile', 'e4-tile', 'm3-array', 'm3-half', 'm4-link', 'm4-percent']
 
-function release(topicIds: string[], extra: boolean): Question[] {
+function release(topicIds: string[], desktopOnly: boolean): Question[] {
   return topicIds.flatMap((key) => {
     const group = bank.topics.find((t) => t.id === key)
     if (!group || ![3, 4].includes(group.year) || !['Maths', 'English', 'Science'].includes(group.subject))
@@ -42,13 +46,13 @@ function release(topicIds: string[], extra: boolean): Question[] {
       if (!item || item.choices.length !== 3) throw new Error('Expected three choices for ' + id)
       const choices = item.choices as Question['choices']
       const { prompt, correct, hint, example, why } = item
-      if (extra)
-        return {
-          id, year, subject, topic, prompt, choices, correct, hint, example, why,
-          ...('tiles' in item && 'target' in item && item.tiles ? { tiles: item.tiles, target: item.target } : {}),
-          ...('bonus' in group && group.bonus ? { bonus: true } : {}),
-        }
-      return { id, subject, year, topic, example, prompt, choices, correct, hint, why }
+      const question: Question = { id, subject, year, topic, example, prompt, choices, correct, hint, why }
+      if ('tiles' in item && Array.isArray(item.tiles)) question.tiles = item.tiles
+      if ('target' in item && typeof item.target === 'string') question.target = item.target
+      if ('bonus' in group && group.bonus) question.bonus = true
+      if (!desktopOnly && (question.tiles || question.bonus))
+        throw new Error('The browser game cannot present tile or bonus activities: ' + id)
+      return question
     })
   })
 }

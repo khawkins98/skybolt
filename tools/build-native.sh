@@ -7,9 +7,7 @@ case "$("$engine" --version)" in
   4.8.stable.*) ;;
   *) echo "Use Godot 4.8 stable with matching export templates" >&2; exit 1 ;;
 esac
-node tools/sync-bank.mjs
-cp public/art/*.webp godot/assets/
-cp public/audio/*.mp3 godot/assets/audio/
+node tools/sync-bank.mjs --release
 "$engine" --headless --path godot --import >build/import.log 2>&1
 if grep -E 'SCRIPT ERROR:|^ERROR:' build/import.log; then exit 1; fi
 touch build/start-export
@@ -37,3 +35,4 @@ for label in ['macOS','Windows','Linux']:
  with ZipFile('build/Skybolt-'+label+'.zip') as z:
   assert not z.testzip() and any(i.file_size>20000000 for i in z.infolist())
 PY
+python3 tools/check-packages.py

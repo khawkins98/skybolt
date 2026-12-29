@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { previewWord } from '../question-bank/select.mjs'
+import { mediaPaths, previewWord } from '../question-bank/select.mjs'
 import { validate } from '../question-bank/validate.mjs'
 
 const [boards, output] = process.argv.slice(2)
@@ -46,15 +46,15 @@ validate(bank, { requireBoards: true })
 if (fromGame.size !== index.size) throw new Error('Unexpected extra board IDs')
 for (const name of ['boards', 'words', 'questions', 'blends']) mkdirSync(join(pack, name), { recursive: true })
 const copied = new Map()
+const recordedPrompts = {}
 for (const { items } of bank.topics) {
   for (const q of items) {
     const generated = fromGame.has(q.id)
     const assets = generated ? 'godot/assets' : 'question-bank'
-    if (q.narration) copy(join(assets, q.narration), q.narration)
-    if (q.blend) copy(join(assets, q.blend), q.blend)
-    for (const { image, audio } of q.boards) {
-      copy(generated ? join(boards, image.slice('boards/'.length)) : join('question-bank', image), image)
-      if (audio) copy(join(assets, audio), audio)
+    if (q.narration) recordedPrompts[q.id] = generated ? prompts[q.id] : q.prompt
+    for (const path of mediaPaths(q)) {
+      const board = generated && path.startsWith('boards/')
+      copy(board ? join(boards, path.slice('boards/'.length)) : join(assets, path), path)
     }
   }
 }
@@ -66,7 +66,16 @@ function copy(file, path) {
 }
 
 writeFileSync(join(pack, 'bank.json'), JSON.stringify(bank, null, 2) + '\n')
-for (const name of ['select.mjs', 'validate.mjs', 'rebuild.mjs', 'viewer.template', 'README.md']) {
+writeFileSync(join(pack, 'questions/manifest.json'), JSON.stringify(recordedPrompts, null, 2) + '\n')
+for (const name of [
+  'select.mjs',
+  'validate.mjs',
+  'read-pack.mjs',
+  'practice.mjs',
+  'rebuild.mjs',
+  'viewer.template',
+  'README.md',
+]) {
   copyFileSync('question-bank/' + name, join(pack, name))
 }
 mkdirSync(join(pack, 'playtests'), { recursive: true })

@@ -1,0 +1,77 @@
+# Maintaining Skybolt
+
+Use the repository root for these commands. Playing in the Godot editor needs only Godot 4.8 stable. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests.
+
+## Start from a clean checkout
+
+Use Node.js 22.18 or later with npm, Bash, and the Godot 4.8 stable editor. On Windows run the shell scripts in a Bash environment. Set `GODOT` to an absolute executable path if `godot` is missing from PATH. For example, on macOS you can use `export GODOT="/Applications/Godot.app/Contents/MacOS/Godot"`.
+
+```sh
+npm ci
+npm run bank:check
+npm test
+npm run test:native
+```
+
+- **bank:check** checks the authored bank, generated lesson files, shared asset copies and released speech coverage without changing files.
+- **test** runs Node tests for the adapters, answer keys, media checks, browser practice and match logic.
+- **test:native** imports the project and runs the profile, journey, classroom and simulation suites with Godot. It needs no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag and chase replays run `npm run test:native -- --full`.
+
+Run the Godot test, board export and desktop release commands one at a time in a checkout. They share the local import cache. The [historical playtest log](overnight.md) includes machine-specific paths and results from older builds.
+
+## Where a change belongs
+
+| Change | Edit here | How it reaches the player |
+| --- | --- | --- |
+| Prompt, choices or clue | [Authoring bank](../question-bank/bank.json) | [Release adapter](../src/questions.ts) selects ordered IDs. The browser imports the shared set. [Sync](../tools/sync-bank.mjs) writes `godot/assets/bank.json` and `visuals.json`. |
+| Skill or challenge level | [Bank topics and items](../question-bank/bank.json) | [Portable filters](../question-bank/select.mjs) use these fields. Editing them alone leaves the difficulty and sequence of both Skybolt games unchanged. |
+| Diagram, preview or model step | [Godot lesson models](../godot/lessons/) | [Overlay](../godot/overlay.gd) presents the model. The [board exporter](../godot/tests/export_boards.gd) renders the same steps without opening a player profile. |
+| Artwork, music or announcer | [Shared art](../public/art/) and [game audio](../public/audio/) | The browser uses these files directly. Sync copies WebP files to `godot/assets/` and MP3 files to `godot/assets/audio/`. |
+| Question or spelling audio | [Classroom recordings](audio.md) | Godot owns the files. The browser build copies its matching prompts. The portable pack includes audio for its selected items. |
+| Practice and rewards | [Desktop journal](../godot/journal.gd), [browser order](../src/practice.ts) and [browser rewards](../src/classroom.ts) | Each host chooses when to offer review. A retry earns the full reward. Keep the saved question ID stable when changing a title. |
+| Match or controls | [Desktop controller](../godot/main.gd), [simulation](../godot/match.gd), [interface](../godot/interface.gd) | The controller routes actions and advances play at 60 simulation steps per second. The classroom pauses both teams and their timers. |
+
+### Change one lesson
+
+1. Find the item by ID. Solve it independently. Edit the source and keep the answer index in authored order. Use `target` for spoken spelling words so readers skip distractors. See the [bank format](../question-bank/README.md#format-1).
+2. Check the matching model. For example, changing the group sizes for `m3-array-1` also affects `CELLS` in [maths.gd](../godot/lessons/maths.gd). A text edit cannot redraw the groups automatically. Replace the prompt recording and update its exact wording in the manifest after listening.
+3. Run `npm run bank:sync`. Review the diff and commit the intended mirrors and Godot import metadata with their sources. Never hand-edit the generated JSON. If sync reports an orphaned asset, check for a renamed or accidentally deleted source before removing either file.
+4. Repeat the checkout checks after editing. Test the changed model on a display, including a mistake, hint, replay and correct retry. Confirm the right team benefit and return path. Use the [playtest sheet](learning-game-workflow.md#a-reusable-playtest-sheet) to separate scripted evidence from learner feedback.
+
+A draft with a missing or stale recording can still be previewed. The game skips that prompt clip and the portable exporter omits it. The release check requires the full set. Matching text and filenames cannot prove that the narrator spoke correctly.
+
+### Add a year or start another game
+
+For a standalone game follow [Connect another game](../question-bank/README.md#connect-another-game). Keep scoring, story and saves in that game. The exported bank supplies the question, board sequence and recordings. The [teaching handbook](teaching-methods.md) explains how to adjust difficulty independently of school year.
+
+For a new bank-only topic, supply its own board files as described in the [bank guide](../question-bank/README.md#maintain-the-skybolt-source). Skybolt currently selects three items per released topic. Adding a year to Skybolt itself also needs models, menu capacity, profile validation and release IDs. Update both hosts' coverage and progression tests for any shared activities. Preserve old IDs for history and assign new IDs to new skills or different questions.
+
+### Add a game mode
+
+[Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [Actors](../godot/actors.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
+
+Several branches assume anything other than `flag` means a race. Before adding another mode, give it explicit spawn, route, AI, checkpoint or scoring, camera and finish rules. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
+
+## Save compatibility
+
+[Profile](../godot/profile.gd) owns `user://skybolt_v2.json`. The journal, settings and live match share its data and boost dictionaries. Restore them before starting a match and update them in place. The browser game has independent browser storage. Neither save belongs in the reusable pack.
+
+Recognised unversioned saves migrate to version 2. Invalid fields in a known format fall back individually. Unreadable or unsupported profiles stay untouched for the session. A yellow lobby notice warns that new progress is temporary. For a failed write the game can retry on its next save. Keep the original file before investigating. Check permissions, available space and the save version. Test format changes on copies and add migration fixtures to [profile_test.gd](../godot/tests/profile_test.gd).
+
+## Export the question library
+
+Use Python 3 on PATH as `python3` and a graphical session with Godot. On Linux, Xvfb can provide the display. Export templates are unnecessary. After `npm ci`, install Playwright Chromium and its required system libraries for the tests.
+
+```sh
+npx playwright install chromium
+npm run bank:build
+npm run bank:test
+```
+
+Open `build/Question-library.html` offline. To try the handoff, unzip `build/Question-bank.zip` and run `node practice.mjs` inside the extracted `Question-bank` folder. This checks a selection of fractions and spelling using the shipped files. The [pack test](../tests/library.mjs) exercises both viewers, shuffled previews, narration checks, filtered downloads and a future year.
+
+## Package the desktop game
+
+Install the export templates matching the 4.8 stable editor and make Python 3 available as `python3`. Run `./tools/build-native.sh`. The script syncs assets, verifies speech coverage, exports the three targets and runs [package checks](../tools/check-packages.py). It replaces `build/Skybolt-Windows.zip`, `build/Skybolt-macOS.zip` and `build/Skybolt-Linux.zip`. For export failures inspect `build/import.log` and the target log under `build/`.
+
+Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Launch on each available platform with a disposable profile and report which systems were actually played. Package checks cover executable architectures and embedded resources. For the separate WebGL build follow [browser development](browser.md#develop).

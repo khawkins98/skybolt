@@ -1,18 +1,14 @@
 extends RefCounted
 
 ## A puzzle is a team action. The journal only records support used, never response times.
+const Profile = preload("profile.gd")
 static var save_path := "user://skybolt_v2.json"
 const SUBJECTS = {"speed":"Maths", "shield":"English", "jump":"Science"}
 const POWERS = {"speed":"Speed", "shield":"Shield", "jump":"Super jump"}
 const SECONDS = {"speed":45, "shield":35, "jump":50}
 
-var data = {
-	"xp":0, "coins":0, "rounds":0, "solved":0, "year":3, "scarf":0,
-	"easy":true, "turn":true, "quality":true, "music":true, "voice":true,
-	"muted":false, "first":false, "sensitivity":1.0, "history":[], "records":{},
-	"boosts":{"speed":0.0, "shield":0.0, "jump":0.0}, "route":0,
-	"discoveries":{}, "fullscreen":false
-}
+var profile := Profile.new(save_path)
+var data := profile.data
 var bank: Array
 var pending := {}
 var focus := {}
@@ -24,31 +20,10 @@ var topics: Array = []
 func _init():
 	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/visuals.json"))
 	bank.append_array(JSON.parse_string(FileAccess.get_file_as_string("res://assets/bank.json")))
-	if FileAccess.file_exists(save_path):
-		var stored = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-		if stored is Dictionary:
-			for k in data:
-				if stored.has(k):
-					data[k] = stored[k]
-	for k in ["year","xp","coins","route","solved","scarf","rounds"]:
-		data[k] = int(data[k])
-	if data.route <= 0:
-		data.route = randi_range(1000,9999)
 	write()
 
-func write():
-	# Keep the previous save intact if a write is interrupted.
-	var temp = save_path + ".new"
-	var file = FileAccess.open(temp, FileAccess.WRITE)
-	if not file:
-		push_warning("Could not open the Skybolt save folder.")
-		return
-	file.store_string(JSON.stringify(data))
-	file.flush()
-	var ok = file.get_error() == OK
-	file.close()
-	if not ok or DirAccess.rename_absolute(temp,save_path) != OK:
-		push_warning("Skybolt could not save progress.")
+func write() -> void:
+	profile.write()
 
 func topic_key():
 	return power + str(data.year)
@@ -95,8 +70,10 @@ func _next(options: Array):
 		return bank.find(a) < bank.find(b) if na == nb else na < nb)
 	var n = log_items.size()
 	if n > 0 and log_items.back().support == "Retry":
+		# Display names can change while saved IDs stay stable.
+		var current_topic: String = ids[log_items.back().id].topic
 		for q in options:
-			if q.topic == log_items.back().topic and (not last.has(q.id) or last[q.id] < n - 3):
+			if q.topic == current_topic and (not last.has(q.id) or last[q.id] < n - 3):
 				return q
 	if n - last_review >= 4:
 		for q in options:
@@ -113,8 +90,6 @@ func is_tiles() -> bool:
 	return question.has("tiles")
 
 func target_word() -> String:
-	if question.id.begins_with("e4-spell-"):
-		return question.choices[int(question.correct)]
 	return question.get("target","")
 
 func word_for(slot: int) -> String:
@@ -130,7 +105,7 @@ func answer(slot: int) -> bool:
 		task.show = "Hint" if task.missed.size() == 1 else "Example"
 		return false
 	data.history.append({"topic":question.topic,"year":data.year, "subject":question.subject, "id":question.id,"support":task.support})
-	if data.history.size() > 900:
+	if data.history.size() > Profile.HISTORY_LIMIT:
 		data.history.pop_front()
 	pending.erase(question.id)
 	data.solved += 1

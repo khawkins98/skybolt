@@ -25,7 +25,10 @@ func _draw():
 		"pause": pause_panel()
 		"quit":
 			panel("Leave the match?",660,355)
-			paragraph("Your classroom rewards and discoveries are safe. Finish a round to collect its coins.",435,350,570,98)
+			var message := "Your classroom rewards and discoveries are safe. Finish a round to collect its coins."
+			if not journal.profile.saved:
+				message = "Progress isn't saving. Keep playing or return to the menu."
+			paragraph(message,435,350,570,98)
 			btn("home","Leave",475,485,214,58,"dark")
 			btn("close","Keep playing",710,485,260,58,"gold")
 		"finish": results()

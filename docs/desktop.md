@@ -50,3 +50,5 @@ Select a topic or leave it on Auto for practice and review. Use Hint or Example 
 Select Lucian's portrait to see XP, colours you can unlock and recent practice. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 
 The bank holds your saved coins. Run shows coins to collect by finishing this round. Leaving a team round early keeps classroom rewards, unused boosts and discoveries. The game saves locally on this computer in Godot's user folder as skybolt_v2.json. The older browser game has a separate save.
+
+If a yellow message says progress isn't saving, you can still play. Ask a grown-up to check the save before closing the game. If the game cannot read the old file, it leaves that file alone. New coins and practice from this temporary session will disappear on exit. Keep a copy of the old file before trying to restore it.

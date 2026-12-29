@@ -18,6 +18,15 @@ test('both releases keep their published IDs, order, choices and teaching text',
   assert.equal(desktopActivities.length, 18)
 })
 
+test('both games get the authored spelling targets and preview metadata', () => {
+  const source = new Map(bank.topics.flatMap((t) => t.items.map((q) => [q.id, q] as const)))
+  for (const q of [...questions, ...desktopActivities]) {
+    const item = source.get(q.id)!
+    assert.equal(q.target, 'target' in item ? item.target : undefined, q.id)
+    assert.deepEqual(q.tiles, 'tiles' in item ? item.tiles : undefined, q.id)
+  }
+})
+
 test('cross-topic selections cap challenge, preserve familiar items and leave bonus opt-in', () => {
   const before = structuredClone(bank)
   const levels = [1, 2, 3].map((maxLevel) =>

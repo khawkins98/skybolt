@@ -55,7 +55,10 @@ export function validate(bank, { requireBoards = false } = {}) {
         )
         q.boards.forEach((frame, i) => {
           check(frame.image === 'boards/' + q.id + '-' + i + '.webp', q.id + ' image')
-          if (!q.tiles) check(text(frame.action), q.id + ' action')
+          // A tile choice alone selects its preview. A separate advance button
+          // could change the visible word without changing the learner's choice.
+          if (q.tiles) check(frame.action === undefined, q.id + ' tile frames cannot have an action')
+          else check(text(frame.action), q.id + ' action')
           const word = i === 0 ? q.target : q.tiles ? previewWord(q, i - 1) : undefined
           if (word) check(/^[a-z]+$/.test(word), q.id + ' word filename')
           check(frame.audio === (word ? 'words/' + word + '.wav' : undefined), q.id + ' audio')

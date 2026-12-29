@@ -100,7 +100,7 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
     const canSpeak = voice && Boolean(window.speechSynthesis)
     // Keep misspellings out of the system reader. Follow the visible numbering,
     // even when a rejected choice is no longer available.
-    const spellings = q.id.startsWith('e4-spell-')
+    const spellings = Boolean(q.target)
     const extra = [
       show === 'model' ? q.example : show ? q.hint : '',
       ...order.map((idx, slot) =>

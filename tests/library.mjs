@@ -24,6 +24,16 @@ try {
   const items = bank.topics.flatMap((t) => t.items)
   const frames = items.flatMap((q) => q.boards)
   const audio = new Set(frames.map((f) => f.audio).filter(Boolean))
+  const recorded = Object.fromEntries(items.filter((q) => q.narration).map((q) => [q.id, q.prompt]))
+  const sidecar = join(dir, 'questions/manifest.json')
+  assert.deepEqual(JSON.parse(readFileSync(sidecar, 'utf8')), recorded)
+  // Use only the shipped scripts and resolve media from outside the game and pack.
+  const practice = () =>
+    execFileSync(process.execPath, [join(dir, 'practice.mjs')], { cwd: work, encoding: 'utf8', stdio: 'pipe' })
+  const sample = practice()
+  assert.match(sample, /m4-link-1 .*boards\/m4-link-1-0\.webp/)
+  assert.match(sample, /sh \| ch \| l\nPreview ship boards\/e3-tile-1-3\.webp words\/ship\.wav/)
+  assert.ok(sample.includes(items.find((q) => q.id === 'e3-tile-1').why))
   const raw = JSON.parse(readFileSync('question-bank/bank.json', 'utf8'))
   const manifest = 'godot/assets/questions/manifest.json'
   const prompts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}
@@ -47,6 +57,10 @@ try {
   delete unsafe.topics[0].items[0].narration
   unsafe.topics.find((t) => t.id === 'm3-array').items[0].blend = 'blends/m3-array-1.mp3'
   assert.throws(() => validate(unsafe), /blend/)
+  const tile = structuredClone(bank)
+  tile.topics.find((t) => t.id === 'e3-tile').items[0].boards[0].action = 'Advance'
+  assert.throws(() => validate(tile), /tile frames/)
+
   const page = await browser.newPage({ offline: true })
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
@@ -143,13 +157,31 @@ try {
       }
     })
   }
+
+  const edited = structuredClone(bank)
+  const voiced = edited.topics.flatMap((t) => t.items).find((q) => q.narration)
+  if (voiced) {
+    voiced.prompt += ' Try again.'
+    writeFileSync(file, JSON.stringify(edited))
+    const rebuild = () => execFileSync(process.execPath, ['rebuild.mjs'], { cwd: dir, stdio: 'pipe' })
+    assert.throws(rebuild, /stale narration/)
+    assert.throws(practice, /stale narration/)
+    delete voiced.narration
+    writeFileSync(file, JSON.stringify(edited))
+    rebuild()
+    writeFileSync(file, JSON.stringify(bank))
+    rmSync(sidecar)
+    rebuild() // Legacy packs have no prompt manifest.
+    writeFileSync(sidecar, JSON.stringify(recorded))
+  }
+
   // An extracted pack can grow without the game or its existing three-item topics.
   const topic = structuredClone(bank.topics.find((t) => t.id === 'm3-array'))
-  topic.id = 'future-groups'
-  topic.year = 5
+  topic.year = Math.max(...bank.topics.map((t) => t.year)) + 1
+  topic.id = 'future-groups-' + topic.year
   topic.items = topic.items.slice(0, 1)
   const q = topic.items[0]
-  q.id = 'future-groups-1'
+  q.id = topic.id + '-1'
   delete q.narration
   delete q.blend
   q.boards.forEach((f, i) => {
@@ -161,7 +193,7 @@ try {
   writeFileSync(file, JSON.stringify(bank))
   execFileSync(process.execPath, ['rebuild.mjs', '--standalone'], { cwd: dir })
   await page.goto(pathToFileURL(join(dir, 'Question-library.html')).href)
-  await id('year').selectOption('5')
+  await id('year').selectOption(String(topic.year))
   assert.equal(await id('count').innerText(), '1 question')
   assert.equal(await id('narrate').isVisible(), false)
   assert.equal(await id('blend').isVisible(), false)

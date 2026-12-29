@@ -70,7 +70,7 @@ async function checkNarration(q) {
   if (await test.evaluate(() => Boolean(window.speechSynthesis))) {
     await test.click('#read-more')
     const help = await test.evaluate(() => window.spoken.at(-1))
-    const choices = q.id.startsWith('e4-spell-') ? [] : await test.locator('.answer span').allTextContents()
+    const choices = q.target ? [] : await test.locator('.answer span').allTextContents()
     assert.equal(
       help,
       [q.example, ...choices.map((choice, i) => 'Choice ' + (i + 1) + '. ' + choice)]
@@ -89,7 +89,8 @@ async function checkNarration(q) {
 
 mkdirSync('test-results', { recursive: true })
 try {
-  if (available.length) await checkNarration(available[0])
+  const examples = [available.find((q) => !q.target), available.find((q) => q.target)]
+  for (const q of examples) if (q) await checkNarration(q)
   await page.goto(pathToFileURL(resolve('dist/Skybolt.html')).href)
   await page.evaluate(() => document.fonts.ready)
   for (const [width, height] of [

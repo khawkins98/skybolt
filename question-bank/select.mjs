@@ -20,3 +20,9 @@ export function previewWord(item, choiceIndex) {
     throw new RangeError('Expected an available sound tile')
   return item.tiles.join('').replace('_', item.choices[choiceIndex])
 }
+
+// Paths are relative to the exported bank. The target and the correct tile
+// preview can refer to the same WAV, so deduplicate across a whole selection.
+export function mediaPaths(item) {
+  return [item.narration, item.blend, ...item.boards.flatMap((f) => [f.image, f.audio])].filter(Boolean)
+}

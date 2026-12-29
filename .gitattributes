@@ -1,0 +1,4 @@
+# Bash entrypoints and byte-compared generated data must survive Windows checkouts.
+*.sh text eol=lf
+godot/assets/bank.json text eol=lf
+godot/assets/visuals.json text eol=lf

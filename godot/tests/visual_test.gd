@@ -54,6 +54,11 @@ func narration_controls() -> void:
 	# even when a test build ships with no optional recordings.
 	var voice = app.audio
 	var j = app.journal
+	# A spelling activity can keep its identity even when a host renames it.
+	j.question = j.bank.filter(func(item): return item.id == "e4-spell-1")[0].duplicate()
+	j.question.id = "another-title"
+	j.task = {"order":[0,1,2],"missed":[],"show":""}
+	check(j.target_word()=="running" and j.reading_parts().size()==1,"Spelling reader follows authored target")
 	var q: Dictionary = j.bank.filter(func(item): return item.id == "e3-tile-1")[0].duplicate()
 	q.id = "test-audio"
 	q.target = "chip"

@@ -1,12 +1,12 @@
 // Run next to a packaged bank to refresh its offline viewer after editing.
 // Built-in Node modules only. Never reads a game, a profile or the network.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { validate } from './validate.mjs'
+import { readPack } from './read-pack.mjs'
+import { mediaPaths } from './select.mjs'
 
 const file = (path) => new URL(path, import.meta.url)
 const read = (path) => readFileSync(file(path), 'utf8')
-const bank = JSON.parse(read('bank.json'))
-validate(bank, { requireBoards: true })
+const bank = readPack()
 
 function hasMp3Frame(bytes) {
   // FFmpeg normally writes an ID3v2 tag before the first MPEG Layer III
@@ -37,15 +37,8 @@ function include(path) {
   media[path] = 'data:' + type + ';base64,' + bytes.toString('base64')
 }
 
-for (const topic of bank.topics) {
-  for (const q of topic.items) {
-    include(q.narration)
-    include(q.blend)
-    for (const frame of q.boards) {
-      include(frame.image)
-      include(frame.audio)
-    }
-  }
+for (const { items } of bank.topics) {
+  for (const q of items) mediaPaths(q).forEach(include)
 }
 
 const template = read('viewer.template').replace('/* SELECT_FUNCTIONS */', () =>
