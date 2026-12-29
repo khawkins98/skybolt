@@ -1,11 +1,13 @@
 extends RefCounted
 
+const Mode = preload("mode.gd")
 const INK := Color("061944ed")
 const HUD_BLUE := Color("1464d9")
 const AHEAD := Color("ffdd3d")
 
 static func render(u):
 	var game = u.g
+	var spec: Dictionary = Mode.of(game.mode)
 	var m = game.sim
 	var p = m.player
 	var position: Vector3 = p.pos
@@ -23,38 +25,42 @@ static func render(u):
 			goal = "All districts found!   Esc to finish"
 		u.slab(Rect2(551,24,338,59),INK,19)
 		u.txt("Free roam",555,24,330,55,32,u.GOLD)
-	elif game.mode=="flag":
-		if p.carry:
-			goal = "Return to blue base!"
-			target.z = track.base_z
-		elif carrier:
-			goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -300 else ("Guard "+carrier.name+"!")
-			target = carrier.pos
-		elif opponent and p.pos.distance_to(opponent.pos)<110:
-			goal = "Tag "+opponent.name+" to save our flag!"
-			target = opponent.pos
-		u.slab(Rect2(541,24,358,64),INK,20)
-		u.slab(Rect2(545,27,146,56),HUD_BLUE,16)
-		u.slab(Rect2(749,27,146,56),u.RED,16)
-		u.txt("Blue    "+str(m.blue),551,29,133,50,31)
-		u.txt("VS",694,25,52,61,24,u.GOLD)
-		u.txt(str(m.red)+"    Red",749,28,144,52,31)
 	else:
-		target.z = -minf(track.race_length,(m.checkpoint+1)*track.checkpoint_spacing)
-		goal = "Next checkpoint" if m.checkpoint<17 else "Finish line!"
-		u.slab(Rect2(513,22,414,62),INK,20)
-		u.sprite(1,519,26,54)
-		u.progress(-position.z/track.race_length,585,43,222,21,u.GREEN)
-		u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
-		var gap := INF
-		for a in m.runners:
-			if a.zombie:
-				gap = minf(gap,position.distance_to(a.pos))
-		if game.rear_view:
-			u.slab(Rect2(1164,20,251,144),INK,8)
-			u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
-		u.slab(Rect2(1192,141,196,43),INK,22)
-		u.txt("Zombies   %d m"%roundi(gap),1200,141,180,43,21,u.GREEN if gap>4.0 else u.GOLD)
+		match game.mode:
+			"flag":
+				if p.carry:
+					goal = "Return to blue base!"
+					target.z = track.base_z
+				elif carrier:
+					goal = ("Meet "+carrier.name+" for a hand-off") if carrier.pos.z < -300 else ("Guard "+carrier.name+"!")
+					target = carrier.pos
+				elif opponent and p.pos.distance_to(opponent.pos)<110:
+					goal = "Tag "+opponent.name+" to save our flag!"
+					target = opponent.pos
+				u.slab(Rect2(541,24,358,64),INK,20)
+				u.slab(Rect2(545,27,146,56),HUD_BLUE,16)
+				u.slab(Rect2(749,27,146,56),u.RED,16)
+				u.txt("Blue    "+str(m.blue),551,29,133,50,31)
+				u.txt("VS",694,25,52,61,24,u.GOLD)
+				u.txt(str(m.red)+"    Red",749,28,144,52,31)
+			"run":
+				target.z = -minf(track.race_length,(m.checkpoint+1)*track.checkpoint_spacing)
+				goal = "Next checkpoint" if m.checkpoint<17 else "Finish line!"
+				u.slab(Rect2(513,22,414,62),INK,20)
+				u.sprite(1,519,26,54)
+				u.progress(-position.z/track.race_length,585,43,222,21,u.GREEN)
+				u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
+				var gap := INF
+				for a in m.runners:
+					if a.zombie:
+						gap = minf(gap,position.distance_to(a.pos))
+				if game.rear_view:
+					u.slab(Rect2(1164,20,251,144),INK,8)
+					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
+				u.slab(Rect2(1192,141,196,43),INK,22)
+				u.txt("Zombies   %d m"%roundi(gap),1200,141,180,43,21,u.GREEN if gap>4.0 else u.GOLD)
+			_:
+				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
 	var heading = atan2(delta.x,-delta.z)-game.view
 	var dist = roundi(Vector2(delta.x,delta.z).length())
@@ -70,12 +76,19 @@ static func render(u):
 		u.draw_colored_polygon(points,AHEAD)
 	u.slab(Rect2(25,23,292,64),INK,18)
 	u.txt(area,38,27,267,36,26)
-	var amount = (track.base_z-position.z)/(2*track.base_z) if game.mode=="flag" else -position.z/track.race_length
+	var amount := 0.0
+	match game.mode:
+		"flag":
+			amount = (track.base_z-position.z)/(2*track.base_z)
+		"run":
+			amount = -position.z/track.race_length
+		_:
+			push_error("Unknown Skybolt mode: " + game.mode)
 	u.progress(amount,47,63,248,13,u.REGION_COLORS[track.zone_kind(position.z)])
 	u.slab(Rect2(26,99,292,47),INK,21)
 	u.sprite(3,27,98,48)
 	u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
-	if game.exploring or game.mode=="flag":
+	if game.exploring or spec.has_minimap:
 		minimap(u)
 	nameplates(u)
 	if game.prefs.first:
@@ -84,7 +97,8 @@ static func render(u):
 	if not game.started:
 		u.slab(Rect2(429,629,582,87),INK,25)
 		u.txt("W A S D    Move to start     •     Mouse    Look",437,636,566,40,25)
-		u.txt("Find every district. Use Esc to bank your coins." if game.exploring else "First team to bring two flags home wins." if game.mode=="flag" else "Get through all 18 districts. Every gate saves your place.",447,674,546,30,19,u.PALE,u.BODY)
+		var intro: String = "Find every district. Use Esc to bank your coins." if game.exploring else spec.intro_hint
+		u.txt(intro,447,674,546,30,19,u.PALE,u.BODY)
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
 		u.txt(game.announcement,470,202,500,47,24,u.GOLD)
@@ -138,16 +152,23 @@ static func minimap(u):
 		var rect = Rect2(origin-size/2,size).intersection(box)
 		if rect.has_area():
 			u.draw_rect(rect,Color("d4a36a") if surface.kind=="bridge" else Color("347d7b"))
-	for b in track.blocks:
-		if abs(b.z-p.pos.z)>80: continue
-		var dim = Vector2(b.w,b.d)*1.45
-		var mid = center+(Vector2(b.x,b.z)-p.flat())*1.45
-		var r = Rect2(mid-dim/2,dim).intersection(box)
-		if r.has_area(): u.draw_rect(r,Color("234357") if b.h>2 else Color("dcb86a"))
-	for pad in track.pads:
-		var pt = center+(Vector2(pad.x,pad.z)-p.flat())*1.45
-		if box.has_point(pt):
-			u.draw_circle(pt,4,u.GOLD if pad.kind=="speed" else u.GREEN if pad.kind=="jump" else Color("b085ff"))
+	var start_bin := floori((p.pos.z - 80.0) / 8.0)
+	var end_bin := floori((p.pos.z + 80.0) / 8.0)
+	for bin in range(start_bin, end_bin + 1):
+		for b in track.around(bin * 8.0):
+			if maxi(start_bin, floori((float(b.z) - float(b.d) * 0.5 - 0.5) / 8.0)) != bin:
+				continue
+			if absf(b.z-p.pos.z)>80: continue
+			var dim = Vector2(b.w,b.d)*1.45
+			var mid = center+(Vector2(b.x,b.z)-p.flat())*1.45
+			var r = Rect2(mid-dim/2,dim).intersection(box)
+			if r.has_area(): u.draw_rect(r,Color("234357") if b.h>2 else Color("dcb86a"))
+		for pad in track.pads_near(bin * 8.0):
+			if maxi(start_bin, floori((float(pad.z) - track.PAD_RADIUS) / 8.0)) != bin:
+				continue
+			var pt = center+(Vector2(pad.x,pad.z)-p.flat())*1.45
+			if box.has_point(pt):
+				u.draw_circle(pt,4,u.GOLD if pad.kind=="speed" else u.GREEN if pad.kind=="jump" else Color("b085ff"))
 	for a in game.sim.runners:
 		if a.id==0: continue
 		var spot = center+(a.flat()-p.flat())*1.45

@@ -6,6 +6,7 @@ signal cue(key: String, msg: String, actor)
 
 const Runner = preload("res://runner.gd")
 const Track = preload("res://track.gd")
+const Mode = preload("res://mode.gd")
 const EPS := 0.00001
 const STEP := 1.0 / 60.0
 const BODY_RADIUS := 0.41
@@ -13,13 +14,12 @@ const FALL_GRAVITY := 29.0
 const JUMP_SPEED := 11.6
 const SUPER_SPEED := 17.6
 const CAPTURE_DISTANCE := 3.2
-const FLAG_PACE := 16.8
-const RACE_PACE := 18.0
 const DASH_COOLDOWN := 2.4
 const BUFF_KEYS := ["speed", "shield", "jump"]
 
 var track: Track
 var mode: String
+var spec: Dictionary
 var explore := false
 var easy := true
 var runners: Array[Runner] = []
@@ -41,16 +41,20 @@ var _hint_wait := 0.0
 func _init(course: Track, rookie: bool = true) -> void:
 	track = course
 	mode = track.mode
+	spec = Mode.of(mode)
 	easy = rookie
 	pad = track.classroom
 	# Multiple replays may share the same procedural geometry, never pickup state.
 	stars = track.pickups.duplicate(true)
 	for i in range(8):
 		var actor := Runner.new(i)
-		if mode == "flag":
-			_place_flag_runner(actor)
-		else:
-			_place_racer(actor)
+		match mode:
+			"flag":
+				_place_flag_runner(actor)
+			"run":
+				_place_racer(actor)
+			_:
+				push_error("Unknown Skybolt mode: " + mode)
 		actor.reset_to(actor.spawn)
 		runners.append(actor)
 	player = runners[0]
@@ -106,20 +110,26 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool) -> void:
 		for key in BUFF_KEYS:
 			boosts[key] = maxf(0.0, boosts[key] - step)
 		player.advance_timers(step)
-		_move(player,move,jump,dash,FLAG_PACE if mode == "flag" else RACE_PACE,step)
+		_move(player,move,jump,dash,float(spec.player_pace),step)
 		_collect()
 		if not explore:
 			for i in range(1,runners.size()):
 				var a := runners[i]
 				a.advance_timers(step)
-				if mode == "flag":
-					_flag_bot(a,step)
-				else:
-					_race_bot(a,step)
-			if mode == "flag":
-				_flags()
-			else:
-				_race()
+				match mode:
+					"flag":
+						_flag_bot(a,step)
+					"run":
+						_race_bot(a,step)
+					_:
+						push_error("Unknown Skybolt mode: " + mode)
+			match mode:
+				"flag":
+					_flags()
+				"run":
+					_race()
+				_:
+					push_error("Unknown Skybolt mode: " + mode)
 			if done:
 				cue.emit("finish","",player)
 		jump = false
@@ -155,7 +165,7 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		# after the jump prompt has had time to be read.
 		var ahead := a.flat() + Vector2(0, signf(direction.y) * 2.0)
 		if track.height_at(ahead.x,ahead.y) == Track.VOID:
-			var lane := _lane_of(a.pos.x) if mode == "flag" else 0.0
+			var lane := _lane_of(a.pos.x) if spec.has_flags else 0.0
 			direction = Vector2(signf(lane-a.pos.x),direction.y).normalized()
 		if a.stalled > 1.2 and _approaching_hurdle(a,direction,1.0):
 			jump = true
@@ -250,7 +260,7 @@ func _land(a: Runner,dt: float) -> void:
 		a.away_from_ground += dt
 		if a.pos.y < a.last_safe.y - 4.5 or a.away_from_ground > 1.9:
 			var spot := a.last_safe
-			if mode == "run" and not explore:
+			if spec.checkpoint_rescue and not explore:
 				spot = track.safe_point(-checkpoint * track.checkpoint_spacing)
 			a.reset_to(spot+Vector3.UP*0.3)
 			a.safe = 2.0
@@ -457,14 +467,17 @@ func _tag(a: Runner, rival: Runner) -> void:
 			rival.lane = [0.0,-52.0,52.0][(rival.resets+rival.id)%3]
 		rival.reset_to(track.ground(lane,z))
 
+func _zombie_pace(gap: float) -> float:
+	# Speed depends on separation, never the number of incorrect answers.
+	return clampf((15.0 if easy else 18.0) + (gap-7.5)*0.45,7.0,33.0)
+
 func _race_bot(a: Runner,dt: float) -> void:
 	var gap := a.pos.z - player.pos.z
 	var tx := a.lane
 	var pace := 15.1 + a.id*0.7
 	if a.zombie:
 		tx = clampf(player.pos.x + (a.id-5.5)*1.8,-12.0,12.0)
-		# Speed depends on separation, never the number of incorrect answers.
-		pace = clampf((15.0 if easy else 18.0) + (gap-7.5)*0.45,7.0,33.0)
+		pace = _zombie_pace(gap)
 	elif gap > 12.0:
 		pace = minf(30.0,pace+gap*0.35)
 	var direction := Vector2((tx-a.pos.x)*0.35,1.0 if a.zombie and gap < -0.5 else -1.0).normalized()

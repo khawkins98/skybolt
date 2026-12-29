@@ -4,6 +4,7 @@ const Journal = preload("journal.gd")
 const Track = preload("track.gd")
 const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
+const Mode = preload("mode.gd")
 const STEP := 1.0 / 60.0
 
 var journal := Journal.new()
@@ -50,6 +51,14 @@ var practice_count := 0
 var drag_slot := -1
 var drag_from := Vector2.ZERO
 var drag_at := Vector2.ZERO
+var quiz_context := {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+
+func _reset_quiz_context() -> void:
+	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+
+func _update_camera_near() -> void:
+	if camera:
+		camera.near = 0.06 if prefs.first else 0.25
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -111,6 +120,7 @@ func change(page: String) -> void:
 	audio.sync(page not in ["play","lobby"])
 
 func _dispose():
+	_reset_quiz_context()
 	if stage:
 		stage.queue_free()
 	stage = null
@@ -139,11 +149,12 @@ func launch():
 	stage = Node3D.new()
 	add_child(stage)
 	camera = Camera3D.new()
-	camera.near = 0.045
 	camera.far = 590
+	_update_camera_near()
 	stage.add_child(camera)
 	camera.current = true
 	sim = load("res://match.gd").new(track,prefs.easy)
+	sim.player.name = prefs.player_name
 	sim.explore = exploring
 	if exploring:
 		sim.runners.resize(1)
@@ -155,7 +166,7 @@ func launch():
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf)
-	if mode=="run" and not exploring:
+	if Mode.of(mode).has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
 		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -177,6 +188,7 @@ func align_camera():
 	view = 0
 	pitch = -0.075 if prefs.first else -0.22
 	boom = 6.1
+	_update_camera_near()
 	arena.focus_on(sim.player.pos)
 	follow(0.25)
 	party.update(0.2,camera,prefs.first)
@@ -184,6 +196,7 @@ func align_camera():
 func toggle_view():
 	prefs.first = not prefs.first
 	pitch = -0.075 if prefs.first else -0.22
+	_update_camera_near()
 	if sim:
 		follow(0.25)
 		party.update(0.0,camera,prefs.first)
@@ -205,7 +218,7 @@ func event(key: String, message: String, actor):
 		notify(message)
 	if actor and party and key in ["star","tag","score","grab","checkpoint","pad","splash"]:
 		party.burst(actor,9 if key == "star" else 36)
-	if actor == sim.player and prefs.turn and mode=="flag":
+	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
 		if key == "grab":
 			yaw = PI
 		elif key == "score" or message.begins_with("Tagged!"):
@@ -233,7 +246,7 @@ func finish():
 		reward += 10
 		prefs.xp += 35
 		prefs.rounds += 1
-		if mode=="run":
+		if Mode.of(mode).has_records:
 			var id = str(prefs.route)
 			record = prefs.records.get(id,INF) > sim.elapsed
 			if record:
@@ -246,6 +259,7 @@ func finish():
 	change("finish")
 
 func classroom() -> void:
+	_reset_quiz_context()
 	return_page = state
 	audio.say("classroom")
 	change("classroom")
@@ -263,6 +277,7 @@ func back() -> void:
 			change(return_page)
 		"classroom","question","success":
 			audio.stop()
+			_reset_quiz_context()
 			change(return_page)
 		"topics","read":
 			audio.stop()
@@ -276,6 +291,15 @@ func back() -> void:
 		"worlds","locker":
 			change("lobby")
 
+func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
+	quiz_context = {
+		"kind": context.get("kind", "boost"),
+		"on_correct": context.get("on_correct", Callable()),
+		"on_wrong": context.get("on_wrong", Callable()),
+	}
+	journal.begin(power_kind)
+	open_puzzle()
+
 func open_puzzle():
 	audio.prepare_question(journal.question)
 	change("question")
@@ -286,14 +310,20 @@ func submit(slot: int):
 		return
 	audio.stop()
 	var word := journal.target_word()
-	if journal.answer(slot):
+	var award_boost: bool = quiz_context.kind == "boost"
+	if journal.answer(slot, award_boost):
 		practice_count += 1
 		audio.fx("reward")
 		if word.is_empty():
 			audio.say(journal.power)
 		else:
 			audio.pronounce(word)
-		change("success")
+		var on_correct: Callable = quiz_context.on_correct
+		if on_correct.is_valid():
+			_reset_quiz_context()
+			on_correct.call(journal.question)
+		else:
+			change("success")
 	else:
 		journal.task.preview = -1
 		ui.selected = ""
@@ -302,6 +332,9 @@ func submit(slot: int):
 			audio.pronounce(word)
 		elif journal.task.missed.size()==1:
 			audio.say("retry")
+		var on_wrong: Callable = quiz_context.on_wrong
+		if on_wrong.is_valid():
+			on_wrong.call(journal.question, journal.task.missed.size())
 
 func action(id: String):
 	if state == "loading":
@@ -357,8 +390,7 @@ func action(id: String):
 			prefs.year = int(id[-1])
 			journal.write()
 		"speed","shield","jump","another":
-			journal.begin(journal.power if id=="another" else id)
-			open_puzzle()
+			start_quiz(journal.power if id=="another" else id)
 		"model":
 			journal.task.step += 1
 			if journal.task.support == "Solo":
@@ -438,7 +470,7 @@ func _input(e):
 			return
 		if e.echo:
 			return
-		if key == KEY_F11:
+		if key == KEY_F11 or (key == KEY_F and e.meta_pressed and e.ctrl_pressed):
 			action("fullscreen")
 		elif key == KEY_ESCAPE:
 			back()
@@ -460,12 +492,15 @@ func _input(e):
 			action("check_word")
 		elif state=="question" and key==KEY_B:
 			action("hear_word" if journal.is_tiles() else "model")
-		elif state=="worlds" and key>=KEY_0 and key<=KEY_9:
+		elif state=="worlds" and ((key>=KEY_0 and key<=KEY_9) or (key>=KEY_KP_0 and key<=KEY_KP_9)):
 			if seed_input.length()<6:
-				seed_input += str(key-KEY_0)
+				var digit: int = key - KEY_0 if key <= KEY_9 else key - KEY_KP_0
+				seed_input += str(digit)
+				ui.queue_redraw()
 		elif state=="worlds" and key==KEY_BACKSPACE:
 			seed_input = seed_input.left(-1)
-		elif state=="worlds" and key==KEY_ENTER and seed_input!="":
+			ui.queue_redraw()
+		elif state=="worlds" and key in [KEY_ENTER,KEY_KP_ENTER] and seed_input!="":
 			action("apply")
 		elif key == KEY_V and state in ["lobby","pause"]:
 			toggle_view()
@@ -484,10 +519,13 @@ func _input(e):
 		else:
 			drag_at = e.position-ui.margin
 			ui.hover(e.position)
+			if drag_slot >= 0:
+				ui.queue_redraw()
 	elif e is InputEventMouseButton and not e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
 			var id := "answer"+str(drag_slot)
 			drag_slot = -1
+			ui.queue_redraw()
 			var point: Vector2 = e.position-ui.margin
 			if ui.drop_zone().grow(20).has_point(point) or ui.targets.get(id,Rect2()).has_point(point):
 				action(id)
@@ -520,7 +558,8 @@ func _process(dt):
 		announce_left = maxf(0,announce_left-dt)
 	if state=="play":
 		advance(minf(dt,0.12))
-	ui.queue_redraw()
+	if state in ["play", "lobby", "loading"] or announce_left > 0.0 or drag_slot >= 0:
+		ui.queue_redraw()
 
 func advance(dt: float):
 	yaw += axis(KEY_RIGHT,KEY_LEFT)*2.65*dt

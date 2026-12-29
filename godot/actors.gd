@@ -5,6 +5,7 @@ extends Node3D
 const Kit = preload("actors/kit.gd")
 const Rig = preload("actors/rig.gd")
 const ShapeBuilder = preload("actors/geometry.gd")
+const Mode = preload("mode.gd")
 const PAINT = preload("actors/paint.gdshader")
 const CLOTH = preload("actors/cloth.gdshader")
 const CHUNK := 40.0
@@ -52,7 +53,7 @@ func build(sim: RefCounted, scarf_index: int) -> void:
 		rig.build(actor, kit)
 		_rigs.append(rig)
 	_build_hands(player_kit)
-	if sim.mode == "flag":
+	if Mode.of(sim.mode).has_flags:
 		_build_flag(-1)
 		_build_flag(1)
 	# Bucket the pickup references once. This keeps update and draw costs

@@ -2,6 +2,7 @@
 ## Coordinates below use the base of each block, with world Y pointing up.
 extends Node3D
 
+const Mode = preload("mode.gd")
 const SIDES: Array[float] = [-1.0, 1.0]
 const BLUE = 0x1265ee
 const RED = 0xf02243
@@ -51,9 +52,11 @@ var _origin: float
 var _race: bool
 var _last_focus := INF
 var _work: Array[Callable] = []
+var _ceilings: Array[Dictionary] = []
 
 func build(track: RefCounted) -> void:
 	_track = track
+	Mode.of(track.mode)
 	_race = track.mode == "run"
 	_lighting()
 	_make_meshes()
@@ -81,9 +84,16 @@ func focus_on(point: Vector3) -> void:
 		var distance := absf(point.z-chunk.z)
 		if _active.has(chunk.z):
 			var previous: Node3D = _active[chunk.z]
-			if previous==_zone and (distance<350.0 or distance>466.0 or immediate):
+			if previous==_zone and (distance<350.0 or immediate) and distance<=466.0:
 				_drain()
 			if distance>466.0:
+				if previous==_zone:
+					_work.clear()
+					_batches.clear()
+					_zone = null
+				for i in range(_ceilings.size()-1,-1,-1):
+					if _ceilings[i].origin == chunk.z:
+						_ceilings.remove_at(i)
 				for list in [_hover, _water, _spin]:
 					for i in range(list.size()-1,-1,-1):
 						if list[i].get_parent() == previous:
@@ -128,32 +138,20 @@ func _build_zone(chunk: Dictionary,immediate: bool) -> void:
 	_work.reverse()
 	if immediate: _drain()
 
-# The camera boom samples the undersides of elevated props as well as solid
-# obstacles. Returning infinity leaves the full boom available in open air.
-func camera_limit(x: float,z: float) -> float:
-	var ax := absf(x)
-	var az := absf(z)
-	if _race:
-		if absf(z-roundf(z/200.0)*200)<1.9 and ax<16.5 and z< -100:
-			return 10.1
-	else:
-		if absf(az-812.0)<2.2:
-			if ax<8.0: return 8.0
-			if ax<55.0: return 7.0
-		if absf(az-758.0)<2.1 and ax<8.0: return 10.0
-	var zone: Dictionary = _track.zones[_track.zone_index(z)]
-	var dz := absf(z-zone.z)
-	if zone.kind=="village" and absf(dz-14)<0.6 and ax<25:
-		return _track.height_at(0,z)+13.4
-	if zone.kind=="canyon" and absf(z-zone.z-14.0)<5.0 and ax<23:
-		return _track.height_at(0,z)+16.0
-	if zone.kind=="cave" and dz<61:
-		return _track.height_at(0,z)+19.2
-	return INF
+func _add_ceiling(min_x: float, max_x: float, min_z: float, max_z: float, y: float, relative := false) -> void:
+	_ceilings.append({"origin": _origin, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "y": y, "relative": relative})
+
+# The camera boom samples overhead limits recorded alongside elevated props.
+# Returning infinity leaves the full boom available in open air.
+func camera_limit(x: float, z: float) -> float:
+	var limit := INF
+	for entry in _ceilings:
+		if x >= entry.min_x and x <= entry.max_x and z >= entry.min_z and z <= entry.max_z:
+			var h: float = _track.height_at(0, z) + entry.y if entry.relative else entry.y
+			limit = minf(limit, h)
+	return limit
 
 func _process(delta: float) -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam: focus_on(cam.global_position)
 	if not _work.is_empty(): _drain(Time.get_ticks_usec()+2400)
 	_time += delta
 	for node in _spin:
@@ -281,7 +279,7 @@ func _pick(palette: Array) -> int:
 	return palette[_rng.randi_range(0,palette.size()-1)]
 
 func _shade(x: float, y: float, z: float, w: float, d: float, slope := 0.0) -> void:
-	_box(x,y-0.44,z,w,1.0,d,NAVY,Layer.CONTACT,0.0,slope)
+	_box(x,y-0.43,z,w,1.0,d,NAVY,Layer.CONTACT,0.0,slope)
 
 func _surface(s: Dictionary) -> void:
 	var x: float = s.x
@@ -310,7 +308,7 @@ func _surface(s: Dictionary) -> void:
 		var length := clampf(d*0.5+z-_origin+2.7,0.0,5.4)
 		if length > 0.0:
 			var new_z := clampf(_origin,z-d*0.5+length*0.5,z+d*0.5-length*0.5)
-			_box(x,y+0.036+slope*(new_z-z),new_z,w if _race else 111.0,0.016,length,
+			_box(x,y+0.028+slope*(new_z-z),new_z,w if _race else 111.0,0.016,length,
 				land[1],Layer.PAVE,0,slope)
 
 func _ground_details(s: Dictionary,count: int) -> void:
@@ -344,12 +342,12 @@ func _road(x: float,y: float,z: float,w: float,d: float,slope: float,col: int) -
 func _course(y: float,z: float,d: float,slope: float) -> void:
 	var land: Array = LAND[_kind]
 	for side in SIDES:
-		_box(12.5*side,y,z,0.33,0.04,d+0.008,WHITE,Layer.GLOW,0,slope)
-		_box(12.96*side,y,z,0.58,0.04,d+0.008,land[2],Layer.GROUND,0,slope)
+		_box(12.5*side,y+0.016,z,0.33,0.04,d,WHITE,Layer.GLOW,0,slope)
+		_box(12.96*side,y+0.016,z,0.58,0.04,d,land[2],Layer.GROUND,0,slope)
 		for j in int(d/5):
 			var p := -d/2+2.5+j*5.0
 			for i in [2.5,7.5]:
-				_box(i*side,y+slope*p,z+p,0.14,0.042,2.1,WHITE,Layer.GLOW,0,slope)
+				_box(i*side,y+0.016+slope*p,z+p,0.14,0.042,2.1,WHITE,Layer.GLOW,0,slope)
 			var px := side*14.4
 			if _track.height_at(px,z+p)<-50:
 				_lamp(px,y+slope*p,z+p,land[2],0.63)
@@ -449,15 +447,20 @@ func _solid(b: Dictionary) -> void:
 	var w: float = b.w
 	var d: float = b.d
 	var h: float = b.h
+	var slope := _slope_at(z)
+	var drop := absf(slope) * d * 0.5 + 0.25 if absf(slope) > 0.001 else 0.0
 	if b.kind!="tree":
-		_shade(x,y,z,w+2.3,d+2.3,_slope_at(z))
+		var pad := 1.4 if _race else 2.3
+		_shade(x,y,z,w+pad,d+pad,slope)
 	match b.kind:
 		"tree": _tree(x,y,z,w,h,_forest_palette())
-		"tower": _tower(x,y,z,w,h,BLUE if z>0 else RED)
+		"tower": _tower(x,y,z,w,h,BLUE if z>0 else RED,drop)
 		"bastion": _bastion(x,y,z,w,h,d)
-		"house": _house(x,y,z,w,h,d)
-		"wall","stone": _wall(x,y,z,w,h,d)
+		"house": _house(x,y,z,w,h,d,drop)
+		"wall","stone": _wall(x,y,z,w,h,d,drop)
 		"crate":
+			if drop > 0.0:
+				_box(x,y-drop,z,w,drop,d,0x7d4528)
 			var count := maxi(1,roundi(w/1.82))
 			var length := w/count
 			_box(x,y,z,w,h,d,0x985732)
@@ -471,14 +474,14 @@ func _solid(b: Dictionary) -> void:
 			for height in [0.0,h-0.16]:
 				_box(x,y+height,z,w,0.16,d+0.08,0xffb255)
 		"hedge":
-			_box(x,y-0.08,z,w,h,d,LEAVES[0])
+			_box(x,y-0.08-drop,z,w,h+drop,d,LEAVES[0])
 			_box(x,y+0.42*h,z,w+0.024,h*0.55,d+0.04,LEAVES[2])
 			_box(x,y+h-0.13,z,w+0.05,0.13,d+0.08,LEAVES[4])
 			for j in int(w*1.8):
 				_box(x+_rng.randf_range(-w*0.47,w*0.47),y+h-0.021,z+_rng.randf_range(-d*0.4,d*0.4),
 					0.2,0.082,0.21,_pick([0xff6682,WHITE,0xffbf22]))
 		_:
-			_box(x,y-0.1,z,w,h,d,NAVY)
+			_box(x,y-0.1-drop,z,w,h+drop,d,NAVY)
 			_box(x,y+h-0.135,z,w+0.06,0.135,d+0.06,HONEY)
 			var count := maxi(1,int(w/1.3))
 			for j in count:
@@ -558,13 +561,13 @@ func _bastion(x: float,y: float,z: float,w: float,h: float,d: float) -> void:
 	for side in SIDES:
 		_bolt(x,y+4.0,z+side*(d*0.5+0.19),1.5)
 
-func _tower(x: float,y: float,z: float,w: float,h: float,color: int) -> void:
+func _tower(x: float,y: float,z: float,w: float,h: float,color: int,drop := 0.0) -> void:
 	var shade := 0x9e2751 if color==RED else 0x183785
 	var n := maxi(2,floori(w*0.64))
 	var top := 0.87*h
 	# Randomised alternating courses of cut stone, a deep sill and two banner hooks.
-	_box(x,y-1.6,z,w,top+1.6,w,STONE[0])
-	_box(x,y-1.6,z,w+0.2,2.4,w+0.2,0x697fa8)
+	_box(x,y-1.6-drop,z,w,top+1.6+drop,w,STONE[0])
+	_box(x,y-1.6-drop,z,w+0.2,2.4+drop,w+0.2,0x697fa8)
 	for i in n:
 		var step := top/n
 		_box(x,y+step*i,z,w*1.01,step-0.05,w*1.01,_pick(STONE))
@@ -618,6 +621,10 @@ func _base(side: float) -> void:
 	var color := BLUE if side>0.0 else RED
 	_arch(812*side,0,14.4,11.1,color,true)
 	_arch(758*side,0,12.3,13.2,color,true)
+	_add_ceiling(-8.0, 8.0, side*812.0-2.2, side*812.0+2.2, 8.0)
+	_add_ceiling(-55.0, -8.0, side*812.0-2.2, side*812.0+2.2, 7.0)
+	_add_ceiling(8.0, 55.0, side*812.0-2.2, side*812.0+2.2, 7.0)
+	_add_ceiling(-8.0, 8.0, side*758.0-2.1, side*758.0+2.1, 10.0)
 	for j in 4:
 		var size := 7.5-j*0.85
 		_box(0,0.03+0.04*j,800*side,size,0.05,size,[NAVY,color,WHITE,color][j],Layer.GROUND)
@@ -633,11 +640,11 @@ func _base(side: float) -> void:
 		for i in 2:
 			_tower(s*(19+30*i),-7,840*side,10,37-5*i,color)
 
-func _house(x: float,y: float,z: float,w: float,h: float,d: float) -> void:
+func _house(x: float,y: float,z: float,w: float,h: float,d: float,drop := 0.0) -> void:
 	var roof := _pick([0x0aaea3,0xda315c,0x249cf1,0xc24132])
 	var wall := _pick([0xffc777,0xffdcc5,0xfff0da,0xffd684])
 	var eaves := y+h*0.81
-	_box(x,y-1.5,z,w,1.72,d,STONE[0])
+	_box(x,y-1.5-drop,z,w,1.72+drop,d,STONE[0])
 	_box(x,y+0.19,z,w,h*0.81,d,wall)
 	for s in SIDES:
 		_box(x+s*(w*0.5-0.2),y,z,0.4,h*0.84,d+0.14,TIMBER)
@@ -666,10 +673,10 @@ func _house(x: float,y: float,z: float,w: float,h: float,d: float) -> void:
 	_box(x-w*0.23,eaves+0.81,z-1.2,0.95,2.9,0.95,0xb8553c)
 	_box(x-w*0.23,eaves+3.68,z-1.2,1.24,0.44,1.24,STONE[0])
 
-func _wall(x: float,y: float,z: float,w: float,h: float,d: float) -> void:
+func _wall(x: float,y: float,z: float,w: float,h: float,d: float,drop := 0.0) -> void:
 	var slope := _slope_at(z)
 	if _kind=="maze":
-		_box(x,y-1.9,z,w,h+1.9,d,0x107564,Layer.SOLID,0,slope)
+		_box(x,y-1.9-drop,z,w,h+1.9+drop,d,0x107564,Layer.SOLID,0,slope)
 		_box(x,y+0.31,z,w+0.02,h-0.67,d+0.02,0x179456,Layer.SOLID,0,slope)
 		_box(x,y+h-0.47,z,w+0.12,0.48,d+0.12,0x87d838,Layer.SOLID,0,slope)
 		for s in SIDES:
@@ -728,6 +735,8 @@ func _gem(x: float,y: float,z: float,scale: float) -> void:
 func _gate(z: float, end: bool) -> void:
 	var col: int = LAND[_kind][2]
 	_arch(z,0,29.3,13.5,col,false)
+	if z < -100.0:
+		_add_ceiling(-16.5, 16.5, z-1.9, z+1.9, 10.1)
 	for s in SIDES:
 		var x := s*15.3
 		_box(x,-3.0,z,2.18,18.3,2.49,NAVY)
@@ -738,7 +747,7 @@ func _gate(z: float, end: bool) -> void:
 		_pennant(x,15.6,z,1.4,col)
 	for i in 28:
 		for j in 2:
-			var checker_y: float = _track.height_at(0,z+j-0.5)+0.053
+			var checker_y: float = _track.height_at(0,z+j-0.5)+0.060
 			_box(i-13.5,checker_y,z+j-0.5,1.0,0.027,1.0,
 				WHITE if (j+i)%2==0 else NAVY,Layer.GROUND,0,_slope_at(z+j-0.5))
 	if end:
@@ -858,6 +867,7 @@ func _canyon_bridge() -> void:
 			supports.append(block)
 	if supports.size()!=2: return
 	var y: float = _track.height_at(0,z)
+	_add_ceiling(-23.0, 23.0, z-5.0, z+5.0, y+16.0)
 	var left: float = minf(supports[0].x,supports[1].x)
 	var right: float = maxf(supports[0].x,supports[1].x)
 	var step := (right-left)/16.0
@@ -877,6 +887,7 @@ func _cavern() -> void:
 	# Leave the bridge entrances sunlit. The vault leaves room for the highest
 	# launch jump and spans the central approach and both gem galleries.
 	var radius := 44.0 if _race else 75.0
+	_add_ceiling(-INF, INF, _origin-61.0, _origin+61.0, 19.2, true)
 	for i in 14:
 		var z := _origin-52+8*i
 		var y: float = _track.height_at(0,z)
@@ -952,6 +963,7 @@ func _landmarks() -> void:
 			var lane := 14.0*s
 			var z := _origin+lane
 			var gate_y: float = _track.height_at(0,z)+15.6
+			_add_ceiling(-25.0, 25.0, z-0.6, z+0.6, _track.height_at(0,z)+13.4)
 			for i in 21:
 				var arc := i*0.1-1.0
 				var lamp_y := gate_y+arc*arc*2.6

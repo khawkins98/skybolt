@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## Metres, with up along y. The renderer and simulation consume the same geometry.
+const Mode = preload("mode.gd")
 const VOID := -100.0
 const SIDE_LANE := 52.0
 const PAD_RADIUS := 2.4
@@ -37,26 +38,46 @@ func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	variant = layout
 	_rng.seed = layout
 	_zones()
-	if mode == "flag":
-		_build_islands()
-	else:
-		_build_race()
+	match mode:
+		"flag":
+			_build_islands()
+		"run":
+			_build_race()
+		_:
+			push_error("Unknown Skybolt mode: " + mode)
+
+func _start_z() -> float:
+	match mode:
+		"flag":
+			return base_z
+		"run":
+			return 0.0
+		_:
+			push_error("Unknown Skybolt mode: " + mode)
+			return base_z
 
 func _zones() -> void:
 	var bag: Array = []
 	var visits := {}
-	for i in range(8 if mode == "flag" else 18):
-		var z := (base_z if mode == "flag" else 0.0) - 100.0 - i * checkpoint_spacing
+	var count: int = Mode.of(mode).districts
+	var start_z := _start_z()
+	for i in range(count):
+		var z := start_z - 100.0 - i * checkpoint_spacing
 		var kind: String
-		if mode == "flag" and (i == 0 or i == 7):
+		if mode == "flag" and (i == 0 or i == count - 1):
 			kind = "castle"
 		else:
 			if bag.is_empty():
 				bag = THEMES.keys()
-				if mode == "flag":
-					bag.erase("castle")
-					# Keep every core destination. Two additional biomes vary by seed.
-					bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0,2)])
+				match mode:
+					"flag":
+						bag.erase("castle")
+						# Keep every core destination. Two additional biomes vary by seed.
+						bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0,2)])
+					"run":
+						pass
+					_:
+						push_error("Unknown Skybolt mode: " + mode)
 			var choice := _rng.randi_range(0, bag.size()-1)
 			if not zones.is_empty() and zones.back().kind == bag[choice]:
 				choice = (choice+1) % bag.size()
@@ -66,7 +87,7 @@ func _zones() -> void:
 		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
 
 func zone_index(z: float) -> int:
-	var distance := (base_z if mode == "flag" else 0.0) - z
+	var distance := _start_z() - z
 	return clampi(floori(distance / checkpoint_spacing), 0, zones.size()-1)
 
 func zone_kind(z: float) -> String:
@@ -77,33 +98,45 @@ func zone_at(z: float) -> String:
 
 func height_at(x: float, z: float) -> float:
 	var ax := absf(x)
-	if mode == "run":
-		if z > 10 or z < -race_length - 15.0 or ax > 42:
+	match mode:
+		"run":
+			if z > 10 or z < -race_length - 15.0 or ax > 42:
+				return VOID
+			var district := fposmod(-z, 200.0)
+			if ax > 14 and (district < 40 or district > 160):
+				return VOID
+			if z >= 0 or z <= -race_length:
+				return 0.0
+			var section := floori(-z / 40.0)
+			return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
+		"flag":
+			if ax > 72 or absf(z) > base_z + 16:
+				return VOID
+			var i := zone_index(z)
+			var offset := z - float(zones[i].z)
+			if absf(offset) <= 70 or absf(z) >= base_z - 30:
+				return _elevations[i]
+			if ax > 6 and absf(ax - SIDE_LANE) > 4.5:
+				return VOID
+			var adjacent := i - 1 if offset > 0 else i + 1
+			return lerpf(_elevations[i], _elevations[adjacent], (absf(offset) - 70.0) / 60.0)
+		_:
+			push_error("Unknown Skybolt mode: " + mode)
 			return VOID
-		var district := fposmod(-z, 200.0)
-		if ax > 14 and (district < 40 or district > 160):
-			return VOID
-		if z >= 0 or z <= -race_length:
-			return 0.0
-		var section := floori(-z / 40.0)
-		return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
-	if ax > 72 or absf(z) > base_z + 16:
-		return VOID
-	var i := zone_index(z)
-	var offset := z - float(zones[i].z)
-	if absf(offset) <= 70 or absf(z) >= base_z - 30:
-		return _elevations[i]
-	if ax > 6 and absf(ax - SIDE_LANE) > 4.5:
-		return VOID
-	var adjacent := i - 1 if offset > 0 else i + 1
-	return lerpf(_elevations[i], _elevations[adjacent], (absf(offset) - 70.0) / 60.0)
 
 func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, height_at(x,z), z)
 
 func safe_point(z: float) -> Vector3:
 	# A checkpoint, map warp or fall recovery must never drop the player inside a hurdle.
-	var target := clampf(z, -base_z, base_z) if mode == "flag" else clampf(z, -race_length, 0)
+	var target := z
+	match mode:
+		"flag":
+			target = clampf(z, -base_z, base_z)
+		"run":
+			target = clampf(z, -race_length, 0)
+		_:
+			push_error("Unknown Skybolt mode: " + mode)
 	for offset in [0, 3, -3, 5, -5]:
 		var clear := true
 		for b in around(target + offset):
@@ -208,7 +241,14 @@ func _build_islands() -> void:
 					_star(x,z-offset,offset == 100 and x != 0)
 
 func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, kind: String) -> void:
-	var race := mode == "run"
+	var race := false
+	match mode:
+		"flag":
+			race = false
+		"run":
+			race = true
+		_:
+			push_error("Unknown Skybolt mode: " + mode)
 	var f := signf(centre_x)
 	var extent := 7.0 if race else 14.0
 	if kind == "maze":

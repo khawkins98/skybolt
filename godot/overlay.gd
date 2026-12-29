@@ -88,7 +88,7 @@ func guide():
 		slab(Rect2(x,y,408,53),NAVY,12)
 		keycap(pair[0],x+13,y+11,131)
 		txt(pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
-	var goal = "Bring the red flag home to blue twice. Touch a rival on your half to tag them. Guard the runner when a teammate has the flag." if g.mode=="flag" else "Jump obstacles and outrun the pack to the finish. Bumps give you a bounce and a head start."
+	var goal: String = Mode.of(g.mode).controls_goal
 	if g.exploring:
 		goal = "Explore the islands alone. Find star coins and visit every district. Return to any discovered place on the map."
 	paragraph(goal,314,525,812,92,24)
@@ -233,8 +233,19 @@ func read_together() -> void:
 func topic_list():
 	panel("Choose a topic",856,705)
 	btn("topic-1","Auto   /   Mix practice and review",369,173,702,56,"gold")
-	for i in journal.topics.size():
-		btn("topic"+str(i),journal.topics[i],351+378*(i%2),250+66*floori(i/2.0),357,54,"blue",25)
+	var count: int = journal.topics.size()
+	if count > 12:
+		var cols := 3
+		var rows := ceili(float(count) / cols)
+		var gap_x := 15
+		var btn_w := int((768 - gap_x * (cols - 1)) / float(cols))
+		var row_pitch := mini(66, int(400.0 / maxi(rows, 1)))
+		var btn_h := mini(54, row_pitch - 10)
+		for i in count:
+			btn("topic"+str(i),journal.topics[i],336+(btn_w+gap_x)*(i%cols),250+row_pitch*floori(i/float(cols)),btn_w,btn_h,"blue",22)
+	else:
+		for i in count:
+			btn("topic"+str(i),journal.topics[i],351+378*(i%2),250+66*floori(i/2.0),357,54,"blue",25)
 	var note := "Auto revisits questions that needed help."
 	if data.year==4 and journal.power=="speed":
 		note = "Percentages are a bonus. Auto skips them."
@@ -257,7 +268,7 @@ func counted(amount: int, noun: String) -> String:
 	return "%d %s%s" % [amount,noun,"" if amount==1 else "s"]
 
 func locker():
-	panel("Lucian's locker",926,708)
+	panel(data.player_name+"'s locker",926,708)
 	txt("Level %d    •    %d XP    •    %s    •    %s    •    %s" % [1+int(data.xp/100),data.xp,counted(data.coins,"coin"),counted(data.solved,"puzzle"),counted(data.rounds,"round")],312,164,816,51,27,GOLD)
 	var thresholds = [0,80,240,480]
 	for i in 4:
@@ -286,7 +297,7 @@ func region_map():
 	var live = g.sim != null
 	panel("World "+str(data.route)+("    /    Map" if live else "    /    Choose your route"),1090,744)
 	var n = g.track.zones.size()
-	var caption = "1.6 km between flags" if g.mode=="flag" else "3.6 km obstacle race"
+	var caption: String = Mode.of(g.mode).map_caption
 	txt(caption+"      •      %d districts      •      %d discovered" % [n,g.travel_seen.size()],220,143,1000,45,27,PALE)
 	if live and g.exploring:
 		txt("Choose a blue district to travel. 01 takes you to the start.",210,198,1020,40,23,WHITE,BODY)

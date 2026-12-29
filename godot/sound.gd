@@ -121,7 +121,11 @@ func pronounce(word: String) -> void:
 	if word.is_empty() or settings.muted or not settings.voice:
 		return
 	if not clips.has(word):
-		clips[word] = load("res://assets/words/"+word+".wav")
+		var path := "res://assets/words/" + word + ".wav"
+		if not ResourceLoader.exists(path):
+			push_warning("Missing word recording: " + path)
+			return
+		clips[word] = load(path)
 	say(word)
 
 func read(text: String):

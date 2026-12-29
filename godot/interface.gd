@@ -6,6 +6,7 @@ const BODY = preload("res://assets/nunito.ttf")
 const HERO = preload("res://assets/hero.webp")
 const LOGO = preload("res://assets/logo.webp")
 const ICONS = preload("res://assets/icons.webp")
+const Mode = preload("mode.gd")
 const NAVY = Color("061944")
 const OCEAN = Color("113676")
 const BLUE = Color("1663dd")
@@ -40,12 +41,16 @@ func reset():
 	queue_redraw()
 
 func hover(pos):
+	var prev_pointed := pointed
+	var prev_selected := selected
 	pointed = ""
 	selected = ""
 	for id in targets:
 		if targets[id].has_point(pos-margin):
 			pointed = id
 			break
+	if pointed != prev_pointed or selected != prev_selected:
+		queue_redraw()
 
 func click(pos):
 	hover(pos)
@@ -56,6 +61,7 @@ func keyboard(code,shift):
 	var ids = targets.keys()
 	if ids.is_empty():
 		return
+	var prev_selected := selected
 	if code in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_TAB]:
 		var move := -1 if code in [KEY_UP,KEY_LEFT] or shift else 1
 		# The X and bottom button both need independent mouse targets. Tab
@@ -68,6 +74,8 @@ func keyboard(code,shift):
 			idx = ids.find(g.mode)
 		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
 		pointed = ""
+		if selected != prev_selected:
+			queue_redraw()
 	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		if selected in ids:
 			g.action(selected)
@@ -187,7 +195,7 @@ func lobby():
 	var avatar = Rect2(30,26,226,64)
 	slab(avatar,Color("103266"),17,WHITE if interact("locker",avatar) else NAVY,3)
 	sprite(2,26,17,75)
-	txt("Lucian",107,30,87,32,25)
+	txt(data.player_name,107,30,87,32,25)
 	txt("LV. "+str(1+int(data.xp/100)),195,33,49,26,18,GOLD)
 	progress((int(data.xp)%100)*0.01,110,66,128,12)
 	if not journal.profile.saved:
@@ -202,8 +210,10 @@ func lobby():
 	draw_set_transform(margin+Vector2(341,232+sin(g.timer*1.8)*3),-0.058)
 	draw_texture_rect(LOGO,Rect2(-289,-109,578,218),false)
 	draw_set_transform(margin)
-	mode_card("flag","Capture the Flag","4v4    •    1.6 km between bases",363,0)
-	mode_card("run","Zombie Run","18 districts    •    3.6 km course",476,1)
+	var flag_spec: Dictionary = Mode.of("flag")
+	var run_spec: Dictionary = Mode.of("run")
+	mode_card("flag",flag_spec.title,flag_spec.subtitle,363,0)
+	mode_card("run",run_spec.title,run_spec.subtitle,476,1)
 	btn("play","EXPLORE" if g.exploring else "PLAY",110,597,465,89,"gold",51)
 	var tri = Vector2(220 if g.exploring else 249,639)
 	draw_colored_polygon(PackedVector2Array([tri+Vector2(-12,-19),tri+Vector2(15,0),tri+Vector2(-12,19)]),Color("432705"))

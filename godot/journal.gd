@@ -95,7 +95,7 @@ func target_word() -> String:
 func word_for(slot: int) -> String:
 	return "".join(question.tiles).replace("_",question.choices[task.order[slot]])
 
-func answer(slot: int) -> bool:
+func answer(slot: int, award_boost: bool = true) -> bool:
 	var choice = task.order[slot]
 	if task.missed.has(slot):
 		return false
@@ -111,7 +111,8 @@ func answer(slot: int) -> bool:
 	data.solved += 1
 	data.xp += 20
 	data.coins += 5
-	data.boosts[power] += SECONDS[power]
+	if award_boost:
+		data.boosts[power] += SECONDS[power]
 	write()
 	return true
 
@@ -137,6 +138,20 @@ const READ_FRACTIONS := {
 	"2/4":"two quarters", "3/4":"three quarters", "2/6":"two sixths",
 	"6/8":"six eighths"
 }
+const ORDINAL_DENOMINATORS := {
+	2:"half", 3:"third", 4:"quarter", 5:"fifth", 6:"sixth",
+	7:"seventh", 8:"eighth", 9:"ninth", 10:"tenth", 12:"twelfth",
+	100:"hundredth"
+}
+static var _fraction_re: RegEx
+
+static func _speak_fraction(num: int, den: int) -> String:
+	if not ORDINAL_DENOMINATORS.has(den):
+		return "%d over %d" % [num, den]
+	var word: String = ORDINAL_DENOMINATORS[den]
+	if num != 1:
+		word = "halves" if den == 2 else word + "s"
+	return "%d %s" % [num, word]
 
 func narration(index := -1) -> String:
 	var result := ""
@@ -148,4 +163,12 @@ func narration(index := -1) -> String:
 		result += part.label + ". " + part.text + ". "
 	for fraction in READ_FRACTIONS:
 		result = result.replace(fraction,READ_FRACTIONS[fraction])
+	if _fraction_re == null:
+		_fraction_re = RegEx.new()
+		_fraction_re.compile("\\b(\\d+)/(\\d+)\\b")
+	var matches := _fraction_re.search_all(result)
+	for i in range(matches.size() - 1, -1, -1):
+		var m := matches[i]
+		var spoken := _speak_fraction(int(m.get_string(1)), int(m.get_string(2)))
+		result = result.left(m.get_start()) + spoken + result.substr(m.get_end())
 	return result.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")

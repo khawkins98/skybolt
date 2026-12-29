@@ -7,6 +7,7 @@ const HISTORY_LIMIT := 900
 
 var data := {
 	"version":VERSION,
+	"player_name":"Lucian", "skin":0,
 	"xp":0, "coins":0, "rounds":0, "solved":0, "year":3, "scarf":0,
 	"easy":true, "turn":true, "quality":true, "music":true, "voice":true,
 	"muted":false, "first":false, "sensitivity":1.0, "history":[], "records":{},
@@ -67,6 +68,12 @@ func _restore(stored: Variant) -> bool:
 		if not recognized:
 			return false
 
+	if stored.get("player_name") is String:
+		var cleaned: String = stored.player_name.replace("\n", " ").replace("\r", " ").replace("\t", " ").strip_edges()
+		if cleaned.length() >= 1 and cleaned.length() <= 18:
+			data.player_name = cleaned
+	if _whole(stored.get("skin")) and int(stored.skin) < 8:
+		data.skin = int(stored.skin)
 	for field in data:
 		if data[field] is bool and stored.get(field) is bool:
 			data[field] = stored[field]
@@ -121,4 +128,6 @@ func write() -> void:
 	file.close()
 	saved = ok and DirAccess.rename_absolute(temp,_path) == OK
 	if not saved:
+		if FileAccess.file_exists(temp):
+			DirAccess.remove_absolute(temp)
 		push_warning("Skybolt could not save progress.")

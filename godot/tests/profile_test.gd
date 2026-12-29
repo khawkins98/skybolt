@@ -55,6 +55,7 @@ func legacy_profile() -> void:
 	var j := Journal.new()
 	check(j.profile.saved and j.data.version == Profile.VERSION,"Migrate unversioned save")
 	check(j.data.year == 4 and j.data.route == 1248 and not j.data.voice,"Preserve settings")
+	check(j.data.player_name == "Lucian" and j.data.skin == 0,"Legacy save defaults player name and skin")
 	check(j.data.history[0].id == "retired","Preserve history across curriculum changes")
 	check(j.data.boosts == {"speed":12.5,"shield":0.0,"jump":0.0},"Complete missing powers individually")
 	var timers: Dictionary = j.data.boosts
@@ -68,10 +69,16 @@ func legacy_profile() -> void:
 	check(reload.data.records["1248"] == 139.25 and reload.data.discoveries.run1248 == ["Copper Canyon"],"Preserve world data")
 	check(reload.data.scarf == 1 and reload.data.history.size() == 2,"Preserve locker and new work")
 	check(not FileAccess.file_exists(Journal.save_path + ".new"),"Successful saves leave no temporary file")
+	reload.data.player_name = "  Sky\tBolt\n "
+	reload.data.skin = 3
+	reload.write()
+	var named := Journal.new()
+	check(named.data.player_name == "Sky Bolt" and named.data.skin == 3,"Persist sanitized player name and skin")
 
 func partial_profile() -> void:
 	fixture(JSON.stringify({
 		"version":Profile.VERSION, "coins":75, "year":5, "route":-1, "scarf":99,
+		"player_name":"   ", "skin":99,
 		"voice":"false", "sensitivity":null, "rounds":-3, "solved":2.5,
 		"history":[null, {"id":"missing_fields"}],
 		"boosts":{"jump":"ten", "speed":-1, "shield":8}, "records":{"7":"bad"},
@@ -79,7 +86,14 @@ func partial_profile() -> void:
 	}))
 	var j := Journal.new()
 	check(j.data.coins == 75 and j.data.year == 3 and j.data.route > 0,"Repair only invalid fields")
+	check(j.data.player_name == "Lucian" and j.data.skin == 0,"Fallback invalid player name and skin")
 	check(j.data.scarf == 0 and j.data.voice and j.data.sensitivity == 1.0,"Repair unsafe preferences")
+	fixture(JSON.stringify({"version":Profile.VERSION, "player_name":"ABCDEFGHIJKLMNOPQRSTUVWXYZ1234", "skin":-2}))
+	var bad_identity := Journal.new()
+	check(bad_identity.data.player_name == "Lucian" and bad_identity.data.skin == 0,"Reject oversized name and negative skin")
+	fixture(JSON.stringify({"version":Profile.VERSION, "player_name":"", "skin":1.5}))
+	var empty_identity := Journal.new()
+	check(empty_identity.data.player_name == "Lucian" and empty_identity.data.skin == 0,"Reject empty name and float skin")
 	check(j.data.rounds == 0 and j.data.solved == 0,"Reject invalid counters")
 	check(j.data.boosts == {"speed":0.0,"shield":8.0,"jump":0.0},"Validate individual timers")
 	check(j.data.discoveries == {"run8":["Keep"]} and j.data.records.is_empty(),"Clean malformed world data")

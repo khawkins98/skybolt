@@ -1,6 +1,7 @@
 extends SceneTree
 ## Render a fixed-step tour using the real simulation, actors, camera and HUD.
-## Use a disposable user data directory. Each cut starts in a new location.
+## Use a disposable save path. Each cut starts in a new location.
+const Journal = preload("res://journal.gd")
 const FPS = 24
 var game
 var count := 0
@@ -9,10 +10,11 @@ var sample := false
 
 func _initialize():
 	folder = OS.get_environment("SKYBOLT_FRAMES")
-	if folder.is_empty() or not OS.get_environment("XDG_DATA_HOME").begins_with("/tmp/skybolt-"):
-		printerr("Set SKYBOLT_FRAMES and a disposable /tmp/skybolt-* XDG_DATA_HOME.")
+	if folder.is_empty():
+		printerr("Set SKYBOLT_FRAMES to an output directory.")
 		quit(1)
 		return
+	Journal.save_path = "user://showcase_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
 	DirAccess.make_dir_recursive_absolute(folder)
 	sample = "--sample" in OS.get_cmdline_user_args()
 	call_deferred("film")
@@ -72,6 +74,8 @@ func film():
 	print("Complete ",count," frames")
 	game.queue_free()
 	await process_frame
+	if FileAccess.file_exists(Journal.save_path):
+		DirAccess.remove_absolute(Journal.save_path)
 	quit()
 
 func shot(label: String, frames: int, pan := 0.0, leap := -1):
