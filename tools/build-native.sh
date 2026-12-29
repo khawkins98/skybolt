@@ -7,7 +7,7 @@ case "$("$engine" --version)" in
   4.8.stable.*) ;;
   *) echo "Use Godot 4.8 stable with matching export templates" >&2; exit 1 ;;
 esac
-node --input-type=module -e "import {questions} from './src/questions.ts'; console.log(JSON.stringify(questions))" >godot/assets/bank.json
+node tools/sync-bank.mjs
 cp public/art/*.webp godot/assets/
 cp public/audio/*.mp3 godot/assets/audio/
 "$engine" --headless --path godot --import >build/import.log 2>&1

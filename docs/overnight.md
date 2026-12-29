@@ -39,6 +39,7 @@ skills="$HOME/.agents/skills"
   python3 "$skills/godot-gdscript/scripts/gd_check.py"
   python3 "$skills/godot-core/scripts/run_godot.py" smoke --frames 120
   python3 "$skills/godot-core/scripts/run_godot.py" script tests/journey_test.gd
+  python3 "$skills/godot-core/scripts/run_godot.py" script tests/visual_test.gd
   python3 "$skills/godot-core/scripts/run_godot.py" script tests/match_test.gd -- --full
 )
 npm test
@@ -90,3 +91,10 @@ These six checks ran together in the accessible workspace. Three fresh simulated
 The Godot 4.8 checker compiled all 17 scripts. The 120-frame startup test, 958 integration checks and 159,102 simulation checks passed. The full suite included three more end-to-end matches. The scripted game times do not represent real player times. Linux software rendering and silent test audio limit conclusions about performance and speech.
 
 Rebuilt Windows x64, universal macOS and Linux x64. All three archives passed the CPU and game-content checks. In the rebuilt Linux executable I confirmed that the open English example was accessible through Read together and that clicking the classroom X returned to Pause. The system speech query still logs a missing synthesiser on this Linux host. The game continues with the visual alternative. Windows and macOS were checked as packages only.
+
+
+## Question bank and Godot skills review · 29 December 2026
+
+The [EL4CTEO tools](https://github.com/EL4CTEO/godot-skills) proved useful for verifying the installed Godot 4.8 build. The project inspector identified the compatibility renderer. The API lookup confirmed the lossless WebP setting for the picture exporter. The checker compiled 23 scripts and the startup test ran for 120 frames. The core script runner executed the project's SceneTree tests, including 1,048 journey checks and 1,127 headless visual interaction checks. We did not add a separate test framework.
+
+The render checks needed an actual display. Two exports produced the same 457 board files. The bank viewer test opened both the standalone HTML and the extracted ZIP offline in Chromium, decoded the boards, played a word, exported a selection and rebuilt a temporary pack with a sample Year 5 item. That sample exercised the file format only. The supplied content still covers Years 3 and 4, with optional percentages. Neither engine checks nor a completed interaction establish that a child understands a concept. See [visual review findings](visual-learning.md) and the [teaching handbook](teaching-methods.md).

@@ -28,18 +28,18 @@ The Department for Education groups English across both years. The split in this
 
 ## Answer key and checks
 
-The [shared question bank](../src/questions.ts) and [desktop activities](../godot/assets/visuals.json) store the correct option and explanation with each question. The correct index starts at zero. To list exact answers in plain text, run this from the repository root with Node 22.18 or newer.
+The [question bank](../question-bank/bank.json) stores the correct option and explanation with each question. The correct index starts at zero. The [bank guide](../question-bank/README.md) explains how to reuse the questions and pictures, and the [teaching handbook](teaching-methods.md) gives worked examples, sources and follow-up prompts. To list exact answers in plain text, run this from the repository root with Node 22.18 or newer.
 
 ```sh
 node --input-type=module <<'JS'
-import { questions } from './src/questions.ts'
-import { readFileSync } from 'node:fs'
-const desktop = JSON.parse(readFileSync('godot/assets/visuals.json', 'utf8'))
-for (const q of [...questions, ...desktop]) {
-  console.log(q.id, q.prompt)
-  console.log(' →', q.target ?? q.choices[q.correct], '—', q.why)
+import bank from './question-bank/bank.json' with { type: 'json' }
+for (const topic of bank.topics) {
+  for (const q of topic.items) {
+    console.log(q.id, q.prompt)
+    console.log(' →', q.target ?? q.choices[q.correct], '—', q.why)
+  }
 }
 JS
 ```
 
-The [question checks](../tests/questions.test.ts) verify unique IDs and prompts, practice coverage, option counts, text lengths, answer positions and a separate maths key. Run `node --test tests/questions.test.ts`. After editing an item, reread the prompt with each choice to check there is just one defensible answer, then review the model, hint and explanation. Keep the IDs stable so saved progress still points to the same skills.
+The [question checks](../tests/questions.test.ts) verify unique IDs and prompts, practice coverage, option counts, text lengths, answer positions and a separate maths key. The [bank checks](../tests/bank.test.ts) cover skill filters, sound tiles and both published editions. Run `npm test`. After editing an item, reread the prompt with each choice to check there is just one defensible answer, then review the model, hint and explanation. Keep the IDs stable so saved progress still points to the same skills.

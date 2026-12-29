@@ -1,5 +1,7 @@
 # See it, try it, explain it
 
+See [How to write a question that teaches](teaching-methods.md) for the reusable methods and sources, and the [question bank guide](../question-bank/README.md) for exporting and adapting the activities.
+
 ## What the review found
 
 At revision `fdebd42`, the Godot classroom opened **0 of 180** questions with a model of the idea. Every item followed the same route through the quiz renderer. It showed a prompt and three written options. Help added further text. The reader could narrate misspellings alongside the correct form. The colourful world behind the question gave no evidence for solving it.

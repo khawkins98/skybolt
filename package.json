@@ -4,6 +4,10 @@
   "description": "Single-player 3D team games with an untimed Year 3 and 4 classroom.",
   "scripts": {
     "test": "node --test tests/*.test.ts",
+    "bank:check": "node tools/sync-bank.mjs --check",
+    "bank:sync": "node tools/sync-bank.mjs",
+    "bank:test": "node tests/library.mjs",
+    "bank:build": "bash tools/build-bank.sh",
     "dev": "vite",
     "build": "tsc && vite build && node pack.mjs",
     "preview": "vite preview",

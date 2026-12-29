@@ -22,6 +22,22 @@ The build script refreshes the 180 shared questions, art and audio, includes [18
 
 [Track generation](godot/track.gd) supplies the same geometry to the [simulation](godot/match.gd) and [streamed scenery](godot/world.gd). [Runners](godot/actors.gd) use animated rigs and first-person gloves. The [desktop controller](godot/main.gd) connects the world, [menus](godot/overlay.gd) and [learning journal](godot/journal.gd).
 
+## Reuse the questions
+
+Start with the [teaching handbook](docs/teaching-methods.md) for worked examples, research links and ways to raise the challenge. The [bank guide](question-bank/README.md) explains the JSON format, the offline viewer and how to add material outside Godot. A host game chooses its own rewards and practice order.
+
+[bank.json](question-bank/bank.json) is the editable source. It holds 198 questions in 66 topics covering 55 skills. [The Skybolt adapter](src/questions.ts) selects the published IDs and preserves their release order. Run `npm run bank:sync` after editing and commit both refreshed Godot data files with the source. Keep model parameters, drawings and voice clips aligned with any changes. New topics and years stay outside the game until a matching model, menus and release selection are ready.
+
+```sh
+npm run bank:check
+npm test
+# Use a graphical session or Xvfb for Godot's off-screen drawing.
+GODOT=godot npm run bank:build
+npm run bank:test
+```
+
+The build produces **build/Question-library.html** for offline browsing and **build/Question-bank.zip** for another game. The pack includes the question data, 457 visual steps, 21 spoken words, teaching guide, filter and validation helpers, and a viewer that can be rebuilt with Node alone. The export draws the models without opening a player profile. The browser test requires Playwright Chromium and exercises both viewers, word playback, the filtered download and adding another year to a temporary copy.
+
 ## Earlier browser edition
 
 The remaining sections describe the separate, smaller browser game. Its worlds, durations and saves differ from the desktop edition.
@@ -93,7 +109,7 @@ Browser checks use headless Chromium and require its operating system dependenci
 - [Match rules and bot steering](src/match.ts) run in fixed simulation steps. Bots choose a role, a lane and a target, then react to threats and other runners.
 - [Engine and controls](src/engine.ts) handle cameras, keyboard and mouse input, and the HUD.
 - [Arenas](src/world.ts) and [characters](src/models.ts) use Three.js with instanced geometry, animated rigs, shadows and particles.
-- [Classroom](src/classroom.ts), [question data](src/questions.ts) and [practice order](src/practice.ts) are separate from the simulation.
+- [Classroom](src/classroom.ts), [question selection](src/questions.ts) and [practice order](src/practice.ts) are separate from the simulation.
 - [Design brief](docs/brief.md), [art prompts](docs/art.md) and [audio notes](docs/audio.md) record the original creative direction and asset production. The build bundles the Three.js, Lucide, Lilita One and Nunito licence notices.
 
 This project targets desktop browsers. It has no mobile controls or network multiplayer.
