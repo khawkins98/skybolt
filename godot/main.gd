@@ -341,6 +341,46 @@ func event(key: String, message: String, actor):
 		shake = maxf(shake, 0.25)
 		if party and sim:
 			party.burst(sim.player, 34)
+	elif key == "stage_start":
+		audio.fx("stage_shift")
+		shake = maxf(shake, 0.20)
+		if party and sim:
+			party.burst(sim.player, 28)
+	elif key == "oil_splash":
+		audio.fx("oil_splash")
+		if party and actor:
+			if party.has_method("oil_burst"):
+				party.oil_burst(actor.pos)
+			else:
+				party.burst_at(actor.pos + Vector3.UP * 0.4, 24, Color("c45cff"))
+	elif key == "chest_open":
+		audio.fx("chest_open")
+		if party:
+			var cpos: Vector3 = actor.pos if actor else (sim.player.pos if sim else Vector3.ZERO)
+			party.burst_at(cpos + Vector3.UP * 0.9, 36, Kit.GOLD)
+	elif key == "anvil_buy":
+		audio.fx("anvil_buy")
+		shake = maxf(shake, 0.20)
+		if party and actor:
+			party.clad_burst(actor)
+	elif key == "slow_grab":
+		audio.fx("slow_grab")
+		danger_flash = maxf(danger_flash, 0.45)
+		shake = maxf(shake, 0.25)
+	elif key == "villager":
+		audio.fx("villager")
+	elif key == "mate_save":
+		audio.fx("reward")
+		if party and actor:
+			party.burst_at(actor.pos + Vector3.UP * 0.9, 32, Kit.CYAN)
+	elif key == "stall_open":
+		audio.fx("villager")
+		encounter_banner = ""
+		return_page = "play"
+		if message != "":
+			notify(message)
+		change("stall")
+		return
 	elif key == "ko_player":
 		audio.fx("ko")
 		danger_flash = 0.92
@@ -354,7 +394,7 @@ func event(key: String, message: String, actor):
 		shake = maxf(shake, 0.26)
 		if party and actor:
 			party.burst(actor, 44)
-	elif key in ["jailed", "jailbreak"]:
+	elif key in ["jailed", "jailbreak", "checkpoint_rally"]:
 		audio.fx("retry")
 		if key == "jailed":
 			danger_flash = maxf(danger_flash, 0.65)
@@ -362,6 +402,9 @@ func event(key: String, message: String, actor):
 		elif key == "jailbreak":
 			danger_flash = 0.95
 			shake = maxf(shake, 0.55)
+		elif key == "checkpoint_rally":
+			danger_flash = maxf(danger_flash, 0.85)
+			shake = maxf(shake, 0.45)
 	elif key in ["revive", "rescue"]:
 		audio.fx("reward")
 	elif key in ["grab","score","checkpoint"]:
@@ -385,7 +428,7 @@ func event(key: String, message: String, actor):
 			party.slash_arc(actor)
 		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
-	if key in ["barrier", "boss", "jailbreak", "rescue"]:
+	if key in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"]:
 		encounter_banner = message
 		return_page = "play"
 		audio.say("classroom")
@@ -419,10 +462,11 @@ func finish():
 		reward += 10
 		prefs.xp += 35
 		prefs.rounds += 1
-		prefs.tokens += 2
-		round_tokens += 2
+		var tok_bonus := 3 if mode == "adventure" else 2
+		prefs.tokens += tok_bonus
+		round_tokens += tok_bonus
 		if Mode.of(mode).has_records:
-			var id = str(prefs.route)
+			var id: String = ("adv_" + str(prefs.route)) if mode == "adventure" else str(prefs.route)
 			record = prefs.records.get(id,INF) > sim.elapsed
 			if record:
 				prefs.records[id] = sim.elapsed
@@ -442,23 +486,34 @@ func classroom() -> void:
 	change("classroom")
 
 func return_label() -> String:
-	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby"}[return_page]
+	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby","stall":"Back to stall"}.get(return_page, "Back")
 
 func back() -> void:
 	match state:
 		"play":
 			change("pause")
+		"stall":
+			if sim:
+				sim.close_stall()
+			encounter_banner = ""
+			change("play")
 		"pause":
-			change("encounter" if (sim and not sim.active_encounter.is_empty()) else "play")
+			if sim and not sim.active_encounter.is_empty():
+				change("encounter")
+			elif sim and not sim.active_stall.is_empty():
+				change("stall")
+			else:
+				change("play")
 		"encounter":
 			change("pause")
 		"map":
 			change(return_page)
 		"classroom","question","success":
 			audio.stop()
-			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
+			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
 			_reset_quiz_context()
-			change("encounter" if in_encounter else return_page)
+			change("encounter" if in_encounter else ("stall" if in_stall else return_page))
 		"topics","read":
 			audio.stop()
 			change("question")
@@ -509,7 +564,7 @@ func submit(slot: int):
 			on_correct.call(journal.question, word)
 		else:
 			audio.cheer(word, journal.power)
-			if award_boost and not exploring and mode == "run" and sim:
+			if award_boost and not exploring and mode in ["run", "adventure"] and sim:
 				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
 				var freed: String = sim.free_jailed_mate()
 				if freed != "":
@@ -551,6 +606,8 @@ func _on_encounter_correct(_q, word := "") -> void:
 			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
 		elif was_kind == "jailbreak":
 			notify("Broke free from Sky Jail! Zombies blasted away!", 2.8)
+		elif was_kind == "checkpoint_rally":
+			notify("Rallied with all your gear! Push on!", 2.8)
 		elif res.boss_defeated == "warden":
 			prefs.tokens += 2
 			round_tokens += 2
@@ -589,18 +646,87 @@ func _on_encounter_wrong(_q, miss_count: int) -> void:
 			encounter_banner = "All teammates are in Sky Jail! Use the hint — a hit frees everyone!"
 		ui.queue_redraw()
 
+func _on_blacksmith_quiz_correct(_q, word: String, item_kind: String) -> void:
+	if not sim:
+		change("lobby")
+		return
+	var res: Dictionary = sim.buy_blacksmith(item_kind, true)
+	audio.cheer(word)
+	encounter_banner = str(res.get("msg", "Forged %s for free!" % item_kind.capitalize())) if bool(res.get("ok", false)) else str(res.get("msg", "Already at max tier!"))
+	change("stall")
+
+func _on_trader_quiz_correct(_q, word := "") -> void:
+	if not sim:
+		change("lobby")
+		return
+	var res: Dictionary = sim.buy_trader("oil", true)
+	audio.cheer(word)
+	encounter_banner = str(res.get("msg", "Got +2 Slippery Oil for free!")) if bool(res.get("ok", false)) else str(res.get("msg", "Oil flasks are already full!"))
+	change("stall")
+
+func _on_scout_riddle_correct(_q, word: String, camp: int) -> void:
+	if not sim:
+		change("lobby")
+		return
+	var earned: int = int(sim.complete_scout_riddle(camp))
+	audio.cheer(word)
+	encounter_banner = "Scout Riddle solved! +%d Run Gold!" % earned if earned > 0 else "Riddle already solved for this camp!"
+	change("stall")
+
 func action(id: String):
 	if state == "loading":
 		return
 	audio.fx("click")
 	match id:
-		"flag","run":
+		"flag","run","adventure":
 			mode = id
 			preview()
-		"play_flag","play_run":
+		"play_flag","play_run","play_adventure":
 			mode = id.substr(5)
 			preview()
 			launch()
+		"close_stall":
+			if sim:
+				sim.close_stall()
+			encounter_banner = ""
+			change("play")
+		"buy_bs_armor","buy_bs_sword","buy_bs_pickaxe":
+			if sim:
+				var bs_kind: String = id.substr(7)
+				var res: Dictionary = sim.buy_blacksmith(bs_kind, false)
+				if not bool(res.get("ok", false)):
+					audio.fx("retry")
+				encounter_banner = str(res.get("msg", ("Upgraded %s!" % bs_kind.capitalize()) if bool(res.get("ok", false)) else "Need more Run Gold or try a Free Forge puzzle!"))
+		"quiz_bs_armor","quiz_bs_sword","quiz_bs_pickaxe":
+			if sim:
+				var item_kind: String = id.substr(8)
+				var subj_map := {"armor": "shield", "sword": "speed", "pickaxe": "jump"}
+				return_page = "stall"
+				start_quiz(subj_map.get(item_kind, "shield"), {
+					"kind": "blacksmith",
+					"on_correct": _on_blacksmith_quiz_correct.bind(item_kind),
+				})
+		"buy_tr_oil","buy_tr_heart","buy_tr_shield":
+			if sim:
+				var tr_kind: String = id.substr(7)
+				var res: Dictionary = sim.buy_trader(tr_kind, false)
+				audio.fx("reward" if bool(res.get("ok", false)) else "retry")
+				encounter_banner = str(res.get("msg", "Bought %s!" % tr_kind.capitalize() if bool(res.get("ok", false)) else "Need more Run Gold!"))
+		"quiz_tr_oil":
+			if sim:
+				return_page = "stall"
+				start_quiz("jump", {
+					"kind": "trader",
+					"on_correct": _on_trader_quiz_correct,
+				})
+		"quiz_scout_riddle":
+			if sim:
+				var camp: int = int(sim.active_stall.get("camp", maxi(0, track.camp_index(sim.player.pos.z))))
+				return_page = "stall"
+				start_quiz("shield", {
+					"kind": "scout_riddle",
+					"on_correct": _on_scout_riddle_correct.bind(camp),
+				})
 		"home":
 			audio.stop()
 			journal.write()
@@ -708,7 +834,7 @@ func action(id: String):
 		"classroom":
 			classroom()
 		"forge_armor":
-			if sim and not exploring and mode == "run" and sim.player.armor_tier < 4 and prefs.coins >= sim.FORGE_COST:
+			if sim and not exploring and mode in ["run", "adventure"] and sim.player.armor_tier < 4 and prefs.coins >= sim.FORGE_COST:
 				prefs.coins -= sim.FORGE_COST
 				sim.upgrade_armor()
 				journal.write()
@@ -759,9 +885,10 @@ func action(id: String):
 				reading_index += 1
 		"subjects":
 			audio.stop()
-			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
+			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
 			_reset_quiz_context()
-			change("encounter" if in_enc else "classroom")
+			change("encounter" if in_enc else ("stall" if in_stall else "classroom"))
 		_:
 			if id.begins_with("answer"):
 				var slot = int(id[-1])
@@ -940,8 +1067,12 @@ func _input(e):
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
+				KEY_R:
+					if mode == "adventure" and sim:
+						started = true
+						sim.use_oil()
 				KEY_F:
-					if mode in ["flag", "run"]:
+					if mode in ["flag", "run", "adventure"]:
 						fire = true
 				_: keys[key] = true
 		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
@@ -1004,9 +1135,13 @@ func _input(e):
 		last_click_page = state
 		if state == "play":
 			if e.button_index == MOUSE_BUTTON_RIGHT:
-				dash = true
+				if mode == "adventure" and sim:
+					started = true
+					sim.use_oil()
+				else:
+					dash = true
 			elif e.button_index == MOUSE_BUTTON_LEFT:
-				if mode == "flag" or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
+				if mode in ["flag", "adventure"] or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
 					fire = true
 				else:
 					dash = true
@@ -1061,7 +1196,7 @@ func advance(dt: float):
 		accumulator -= STEP
 	arena.focus_on(p.pos)
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
-	if mode == "run" and not sim.smashed_blocks.is_empty():
+	if mode in ["run", "adventure"] and not sim.smashed_blocks.is_empty():
 		arena.sync_smashed(sim.smashed_blocks)
 	follow(dt)
 	party.update(dt,camera,prefs.first)
