@@ -1,0 +1,15 @@
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+
+// The pole edge stays fixed. Wind travels down the length of the ribbon.
+varying float span;
+void vertex() {
+	span = VERTEX.x + 0.5;
+	float wave = span * 6.4 - TIME * 4.1 + MODEL_MATRIX[3].x * 0.24;
+	VERTEX.z += 1.67 * span * sin(wave);
+	VERTEX.y = 0.5 + (VERTEX.y - 0.5) * (1.0 - 0.44 * span) + span * 0.05 * cos(wave);
+}
+void fragment() {
+	ALBEDO = span >= 0.17 && span < 0.33 ? vec3(1.) : COLOR.rgb;
+	ROUGHNESS = 0.93;
+}

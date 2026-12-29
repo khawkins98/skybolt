@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#148df5">
+  <link rel="stylesheet" href="/src/style.css">
+  <title>Skybolt • Island Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23002e83'/%3E%3Cpath d='M41 3L10 38h18l-5 23 32-37H37z' fill='gold'/%3E%3C/svg%3E">
+</head>
+<body>
+  <main>
+    <canvas id="game" tabindex="-1" aria-label="Island stadium"></canvas>
+    <div id="lobby">
+      <div id="panorama"></div>
+      <header>
+        <button id="profile" class="chip" aria-label="Spark’s progress">
+          <span class="avatar"><i class="art robot"></i></span>
+          <span class="details"><span>Spark</span><span class="level">LV. <b id="level">1</b></span><i class="progress"><i id="xp"></i></i></span>
+        </button>
+        <div class="topright">
+          <button class="chip wallet" aria-label="Coins and rewards" id="wallet"><i class="art coin"></i><b id="total">0</b></button>
+          <button class="chip square" id="sound" aria-label="Mute all sound"></button>
+          <button class="chip square" id="settings" aria-label="Settings"><i data-icon="settings"></i></button>
+        </div>
+      </header>
+      <div class="menu">
+        <h1><img src="./art/logo.webp" alt="Skybolt Island Rush"></h1>
+        <div class="modes" role="group" aria-label="Choose a game">
+          <button class="mode selected" id="flag" aria-pressed="true">
+            <i class="art flags"></i><span>Capture the Flag<small>4v4 Team Battle</small></span><i class="tick"><i data-icon="check"></i></i>
+          </button>
+          <button class="mode" id="run" aria-pressed="false">
+            <i class="art zombie"></i><span>Zombie Run<small>Obstacle Race</small></span><i class="tick"><i data-icon="check"></i></i>
+          </button>
+          <button id="play" class="primary"><i data-icon="play"></i>PLAY</button>
+        </div>
+      </div>
+      <footer>
+        <button class="chip utility" id="controls"><i data-icon="keyboard"></i>Controls</button>
+        <button class="chip utility" id="classroom"><i data-icon="book"></i>Classroom<i id="ready"></i></button>
+      </footer>
+    </div>
+    <div id="hud" hidden>
+      <div class="hudleft">
+        <button class="chip square" id="pause" aria-label="Pause"><i data-icon="pause"></i></button>
+        <div class="chip wallet"><i class="art coin"></i><b id="collected">0</b></div>
+      </div>
+      <div class="center">
+        <div id="score"></div><div class="chip" id="goal"></div>
+      </div>
+      <div id="labels"></div>
+      <div id="minimap"><canvas width="270" height="350" id="map"></canvas></div>
+      <div id="mirror" hidden><span id="pack"></span></div>
+      <div id="toast" role="status"></div>
+      <div class="actions">
+        <button class="chip utility" id="learn"><i data-icon="book"></i>Classroom <kbd>E</kbd></button>
+        <div id="active"></div>
+      </div>
+      <div class="commands chip">
+        <span><kbd>Space</kbd> Jump</span>
+        <span id="dash"><kbd>Shift</kbd> Dash</span>
+        <span><kbd>Q</kbd> Turn</span>
+      </div>
+      <div id="intro"></div>
+    </div>
+    <div id="veil" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading" id="panel"></section></div>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

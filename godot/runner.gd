@@ -1,0 +1,162 @@
+extends RefCounted
+
+## Every runner uses the same locomotion and timing, including autonomous runners.
+const NAMES := ["Spark", "Pip", "Nova", "Jet", "Blaze", "Rex", "Ruby", "Ace", "Goliath", "Chomp", "Moss", "Fang", "Grim"]
+
+var id: int
+var name: String
+var side: int
+var pos := Vector3.ZERO
+var heading := 0.0
+var velocity := Vector2.ZERO
+var vy := 0.0
+var moving := false
+var stride := 0.0
+var air := 0.0
+var safe := 0.0
+var stun := 0.0
+var dash := 0.0
+var cooldown := 0.0
+var rush := 0.0
+var jump_buffer := 0.0
+var away_from_ground := 0.0
+var pad_lock := 0.0
+var last_pad := Vector2.INF
+var last_safe := Vector3.ZERO
+var spawn := Vector3.ZERO
+var respawn := Vector3.ZERO
+var score := 0
+var resets := 0
+var carry := false
+var held_flag := 0
+var zapped := 0.0
+var max_hp := 4
+var hp := 4
+var regen_wait := 0.0
+var blast_vel := Vector2.ZERO
+var blast_time := 0.0
+var zombie := false
+var giant := false
+var creeper := false
+var creeper_fuse := 0.0
+var giant_era := 0
+var lane := 0.0
+var role := ""
+var stalled := 0.0
+var knocked_out := false
+var ko_timer := 0.0
+var magnet := 0.0
+var mob_tier := 0
+var flung := 0.0
+var knock_vel := Vector3.ZERO
+var flank_side := 1.0
+var spawn_fade := 0.0
+var cloak := 0.0
+var fire_cd := 0.0
+var crouch := false
+var hidden := false
+var spotted := 0.0
+var alert := 0.0
+var search_timer := 0.0
+var last_seen := Vector2.ZERO
+var reveal_timer := 0.0
+var sword := 0.0
+var pickaxe := 0.0
+var swing := 0.0
+var armor_tier := 0
+var armor_plates := 0
+var armor_clad := 0.0
+
+func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
+	id = index
+	name = NAMES[id]
+	side = 1 if id < 4 else -1
+	heading = 0.0 if side == 1 else PI
+	spawn = start
+	respawn = start
+	reset_to(start)
+
+func reset_to(spot: Vector3) -> void:
+	pos = spot
+	last_safe = spot
+	dash = 0.0
+	vy = 0.0
+	velocity = Vector2.ZERO
+	air = 0.0
+	away_from_ground = 0.0
+	jump_buffer = 0.0
+	stalled = 0.0
+	moving = false
+	knocked_out = false
+	ko_timer = 0.0
+	flung = 0.0
+	knock_vel = Vector3.ZERO
+	spawn_fade = 0.0
+	cloak = 0.0
+	fire_cd = 0.0
+	crouch = false
+	hidden = false
+	spotted = 0.0
+	alert = 0.0
+	search_timer = 0.0
+	reveal_timer = 0.0
+	swing = 0.0
+	zapped = 0.0
+	blast_vel = Vector2.ZERO
+	blast_time = 0.0
+	creeper_fuse = 0.0
+
+func revive() -> void:
+	knocked_out = false
+	ko_timer = 0.0
+	flung = 0.0
+	knock_vel = Vector3.ZERO
+	spawn_fade = 0.0
+	cloak = 0.0
+	fire_cd = 0.0
+	crouch = false
+	hidden = false
+	spotted = 0.0
+	alert = 0.0
+	search_timer = 0.0
+	reveal_timer = 0.0
+	sword = 0.0
+	pickaxe = 0.0
+	swing = 0.0
+	armor_clad = 0.0
+	creeper_fuse = 0.0
+	stun = 0.0
+	safe = maxf(safe, 4.0)
+	rush = maxf(rush, 2.5)
+	vy = 8.0
+	air = 0.12
+
+func flat() -> Vector2:
+	return Vector2(pos.x, pos.z)
+
+func advance_timers(dt: float) -> void:
+	stun = maxf(0.0, stun - dt)
+	zapped = maxf(0.0, zapped - dt)
+	regen_wait = maxf(0.0, regen_wait - dt)
+	blast_time = maxf(0.0, blast_time - dt)
+	if blast_time <= 0.0:
+		blast_vel = Vector2.ZERO
+	safe = maxf(0.0, safe - dt)
+	cooldown = maxf(0.0, cooldown - dt)
+	dash = maxf(0.0, dash - dt)
+	rush = maxf(0.0, rush - dt)
+	jump_buffer = maxf(0.0, jump_buffer - dt)
+	pad_lock = maxf(0.0, pad_lock - dt)
+	magnet = maxf(0.0, magnet - dt)
+	flung = maxf(0.0, flung - dt)
+	spawn_fade = maxf(0.0, spawn_fade - dt)
+	cloak = maxf(0.0, cloak - dt)
+	fire_cd = maxf(0.0, fire_cd - dt)
+	spotted = maxf(0.0, spotted - dt)
+	search_timer = maxf(0.0, search_timer - dt)
+	reveal_timer = maxf(0.0, reveal_timer - dt)
+	sword = maxf(0.0, sword - dt)
+	pickaxe = maxf(0.0, pickaxe - dt)
+	swing = maxf(0.0, swing - dt)
+	armor_clad = maxf(0.0, armor_clad - dt)
+	ko_timer = ko_timer + dt if knocked_out else 0.0

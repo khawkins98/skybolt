@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+*.log
+.DS_Store
+/Skybolt.html
+
+/build/
+/godot/.godot/
+/godot/export_credentials.cfg
