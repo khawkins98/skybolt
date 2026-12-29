@@ -26,6 +26,7 @@ var base_z := 260.0
 var flag_z := 236.0
 var respawn_z := 266.0
 var race_length := 3600.0
+var adventure_length := 1800.0
 var checkpoint_spacing := 200.0
 var mode: String
 var variant: int
@@ -37,6 +38,9 @@ var pickups: Array[Dictionary] = []
 var items: Array[Dictionary] = []
 var bushes: Array[Dictionary] = []
 var sky_blocks: Array[Dictionary] = []
+var chests: Array[Dictionary] = []
+var npcs: Array[Dictionary] = []
+var oil_puddles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
 var _bins: Dictionary = {}
@@ -45,6 +49,8 @@ var _star_bins: Dictionary = {}
 var _item_bins: Dictionary = {}
 var _bush_bins: Dictionary = {}
 var _sky_bins: Dictionary = {}
+var _chest_bins: Dictionary = {}
+var _npc_bins: Dictionary = {}
 
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
@@ -54,7 +60,7 @@ func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	match mode:
 		"flag":
 			_build_islands()
-		"run":
+		"run", "adventure":
 			_build_race()
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
@@ -63,7 +69,7 @@ func _start_z() -> float:
 	match mode:
 		"flag":
 			return base_z
-		"run":
+		"run", "adventure":
 			return 0.0
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
@@ -74,18 +80,18 @@ func _zones() -> void:
 	var visits := {}
 	var count: int = Mode.of(mode).districts
 	var start_z := _start_z()
-	if mode == "run":
+	if mode == "run" or mode == "adventure":
 		for i in range(count):
 			var z := start_z - 100.0 - i * checkpoint_spacing
 			var kind: String
-			if i < 9:
+			if i < (9 if mode == "run" else 3):
 				if bag.is_empty():
 					bag = OVERWORLD_THEMES.duplicate()
 				var choice := _rng.randi_range(0, bag.size() - 1)
 				if not zones.is_empty() and zones.back().kind == bag[choice]:
 					choice = (choice + 1) % bag.size()
 				kind = bag.pop_at(choice)
-			elif i < 14:
+			elif i < (14 if mode == "run" else 6):
 				kind = "nether"
 			else:
 				kind = "end"
@@ -133,8 +139,9 @@ func zone_at(z: float) -> String:
 func height_at(x: float, z: float) -> float:
 	var ax := absf(x)
 	match mode:
-		"run":
-			if z > 10 or z < -race_length - 15.0 or ax > 42:
+		"run", "adventure":
+			var length := course_length()
+			if z > 10 or z < -length - 15.0 or ax > 42:
 				return VOID
 			var district := fposmod(-z, 200.0)
 			if ax > 14 and (district < 40 or district > 160):
@@ -142,7 +149,7 @@ func height_at(x: float, z: float) -> float:
 					if absf(x - float(sb.x)) <= float(sb.w) * 0.5 and absf(z - float(sb.z)) <= float(sb.d) * 0.5:
 						return float(sb.y)
 				return VOID
-			if z >= 0 or z <= -race_length:
+			if z >= 0 or z <= -length:
 				return 0.0
 			var section := floori(-z / 40.0)
 			return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
@@ -170,8 +177,8 @@ func safe_point(z: float) -> Vector3:
 	match mode:
 		"flag":
 			target = clampf(z, -base_z, base_z)
-		"run":
-			target = clampf(z, -race_length, 0)
+		"run", "adventure":
+			target = clampf(z, -course_length(), 0)
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 	for offset in [0, 3, -3, 5, -5]:
@@ -219,6 +226,21 @@ func bushes_near(z: float) -> Array:
 
 func sky_blocks_near(z: float) -> Array:
 	return _sky_bins.get(floori(z / 8.0), [])
+
+func course_length() -> float:
+	return adventure_length if mode == "adventure" else race_length
+
+func is_safe_camp(_z: float) -> bool:
+	return false
+
+func camp_index(_z: float) -> int:
+	return -1
+
+func chests_near(z: float) -> Array:
+	return _chest_bins.get(floori(z / 8.0), [])
+
+func npcs_near(z: float) -> Array:
+	return _npc_bins.get(floori(z / 8.0), [])
 
 func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
 	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
