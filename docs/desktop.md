@@ -1,0 +1,46 @@
+# Skybolt Island Rush · Desktop play guide
+
+Unzip the game on a computer. On Windows x64 open Skybolt.exe. On Mac open Skybolt Island Rush.app. Linux x64 uses Skybolt.x86_64. This is a local playtest build. Windows has no publisher signature and the Mac app has an ad hoc signature and no Apple notarization. Your system may ask about the download or block it. A grown-up can also run the source in the Godot 4.8 editor.
+
+## A gentle first trip
+
+Select Zombie Run. Open the world button at the bottom of the lobby and turn on Free roam. Select Explore. You can practise the jumps and go anywhere without a timer or chasers. Try reaching the next district, then press M and choose 01 to return to the start. Use Esc and choose Bank coins & finish.
+
+For the team game, turn Free roam off, choose Capture the Flag and press Play. The game waits for your first move. Leave Rookie mode on for safe edges, help at hurdles and a protected first flag delivery.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W A S D | Move relative to the camera |
+| Mouse | Look around |
+| Arrows | Turn left or right, run forward or back |
+| V | Switch between first person and third person |
+| Q | Turn around |
+| Space | Jump |
+| Shift or mouse click | Dash |
+| M | Open or close the world map |
+| E | Open the classroom and pause everyone |
+| 1, 2, 3 or click | Pick an answer |
+| Esc | Pause, close or return |
+| F11 | Switch full screen on or off |
+
+Use Tab or arrow keys and Enter to choose menu buttons. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+
+## Your team
+
+**Capture the Flag** puts you and three computer teammates against four red runners. Take the red flag 1.6 km away and bring it back to blue base. The first team to deliver twice wins. Touch a rival on your half to tag them. If a teammate takes the red flag first, follow the arrow for a hand-off or guard them. Auto-turn points you home when you take the flag. Gold strips boost speed, green pads launch you, and books open the classroom.
+
+**Zombie Run** is a 3.6 km race across 18 districts. Jump, dodge or follow gaps between obstacles. Look at the small rear camera to see the chase pack. If they catch up you get a bounce and a head start. The race keeps going. Each world number has its own best time. Checkpoints apply to the current run.
+
+**Worlds** are long courses with side routes to explore. New world rolls a new number. Type a number from 1 to 999999 and press Load to return to a particular layout. Try world 1248 in the flag game for Lantern Village, Copper Canyon and Echo Cavern. The two game modes have separate layouts for the same number. Blue districts on the map are places you found. Free roam lets you travel between them. Returning to the lobby ends the current run.
+
+## The classroom
+
+Pick Year 3 or Year 4. Maths gives all of Blue Team 45 seconds of speed, English gives 35 seconds of shielding and Science gives 50 seconds of higher jumps. Collect more time with another puzzle or go straight back to the game. Timers, teammates and opponents wait while you think.
+
+Select a topic above a question or leave it on Auto for practice and review. Use Hint or Example whenever you like. A missed answer is set aside and a clue appears. Every solved puzzle adds 5 coins and 20 XP, including after help. Listen uses an English system voice where available. The announcer and music are built in.
+
+Select Lucian's portrait to see XP, colours you can unlock and recent practice. A grown-up can ask which clue helped. Solo means a correct first try without opening help. The log also records Hint, Example and Retry. These are clues for what to practise together, not a grade.
+
+The bank holds your saved coins. Run shows coins to collect by finishing this round. Leaving a team round early keeps classroom rewards, unused boosts and discoveries. The game saves locally on this computer in Godot's user folder as skybolt_v2.json. The older browser game has a separate save.

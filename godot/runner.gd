@@ -1,0 +1,66 @@
+extends RefCounted
+
+## Every runner uses the same locomotion and timing, including autonomous runners.
+const NAMES := ["Lucian", "Pip", "Nova", "Jet", "Blaze", "Rex", "Ruby", "Ace"]
+
+var id: int
+var name: String
+var side: int
+var pos := Vector3.ZERO
+var heading := 0.0
+var velocity := Vector2.ZERO
+var vy := 0.0
+var moving := false
+var stride := 0.0
+var air := 0.0
+var safe := 0.0
+var stun := 0.0
+var dash := 0.0
+var cooldown := 0.0
+var rush := 0.0
+var jump_buffer := 0.0
+var away_from_ground := 0.0
+var pad_lock := 0.0
+var last_pad := Vector2.INF
+var last_safe := Vector3.ZERO
+var spawn := Vector3.ZERO
+var score := 0
+var resets := 0
+var carry := false
+var zombie := false
+var lane := 0.0
+var role := ""
+var stalled := 0.0
+var target := Vector2.ZERO
+
+func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
+	id = index
+	name = NAMES[id]
+	side = 1 if id < 4 else -1
+	heading = 0.0 if side == 1 else PI
+	spawn = start
+	reset_to(start)
+
+func reset_to(spot: Vector3) -> void:
+	pos = spot
+	last_safe = spot
+	dash = 0.0
+	vy = 0.0
+	velocity = Vector2.ZERO
+	air = 0.0
+	away_from_ground = 0.0
+	jump_buffer = 0.0
+	stalled = 0.0
+	moving = false
+
+func flat() -> Vector2:
+	return Vector2(pos.x, pos.z)
+
+func advance_timers(dt: float) -> void:
+	stun = maxf(0.0, stun - dt)
+	safe = maxf(0.0, safe - dt)
+	cooldown = maxf(0.0, cooldown - dt)
+	dash = maxf(0.0, dash - dt)
+	rush = maxf(0.0, rush - dt)
+	jump_buffer = maxf(0.0, jump_buffer - dt)
+	pad_lock = maxf(0.0, pad_lock - dt)

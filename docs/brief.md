@@ -20,3 +20,9 @@ An original desktop 3D game for Lucian, newly nine. He enjoys quick team competi
 - Fast detective simulation. Vary correct positions and model a check after a guess. Keep turns short.
 
 Prioritise a kind recovery loop and readable play over realism. These are design hypotheses pending a real family play-test.
+
+## Desktop revision
+
+The new game uses Godot 4.8 for large, reproducible routes. The distances let the player spend several minutes on a team goal. A child who wants a short trip can discover one district, collect coins and end Free roam. The distance arrow, map, automatic turn and nearby recovery help the player keep their bearings. First person and third person share the same movement and course.
+
+Independent simulated playthroughs informed the first changes. Keep the clue visible, distinguish banked earnings from coins on the course and make a return to the start unambiguous. Check for accidental submissions when changing screens. The next important evidence would come from a family session, especially whether one crossing feels rewarding, when a learner chooses help and whether they can use that clue on a new question.

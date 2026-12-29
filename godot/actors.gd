@@ -1,0 +1,302 @@
+extends Node3D
+
+## Third-person and first-person renderers share the same armour and materials.
+## All positions are in metres, with Y up and the default runner facing -Z.
+const Kit = preload("actors/kit.gd")
+const Rig = preload("actors/rig.gd")
+const ShapeBuilder = preload("actors/geometry.gd")
+const PAINT = preload("actors/paint.gdshader")
+const CLOTH = preload("actors/cloth.gdshader")
+const CHUNK := 40.0
+const SPARK_LIMIT := 280
+
+var _sim: RefCounted
+var _time := 0.0
+var _rigs: Array[Rig] = []
+var _flags: Array[Dictionary] = []
+var _hands: Node3D
+var _fists: Array[Node3D] = []
+var _coins: MultiMesh
+var _sparkles: MultiMesh
+var _bins := {}
+var _armour := ShaderMaterial.new()
+var _gauntlets := ShaderMaterial.new()
+var _random := RandomNumberGenerator.new()
+var _sparks: Array[Spark] = []
+var _next := 0
+var _run := 0.0
+var _boost_tick := 0.0
+
+
+class Spark:
+	var pos: Vector3
+	var velocity: Vector3
+	var time := 0.0
+	var radius := 0.0
+	var colour: Color
+	var gravity := 0.0
+
+
+func build(sim: RefCounted, scarf_index: int) -> void:
+	_sim = sim
+	_armour.shader = PAINT
+	_random.seed = 61138
+	var player_kit := Kit.new(1, false, Kit.SCARVES[posmod(scarf_index,Kit.SCARVES.size())])
+	var blue := Kit.new(1, false, Kit.CYAN)
+	var red := Kit.new(-1, false, Kit.ORANGE)
+	var pack := Kit.new(-1, true, Kit.MOSS)
+	for actor in sim.runners:
+		var kit := player_kit if actor.id == 0 else pack if actor.zombie else blue if actor.side == 1 else red
+		var rig := Rig.new()
+		add_child(rig)
+		rig.build(actor, kit)
+		_rigs.append(rig)
+	_build_hands(player_kit)
+	if sim.mode == "flag":
+		_build_flag(-1)
+		_build_flag(1)
+	# Bucket the pickup references once. This keeps update and draw costs
+	# bounded even over a course several kilometres long.
+	for star in sim.stars:
+		var key := floori(star.pos.z / CHUNK)
+		if not _bins.has(key):
+			_bins[key] = []
+		_bins[key].append(star)
+	var capacity := 1
+	for key in _bins:
+		var local_count := 0
+		for i in range(key, key + 7):
+			local_count += _bins.get(i,[]).size()
+		capacity = maxi(capacity, local_count)
+	_coins = _make_batch(Kit.coin(),_armour,capacity,false)
+	var motes := StandardMaterial3D.new()
+	motes.vertex_color_use_as_albedo = true
+	motes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
+	for i in SPARK_LIMIT:
+		_sparks.append(Spark.new())
+
+
+func _make_batch(mesh: Mesh, surface: Material, amount: int, colour: bool) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.mesh = mesh
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = colour
+	batch.instance_count = amount
+	batch.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	node.material_override = surface
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return batch
+
+
+func _build_hands(kit: Kit) -> void:
+	_gauntlets.shader = PAINT
+	_hands = Node3D.new()
+	add_child(_hands)
+	_hands.visible = false
+	for hand in [-1,1]:
+		var part := kit.make(_hands,&"glove",Vector3.ZERO,_gauntlets,hand)
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fists.append(part)
+
+
+func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
+	_hands.visible = first
+	if not first:
+		return
+	var p = _sim.player
+	# First-person runners can still see the activated boost on their cuffs.
+	var energized := Color.BLACK
+	if _sim.shield(p):
+		energized = Kit.CYAN
+	elif _sim.boosts.jump > 0 and p.air > .04:
+		energized = Color("7aff8d")
+	elif _sim.boosts.speed > 0 or p.rush > 0:
+		energized = Kit.LEMON
+	_gauntlets.set_shader_parameter("charge", energized * (.72 + .18*sin(_time*7.0)))
+	var viewport := camera.get_viewport().get_visible_rect().size
+	var aspect := clampf(viewport.aspect(),1.15,2.4)
+	var height := tan(deg_to_rad(camera.fov)*.5)
+	var scale_factor := height * .38
+	# Keep the full gauntlet closer than the collision radius. This prevents
+	# props from cutting through the glove when the camera brushes a wall.
+	_hands.global_transform = camera.global_transform.scaled_local(Vector3.ONE * .52)
+	_run = lerpf(_run, float(p.moving),1.0-exp(-dt*12.0))
+	var stride := sin(float(p.stride)) * _run
+	for k in 2:
+		var s := float(k*2-1)
+		var carry: bool = p.carry and k == 1
+		var pulse: float = stride*s if not carry else .08*stride*s
+		var fist := _fists[k]
+		var reach := .242 if carry else .267
+		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007
+		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse)
+		fist.rotation = Vector3(1.94+.10*pulse,s*.24,s*.31)
+		fist.scale = Vector3.ONE * scale_factor
+
+
+func _build_flag(side: int) -> void:
+	var flag := Node3D.new()
+	add_child(flag)
+	var g := ShapeBuilder.new()
+	var vertical := Vector3(PI*.5,0,0)
+	g.disc(Vector3(0,1.98,0),.060,3.98,Kit.SILVER,vertical,.22)
+	g.disc(Vector3(0,3.98,0),.148,.177,Kit.GOLD,vertical,.25,.25,8)
+	g.disc(Vector3(0,.655,0),.069,.678,Kit.NAVY,vertical)
+	for y in [2.4,3.83]:
+		g.disc(Vector3(0,y,0),.083,.076,Kit.GOLD,vertical)
+	var pole := MeshInstance3D.new()
+	pole.mesh = g.bake()
+	pole.material_override = _armour
+	flag.add_child(pole)
+	var fabric := ShaderMaterial.new()
+	fabric.shader = CLOTH
+	fabric.set_shader_parameter("tint", Kit.BLUE if side == 1 else Kit.RED)
+	fabric.set_shader_parameter("banner",true)
+	fabric.set_shader_parameter("phase",float(side))
+	var plane := PlaneMesh.new()
+	plane.orientation = PlaneMesh.FACE_Z
+	plane.size = Vector2(2.34,1.49)
+	plane.subdivide_width = 23
+	plane.subdivide_depth = 4
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = plane
+	cloth.material_override = fabric
+	cloth.extra_cull_margin = .5
+	cloth.position = Vector3(1.18,3.116,0)
+	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	flag.add_child(cloth)
+	_flags.append({"node":flag,"fabric":fabric,"side":side})
+
+
+func _update_flags(camera: Camera3D, first: bool) -> void:
+	for data in _flags:
+		var flag: Node3D = data.node
+		data.fabric.set_shader_parameter("time",_time)
+		var owner = _sim.carrier(-data.side)
+		if owner == null:
+			var p := Vector3(0,0,_sim.track.base_z * data.side)
+			var dx: Vector3 = p - _sim.player.pos
+			var out := camera.global_basis.z
+			var behind := out.dot(dx)
+			var dist: float = camera.global_position.distance_to(_sim.player.pos)
+			flag.visible = first or behind < 0 or behind > dist or (dx - out*behind).length() > 2.85
+			flag.global_transform = Transform3D(Basis(Vector3.UP, PI if data.side == 1 else 0.0),p)
+		elif owner.id == 0 and first:
+			# The held baton sits just outside the clear central view. Its
+			# trailing pennant uses the team colour and lightning emblem.
+			var hand := _fists[1]
+			var grip := hand.global_transform * Vector3(0,-.303,-.028)
+			var height := tan(deg_to_rad(camera.fov)*.5)
+			var basis := camera.global_basis.rotated(camera.global_basis.z,-.113)
+			var size := Vector3(.052,.071,.061) * height
+			flag.visible = true
+			flag.global_transform = Transform3D(basis.scaled_local(size),grip - basis.y*size.y*.65)
+		else:
+			var rig := _rigs[owner.id]
+			flag.visible = rig.visible
+			var basis := rig.global_basis.rotated(rig.global_basis.z,-.143).rotated(rig.global_basis.x,-.063)
+			var size := Vector3.ONE * .665
+			var pos := rig.grip.global_position - basis.y * size.y * .65
+			flag.global_transform = Transform3D(basis.scaled_local(size), pos)
+
+
+func _update_coins(camera: Camera3D) -> void:
+	var lens := camera.global_position
+	var key := floori(lens.z/CHUNK)
+	var n := 0
+	for k in range(key-3,key+4):
+		if not _bins.has(k):
+			continue
+		for coin in _bins[k]:
+			if coin.taken:
+				continue
+			var p: Vector3 = coin.pos
+			var d2 := lens.distance_squared_to(p)
+			if d2 > 140.0*140.0:
+				continue
+			var phase := p.z*.51+p.x*.18
+			p.y += .138*sin(_time*3.6+phase)
+			var scale_factor := (1.51 if coin.bonus else 1.0) * (1.0-smoothstep(120.0,140.0,sqrt(d2)))
+			var basis := Basis.from_euler(Vector3(.11*sin(_time*3.0+phase),_time*2.35+phase,.09))
+			_coins.set_instance_transform(n,Transform3D(basis.scaled(Vector3.ONE*scale_factor),p))
+			n += 1
+	_coins.visible_instance_count = n
+
+
+func _spawn(pos: Vector3, velocity: Vector3, lifetime: float, size: float, tint: Color, gravity: float) -> void:
+	var spark := _sparks[_next]
+	_next = (_next+1)%SPARK_LIMIT
+	spark.pos = pos
+	spark.velocity = velocity
+	spark.radius = size
+	spark.time = lifetime
+	spark.colour = tint
+	spark.gravity = gravity
+
+
+func burst(actor, count: int) -> void:
+	if actor == null or _sparks.is_empty():
+		return
+	for i in mini(count,SPARK_LIMIT):
+		var angle := _random.randf()*TAU
+		var spread := 1.0+_random.randf()*4.1
+		var push := Vector3(cos(angle)*spread, _random.randf()*7.8, sin(angle)*spread)
+		var tint := Kit.GOLD if i%3 else Kit.ICE
+		if count > 15 and i%2:
+			tint = Kit.CYAN if actor.side == 1 else Kit.RED
+		_spawn(actor.pos + Vector3.UP*.88,push,.42+_random.randf()*.34,.078+_random.randf()*.083,tint,16.0)
+
+
+func _trail(rig: Rig) -> void:
+	var actor = rig.runner
+	var player: bool = actor.side == 1
+	var speed: bool = actor.rush > 0 or actor.dash > 0 or (player and _sim.boosts.speed > 0 and actor.moving)
+	var jump: bool = player and actor.air > .1 and _sim.boosts.jump > 0
+	if not speed and not jump and not rig.step:
+		return
+	var offset := rig.global_basis.z*.21 if rig.visible else Vector3.ZERO
+	var p: Vector3 = actor.pos + offset
+	var tint := Kit.LEMON if speed else Color("83ffad") if jump else Color("fff3d4")
+	for i in 3:
+		var push := Vector3(_random.randf()-.5,_random.randf(),_random.randf()-.5)
+		var pos := p + Vector3(_random.randf()*.56-.28,.12,0)
+		if speed or jump:
+			pos.y += .54*_random.randf()
+			_spawn(pos, push*2.2,.23,.087,tint,7.0)
+		else:
+			_spawn(pos,push*1.6,.19,.073,tint,2.0)
+
+
+func _update_effects(dt: float) -> void:
+	var n := 0
+	for spark in _sparks:
+		if spark.time <= 0.0:
+			continue
+		spark.time -= dt
+		spark.velocity.y -= dt * spark.gravity
+		spark.pos += spark.velocity*dt
+		var size := spark.radius * minf(1.0,maxf(0.0,spark.time)*6.66)
+		var basis := Basis(Vector3(1,1,1).normalized(),_time*6.0+n)
+		_sparkles.set_instance_transform(n,Transform3D(basis.scaled(Vector3.ONE*size),spark.pos))
+		_sparkles.set_instance_color(n,spark.colour)
+		n += 1
+	_sparkles.visible_instance_count = n
+
+
+func update(dt: float, camera: Camera3D, first_person: bool) -> void:
+	_time += dt
+	_boost_tick -= dt
+	for rig in _rigs:
+		rig.pose(dt,_time,_sim,camera,first_person)
+		if rig.visible and (rig.step or _boost_tick <= 0.0):
+			_trail(rig)
+	if _boost_tick <= 0.0:
+		_boost_tick = .029
+	_position_hands(dt,camera,first_person)
+	_update_flags(camera,first_person)
+	_update_coins(camera)
+	_update_effects(dt)

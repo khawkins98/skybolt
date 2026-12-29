@@ -1,0 +1,73 @@
+# Desktop iteration log
+
+Skybolt lives in the separate repository at `/home/khawkins/orca/workspaces/lucian-learning/skybolt`. Work here for the native edition. The older browser game and the separate learning workspace are independent. The learning design skill is at `../capture-the-flag/.agents/skills/design-learning-missions/SKILL.md`. The user journey skill is at `~/.agents/skills/evaluate-user-journeys/SKILL.md`.
+
+## Baseline · 29 December 2026
+
+The original browser prototype has a much smaller world. The native Godot game now has 1.6 km between flags, a 3.6 km chase, 8 or 18 seeded districts, third and first person, four-a-side bots and an untimed solo trip on either map. Try world 1248 for the opening castle, village, cliffs, maze and cave. The classroom has 180 questions. The 12 announcer clips are generated voice performances. Reading a puzzle aloud depends on a system voice.
+
+### First simulated journeys
+
+Fresh participants used only the game screen, mouse and keyboard on isolated Linux displays with new saves. No children or family members took part. These are observations of task completion, with no measure of actual enjoyment, confidence or learning.
+
+- A new blue runner started a team game, found V, entered the classroom, switched to Year 4 and deliberately missed the thousands question. A repeated Hint hid the clue. Example helped them reach 4,000. They resumed in first person with 45 seconds of speed, but a zero coin counter looked inconsistent with the earned five coins. The last control label was cut off. Evidence in the initial session is in /tmp/play-01.jpg through play-17.jpg.
+- A simulated parent selected the long course, changed world 8914 to 1519 and explored without the chase. They steered around an obstacle, discovered Sapphire Keep, used M to return to Prism Peaks and banked 17 coins. The lobby label left the current mode ambiguous. The first map tile returned them to the district centre, requiring a manual trip back to the opening pads. Evidence is in /tmp/explorer-01.jpg through explorer-25.jpg.
+- Fixes keep the hint visible, separate saved and run coins, show XP, fit the pause label and describe Free roam explicitly. District 01 returns to the starting point. Further regression checks found that a subject double-click could submit an answer, M in Pause did nothing, and holding W through the classroom left the runner stopped. The new input handlers cover these transitions and keep jump and dash from carrying over.
+- The full simulation tested 12 layouts and three complete matches. World 1248 reached the first flag in 94.5 simulated seconds and Blue won 2–0 after 353.8 seconds. In 8127 the idle player's team lost 1–2. The world 9999 race finished after 213.4 seconds. All 159,050 simulation checks passed. The scratch-profile test passed 940 integration checks including all subjects, rewards, support labels, menu recovery and travel. The earlier browser suite passed all 18 tests.
+- Streaming trials kept at most five districts in memory and reproduced the same scenery on return. Software-rendered jump tests cleared three cave lanes. The tour cuts between locations and uses 24 fixed steps per second, with announcer clips and the game soundtrack mixed afterwards. It shows an earlier lobby label and some landmarks before the final polish. This recording does not measure real-time frame rate.
+
+### Packaged playtest and skills
+
+The EL4CTEO helper checked the installed Godot API, project settings, three export presets and template version. Its GDScript checker compiled 17 scripts cleanly. The startup test ran for 120 frames with no errors. Both local SceneTree suites passed through its script runner.
+
+I extracted the Linux release on a private X11 display. Double-clicking Maths left all three answers unselected. A wrong answer followed by Hint kept the clue on screen. Solving the question and resuming in first person with W held moved the player with 45 seconds of Speed and Bank 5. M opened the map from pause. In world 1519, Free roam explicitly described the absence of rivals and zombies. After visiting Sapphire Keep, map tile 01 returned the runner to the opening pads in Prism Peaks. Finishing banked six coins. Restarting the process showed 11 coins, 35 XP and the Year 4 retry in the locker. The restart test revealed a pluralisation error for a single puzzle. The final package includes the corrected labels and a regression check. Reopening the locker in the final Linux executable showed “1 puzzle” and the saved 11 coins. Zombie Run displayed the live chase camera on Prism Peaks.
+
+The game was rendered on Linux using software OpenGL. Archive inspection confirms the desktop processors and packed game files. Windows and macOS have yet to be run on their target systems. No publisher credentials or notarization were used.
+
+## Running checks here
+
+The Codex user skills directory has the 23 EL4CTEO Godot skills v2.1.0 at revision 94f4bc909ae102d491c8e20521fccd480fdff365. Begin with `godot-core`. The engine and templates are 4.8.stable. The skill helper recognises the engine through GODOT_EXE. Project-owned SceneTree suites run via the script command. The optional GdUnit test runner expects a separate framework.
+
+```bash
+cd /home/khawkins/orca/workspaces/lucian-learning/skybolt
+export GODOT_EXE="$HOME/.local/bin/skybolt-godot"
+skills="$HOME/.agents/skills"
+(
+  cd godot
+  export XDG_DATA_HOME="$(mktemp -d /tmp/skybolt-qa-XXXXXX)"
+  python3 "$skills/godot-core/scripts/project_inspect.py"
+  python3 "$skills/godot-gdscript/scripts/gd_check.py"
+  python3 "$skills/godot-core/scripts/run_godot.py" smoke --frames 120
+  python3 "$skills/godot-core/scripts/run_godot.py" script tests/journey_test.gd
+  python3 "$skills/godot-core/scripts/run_godot.py" script tests/match_test.gd -- --full
+)
+npm test
+GODOT="$GODOT_EXE" tools/build-native.sh
+python3 tools/check-packages.py
+```
+
+Use a subshell for the isolated display. The display helper changes XDG_DATA_HOME, which hides export templates until the subshell exits. Use an unused display for each participant. Replace 86 if another test is using it.
+
+```bash
+(
+  source ~/.local/opt/skybolt/display 86
+  if ! xdotool getdisplaygeometry >/dev/null 2>&1; then
+    mkdir -p /tmp/sb8
+    test -e /tmp/sb8/xkbcomp || ln -s "$HOME/.local/opt/skybolt/x11/usr/bin/xkbcomp" /tmp/sb8/xkbcomp
+    ~/.local/opt/skybolt/SkyX :86 -nolisten tcp -screen 0 1440x810x24 -noreset >/tmp/skybolt-x86.log 2>&1 &
+    sleep 1
+  fi
+  export XDG_DATA_HOME="$(mktemp -d /tmp/skybolt-play-XXXXXX)"
+  build/linux/Skybolt.x86_64 --display-driver x11 --audio-driver Dummy --resolution 1440x810 --position 0,0
+)
+```
+
+Use another shell with `source ~/.local/opt/skybolt/display 86` and `xdotool windowfocus "$(xdotool search --name Skybolt | head -1)"`. Capture with `~/.local/opt/skybolt/snap /tmp/trial.jpg` and inspect the image. Software graphics can take a second or more per frame. Use a fresh agent with a goal and visible starting state for a new journey. Record their first attempt before diagnosis. Check fixes in the exported game as well as in tests. No network service is needed.
+
+## Ideas for the next playtests
+
+Try a first hand-off, a race recovery, finding another way around a maze, returning to a supported topic, playing entirely by keyboard and recovering after a distraction. Use actual observations to decide what to improve. Distinguish an assisted retest from a new participant. Consider whether lengthy routes need more opportunities to stop and resume. Check colour cues, camera motion, bot behaviour and the availability of reading support. The family has yet to try this version. Tests on Windows, macOS and real graphics hardware remain valuable.
+
+## Later passes
+
+Append a dated entry for each actual pass with the goal, observations, change, recheck, build status and remaining uncertainties.

@@ -1,0 +1,42 @@
+"""Check CPU types and embedded game content for the three Skybolt desktop releases."""
+from pathlib import Path
+from struct import unpack_from
+from zipfile import ZipFile
+
+BUILD = Path(__file__).resolve().parents[1] / "build"
+
+
+def verify(target):
+    with ZipFile(BUILD / f"Skybolt-{target}.zip") as archive:
+        assert archive.testzip() is None, target
+        assert {"credits.txt", "Play guide.txt"}.issubset(archive.namelist()), target
+        if target == "macOS":
+            prefix = "Skybolt Island Rush.app/Contents/"
+            exe = archive.read(prefix + "MacOS/Skybolt Island Rush")
+            magic, count = unpack_from(">2I", exe)
+            assert magic == 0xCAFEBABE and count == 2, target
+            arches = {unpack_from(">I", exe, 8 + 20 * i)[0] for i in range(count)}
+            assert arches == {0x0100000C, 0x01000007}, target  # Apple silicon and Intel
+            pack = archive.read(prefix + "Resources/Skybolt Island Rush.pck")
+        else:
+            if target == "Windows":
+                exe = archive.read("Skybolt.exe")
+                header = unpack_from("<I", exe, 0x3C)[0]
+                assert exe[header:header + 6] == b"PE\0\0\x64\x86", target
+            else:
+                exe = archive.read("Skybolt.x86_64")
+                assert exe.startswith(b"\x7fELF\x02") and unpack_from("<H", exe, 18)[0] == 62, target
+            assert exe[-4:] == b"GDPC", target
+            size = unpack_from("<Q", exe, len(exe) - 12)[0]
+            pack = exe[-size - 12:-12]
+        assert pack[:4] == b"GDPC" and unpack_from("<2I", pack, 8) == (4, 8), target
+        for path in (b"assets/bank.json", b"main.gdc", b"journal.gdc", b"actors.gdc",
+                     b"world.gdc", b"match.gdc", b"audio/welcome.mp3", b"assets/hero.webp"):
+            assert path in pack, (target, path)
+        assert b"tests/" not in pack, target
+        print(f"{target} passed. Godot 4.8 game pack is {len(pack):,} bytes.")
+
+
+if __name__ == "__main__":
+    for platform in ("Linux", "Windows", "macOS"):
+        verify(platform)

@@ -1,8 +1,29 @@
 # Skybolt • Island Rush
 
-Skybolt is a local, single-player 3D game for a keyboard and mouse. Lucian plays a blue courier in two short, replayable island games. The other seven characters are controlled by the game. There are no accounts, adverts, online opponents or purchases.
+Skybolt is a local 3D game for Lucian, age nine. Play on a keyboard and mouse with computer teammates and opponents. There are no accounts, adverts, online opponents or purchases.
 
-## Play
+## Desktop edition · Godot 4.8
+
+Read the [desktop play guide](docs/desktop.md) for a gentle first trip, controls and rules. The 4v4 flag course spans 1.6 km between bases. Zombie Run covers 3.6 km through 18 districts. Generate a world or return by number. Choose Free roam to explore without rivals. Use **V** to switch first and third person, **E** to pause for a puzzle and **M** for the map.
+
+Open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press F5. The project includes its question bank and assets. To build releases from source use the matching 4.8 stable export templates, Bash, Node 22.18+ and Python 3. Set GODOT to the editor executable if it is not called godot.
+
+```sh
+godot --headless --path godot --import
+godot --headless --path godot --script tests/journey_test.gd
+godot --headless --path godot --script tests/match_test.gd -- --full
+GODOT=godot ./tools/build-native.sh
+```
+
+The build script refreshes the 180 questions and shared art and audio from the original source files, then writes Windows x64, universal macOS and Linux x64 ZIPs to build/. The desktop game needs no Node installation. The local packages are development builds without a verified publisher identity. See the [iteration log](docs/overnight.md) for test results and [learning guide](docs/learning.md) for topics and answer keys.
+
+[Track generation](godot/track.gd) supplies the same geometry to the [simulation](godot/match.gd) and [streamed scenery](godot/world.gd). [Runners](godot/actors.gd) use animated rigs and first-person gloves. The [desktop controller](godot/main.gd) connects the world, [menus](godot/overlay.gd) and [learning journal](godot/journal.gd).
+
+## Earlier browser edition
+
+The remaining sections describe the separate, smaller browser game. Its worlds, durations and saves differ from the desktop edition.
+
+### Play
 
 Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleration. You can copy that one file to a PC or Mac. The release archive includes it alongside the source. When building from Git, use the commands below to generate it in `dist/`.
 
@@ -30,7 +51,7 @@ Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleratio
 
 **Rookie mode** starts on. It keeps you on the islands, slows rivals and protects your first flag delivery. You can turn it off in Settings. Auto-turn points the camera towards your next destination after a flag pickup or score. Turn it off separately for manual camera control. If rendering is slow, disable High detail.
 
-## For grown-ups
+### For grown-ups
 
 The [classroom guide](docs/learning.md) explains the 180 questions and the answer key. England’s Years 3 and 4 provide the topic guide. Switch years freely and use the topic menu above the answers to focus on one skill. Auto introduces related problems together, offers a neighbouring problem after a retry and revisits supported answers after other questions.
 
@@ -44,7 +65,7 @@ Boost time stops while you think. Unused seconds carry over between completed ro
 
 Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The built-in announcer and instrumental music are generated recordings that play offline. The optional **Listen** button uses browser speech synthesis when available. Voice availability and pronunciation depend on the device. Some systems need a downloaded voice or a connection for this feature.
 
-## Develop
+### Develop
 
 Use Node.js 22.18 or later and npm. From this repository run
 
@@ -64,7 +85,7 @@ npm run test:browser
 
 Browser checks use headless Chromium and require its operating system dependencies. They write screenshots to `test-results/`. They check the portable file offline, walk the menus and sample both games, then replay complete rounds with fixed time steps and selected rendered frames. The unit tests use the real arena collision geometry. Builds generate `dist/index.html` with its assets, as well as a self-contained `dist/Skybolt.html`.
 
-## Code map
+### Code map
 
 - [Match rules and bot steering](src/match.ts) run in fixed simulation steps. Bots choose a role, a lane and a target, then react to threats and other runners.
 - [Engine and controls](src/engine.ts) handle cameras, keyboard and mouse input, and the HUD.

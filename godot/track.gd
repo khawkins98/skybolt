@@ -1,0 +1,325 @@
+extends RefCounted
+
+## Metres, with up along y. The renderer and simulation consume the same geometry.
+const VOID := -100.0
+const SIDE_LANE := 52.0
+const PAD_RADIUS := 2.4
+const THEMES := {
+	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
+	"village": ["Lantern Village", "Millstream", "Bell Harbour"],
+	"maze": ["The Turning Maze", "Mirror Labyrinth", "Garden Maze"],
+	"canyon": ["Copper Canyon", "Redstone Gorge", "Falcon Bluff"],
+	"forest": ["Dawnwood", "Emerald Forest", "Mosswood"],
+	"cave": ["Echo Cavern", "Moonlit Grotto", "Starfall Caves"],
+	"crystal": ["Prism Peaks", "Crystal Hollow", "Quartz Reach"],
+	"snow": ["Snowcap Ridge", "Glacier Pass", "Frost Summit"]
+}
+
+var base_z := 800.0
+var race_length := 3600.0
+var checkpoint_spacing := 200.0
+var mode: String
+var variant: int
+var zones: Array[Dictionary] = []
+var surfaces: Array[Dictionary] = []
+var blocks: Array[Dictionary] = []
+var pads: Array[Dictionary] = []
+var pickups: Array[Dictionary] = []
+var classroom := Vector3.INF
+var _rng := RandomNumberGenerator.new()
+var _elevations := PackedFloat32Array()
+var _bins: Dictionary = {}
+var _pad_bins: Dictionary = {}
+var _star_bins: Dictionary = {}
+
+func _init(game_mode: String = "flag", layout: int = 0) -> void:
+	mode = game_mode
+	variant = layout
+	_rng.seed = layout
+	_zones()
+	if mode == "flag":
+		_build_islands()
+	else:
+		_build_race()
+
+func _zones() -> void:
+	var bag: Array = []
+	var visits := {}
+	for i in range(8 if mode == "flag" else 18):
+		var z := (base_z if mode == "flag" else 0.0) - 100.0 - i * checkpoint_spacing
+		var kind: String
+		if mode == "flag" and (i == 0 or i == 7):
+			kind = "castle"
+		else:
+			if bag.is_empty():
+				bag = THEMES.keys()
+				if mode == "flag":
+					bag.erase("castle")
+					# Keep every core destination. Two additional biomes vary by seed.
+					bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0,2)])
+			var choice := _rng.randi_range(0, bag.size()-1)
+			if not zones.is_empty() and zones.back().kind == bag[choice]:
+				choice = (choice+1) % bag.size()
+			kind = bag.pop_at(choice)
+		var visit := int(visits.get(kind, 0))
+		visits[kind] = visit + 1
+		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
+
+func zone_index(z: float) -> int:
+	var distance := (base_z if mode == "flag" else 0.0) - z
+	return clampi(floori(distance / checkpoint_spacing), 0, zones.size()-1)
+
+func zone_kind(z: float) -> String:
+	return zones[zone_index(z)].kind
+
+func zone_at(z: float) -> String:
+	return zones[zone_index(z)].name
+
+func height_at(x: float, z: float) -> float:
+	var ax := absf(x)
+	if mode == "run":
+		if z > 10 or z < -race_length - 15.0 or ax > 42:
+			return VOID
+		var district := fposmod(-z, 200.0)
+		if ax > 14 and (district < 40 or district > 160):
+			return VOID
+		if z >= 0 or z <= -race_length:
+			return 0.0
+		var section := floori(-z / 40.0)
+		return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
+	if ax > 72 or absf(z) > base_z + 16:
+		return VOID
+	var i := zone_index(z)
+	var offset := z - float(zones[i].z)
+	if absf(offset) <= 70 or absf(z) >= base_z - 30:
+		return _elevations[i]
+	if ax > 6 and absf(ax - SIDE_LANE) > 4.5:
+		return VOID
+	var adjacent := i - 1 if offset > 0 else i + 1
+	return lerpf(_elevations[i], _elevations[adjacent], (absf(offset) - 70.0) / 60.0)
+
+func ground(x: float, z: float) -> Vector3:
+	return Vector3(x, height_at(x,z), z)
+
+func safe_point(z: float) -> Vector3:
+	# A checkpoint, map warp or fall recovery must never drop the player inside a hurdle.
+	var target := clampf(z, -base_z, base_z) if mode == "flag" else clampf(z, -race_length, 0)
+	for offset in [0, 3, -3, 5, -5]:
+		var clear := true
+		for b in around(target + offset):
+			if absf(b.x) < b.w*0.5 + 0.5 and absf(target + offset - b.z) < b.d*0.5 + 0.5:
+				clear = false
+				break
+		if clear:
+			return ground(0,target + offset)
+	return ground(0,target)
+
+func _surface(x: float, z: float, w: float, d: float, kind: String) -> void:
+	surfaces.append({
+		"x": x, "z": z, "w": w, "d": d,
+		"y0": height_at(x, z - d * 0.5), "y1": height_at(x, z + d * 0.5),
+		"kind": kind
+	})
+
+func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> void:
+	for i in range(floori((z - radius) / 8.0), floori((z + radius) / 8.0) + 1):
+		if not bins.has(i):
+			bins[i] = []
+		bins[i].append(entry)
+
+func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> void:
+	var b := {"x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
+	blocks.append(b)
+	_index(_bins, z, d * 0.5 + 0.5, b)
+
+func around(z: float) -> Array:
+	return _bins.get(floori(z / 8.0), [])
+
+func pads_near(z: float) -> Array:
+	return _pad_bins.get(floori(z / 8.0), [])
+
+func stars_near(z: float) -> Array:
+	return _star_bins.get(floori(z / 8.0), [])
+
+func _pad(x: float, z: float, kind: String) -> void:
+	var p := {"x": x, "y": height_at(x, z), "z": z, "kind": kind}
+	pads.append(p)
+	_index(_pad_bins, z, PAD_RADIUS, p)
+	if kind == "classroom" and classroom == Vector3.INF:
+		classroom = ground(x,z)
+
+func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15) -> void:
+	var p := {"pos": ground(x,z) + Vector3.UP * lift, "bonus": bonus, "taken": false, "id": pickups.size()}
+	pickups.append(p)
+	_index(_star_bins, z, 2.0, p)
+
+func _build_islands() -> void:
+	for i in range(8):
+		_elevations.push_back(0.0 if i == 0 or i == 7 else _rng.randi_range(-6,12))
+	_pad(-9,791,"classroom")
+	for i in range(8):
+		var z: float = zones[i].z
+		var home := i == 0 or i == 7
+		var side := signf(z)
+		_surface(0,z + (23*side if home else 0),144,186 if home else 140,"turf")
+		if i < 7:
+			for lane in [0,-52,52]:
+				_surface(lane,z-100,12 if lane == 0 else 9,60,"bridge")
+		if home:
+			for f in [-1,1]:
+				_block(f*10,side*812,8,8,20,"tower")
+				_block(f*56,side*812,8,8,20,"tower")
+				_block(f*7,side*758,3,3,17,"tower")
+				_block(f*14,side*758,12,2,7,"bastion")
+				for tree in [Vector2(11,786),Vector2(14,784),Vector2(21,785),Vector2(11,770),Vector2(21,772),Vector2(23,768)]:
+					_block(f*tree.x,side*tree.y,1.5,1.5,8+int(tree.x)%5,"tree")
+				_block(f*27,side*780,8,8,13,"tower")
+				_block(f*43,side*786,7,5,1.3,"hedge")
+				_block(f*16,side*773,4,3,1.5,"crate")
+				for x in [9,18,27,36,45]:
+					_star(f*x,side*796)
+				_pad(f*52,side*790,"speed")
+			for x in [-52,0,52]:
+				_star(x,side*780)
+				_star(x,side*770)
+		_pad(-8,z+5,"classroom")
+		# Open transverse streets give players and bots room to switch bridges.
+		for f in [-1,1]:
+			for x in [10,20,30,40]:
+				_star(f*x,z)
+			_pad(52*f,z,"speed")
+			_build_poi(32*f,z,40,120,zones[i].kind)
+			for offset in [-54,-26,0,26,54]:
+				_block(f*_rng.randf_range(61,68),z+offset,1.6,1.6,9,"tree")
+			for offset in [-40,40]:
+				_star(f*60,z+offset,true)
+		var opening := _rng.randi_range(-1,1)
+		for f in [-1,1]:
+			_block(opening*2.6*f,z+34*f,7.6,1.8,1.32,"hurdle")
+			_star(0,z+34*f,true,2.5)
+			_pad(0,z+58*f,"speed")
+			_pad(52*f,z+60*f,"jump")
+		# Strings of coins mark both edges of the long bridges.
+		for x in [-52,0,52]:
+			for offset in [-66,-48,-22,-11,11,22,48,66]:
+				_star(x,z+offset)
+			if i < 7:
+				for offset in [78,89,100,111,122]:
+					_star(x,z-offset,offset == 100 and x != 0)
+
+func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, kind: String) -> void:
+	var race := mode == "run"
+	var f := signf(centre_x)
+	var extent := 7.0 if race else 14.0
+	if kind == "maze":
+		# Four recursive quadrants surrounding the open cross street.
+		for s in [-1,1]:
+			_divide(centre_x,centre_z + s*depth*0.25,width-4,depth*0.5-12)
+		return
+	for sign_z in [-1,1]:
+		for row in range(3):
+			var z: float = centre_z+sign_z*(14+row*17+_rng.randf_range(-2,2))
+			for j in [-1,1]:
+				var x: float = centre_x + j*(extent - _rng.randf_range(0,2))
+				if kind == "castle":
+					if row == 1:
+						_block(x,z,4,2,1.4,"hedge")
+					else:
+						_block(x,z,6,6,_rng.randi_range(9,17),"tower")
+				elif kind == "village":
+					_block(x,z,7,7,_rng.randi_range(5,9),"house")
+				elif kind == "forest" or kind == "snow":
+					for n in [-1,1]:
+						_block(x + n*_rng.randf_range(1.0,3.0),z+3*n,1.6,1.6,_rng.randi_range(7,13),"tree")
+				else:
+					var height := _rng.randi_range(8,19)
+					if kind == "canyon" and row == 0 and sign_z == 1 and j == -f:
+						height = 23  # Paired stone piers for the natural arch.
+					_block(x,z,6,15,height,"wall")
+			if not race:
+				_star(centre_x,z,row == 1)
+
+func _divide(x: float,z: float,w: float,d: float) -> void:
+	# Recursive division. Each new wall has a real, reachable doorway.
+	if w < 15 and d < 15:
+		if _rng.randf() < 0.3:
+			_star(x,z,true)
+		return
+	var f := 1.0 if _rng.randi() % 2 == 0 else -1.0
+	if w > d:
+		_block(x,z+3.0*f,1.6,d-6.0,4.0,"wall")
+		_divide(x-w*0.25,z,w*0.5,d)
+		_divide(x+w*0.25,z,w*0.5,d)
+	else:
+		_block(x+3.0*f,z,w-6.0,1.6,4.0,"wall")
+		_divide(x,z-d*0.25,w,d*0.5)
+		_divide(x,z+d*0.25,w,d*0.5)
+
+func _build_race() -> void:
+	# Four sampled elevations per district. Keep checkpoints perfectly flat.
+	_elevations.push_back(0.0)
+	for district in range(18):
+		_elevations.push_back(_rng.randi_range(-6,9))
+		_elevations.push_back(_rng.randi_range(0,6))
+		_elevations.push_back(_rng.randi_range(-5,7))
+		_elevations.push_back(_rng.randi_range(-3,6))
+		_elevations.push_back(0.0)
+	_surface(0,5,28,10,"road")
+	_pad(-7,1,"classroom")
+	for district in range(18):
+		var start := district * 200
+		if district > 0:
+			_pad(-11,-start-9,"classroom")
+		for section in range(5):
+			var z := -start-20-section*40
+			_surface(0,z,28,40,"road")
+			if section in [1,2,3]:
+				for lane in [-28,28]:
+					_surface(lane,z,28,40,"road")
+		for lane in [-28,28]:
+			_build_poi(lane,-start-100,28,112,zones[district].kind)
+			if zones[district].kind == "maze":
+				# Preserve a clear exit through the transverse street. Collectibles
+				# inside the maze are already in the centres of leaf rooms.
+				_pad(lane,-start-100,"speed")
+				continue
+			_pad(lane,-start-70,"speed")
+			_pad(lane,-start-129,"jump")
+			for offset in [54,83,100,116,146]:
+				_star(lane,-start-offset,offset == 100)
+		_race_line(start,district)
+	_surface(0,-race_length-7.5,28,15,"road")
+
+func _race_line(start: int,district: int) -> void:
+	var mirror := 1 if (variant + district) % 2 == 0 else -1
+	_pad(mirror*5,-start-8,"speed")
+	_pad(-mirror*5,-start-107,"jump")
+	_star(0,-start-5)
+	# Coin route can move at most two lanes per row. Any other blocked lane can be vaulted.
+	var path := 2
+	for row in range(7):
+		var z := -start-21-26*row
+		var previous := path
+		path = _rng.randi_range(maxi(0,path-2),mini(4,path+2))
+		if row == 0 and district == 0:
+			path = 1
+		var gaps := [path]
+		var free_lanes := 3 if district < 3 else 2
+		while gaps.size() < free_lanes:
+			var lane := _rng.randi_range(0,4)
+			if lane not in gaps and (row > 0 or district > 0 or lane != 2):
+				gaps.append(lane)
+		var bonus := row == 2 or row == 5
+		for lane in range(5):
+			var x := (lane - 2) * 5.0 * mirror
+			if lane not in gaps:
+				var kind: String = ["crate","hedge","hurdle"][(district + row) % 3]
+				_block(x,z,4.65,2.1,1.32 if kind == "crate" else 1.15,kind)
+				if bonus:
+					_star(x,z,true,2.6)
+					bonus = false
+		if row > 0:
+			_star((0.5*(previous + path)-2) * 5.0 * mirror,z+13)
+		_star((path-2) * 5.0 * mirror,z)
+	_star((path-2)*2.5*mirror,-start-188)
+	_star(0,-start-196)

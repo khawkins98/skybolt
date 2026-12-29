@@ -1,0 +1,26 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 charge : source_color = vec3(0.0);
+uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+
+void fragment() {
+	// Dither occluders without sorting the overlapping parts of a moving rig.
+	if (opacity < 0.999 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(.06711, .00584)))) > opacity) {
+		discard;
+	}
+	vec3 pigment = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = pigment;
+	ROUGHNESS = UV.x;
+	METALLIC = UV.x < .25 ? .20 : .04;
+	EMISSION = pigment * UV.y;
+	// Thin cool edge on the ceramic armour, strongest on the glossy visor.
+	float rim = pow(1.0 - max(0.0, dot(NORMAL, VIEW)), 3.5);
+	EMISSION += vec3(.08,.27,.54) * rim * (0.62 - UV.x);
+	EMISSION += charge * (.12 + rim * 1.6);
+	if (UV.x < .165) {
+		// Visor glass reflects a pale sky along its upper edge.
+		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+		EMISSION += vec3(.016,.054,.107) * smoothstep(.12,.52,ray.y);
+	}
+}
