@@ -1,6 +1,6 @@
 # Skybolt audio
 
-The files in `public/audio/` were made for this game using OpenAI Sound. The announcer is a generated VoiceCaster performance. All twelve calls come from one studio-style read. Each was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
+The files in `public/audio/` were made for this game. The first twelve announcer calls come from one OpenAI Sound studio-style read; the last three feedback clips were rendered locally on macOS. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
 
 | File | Seconds | Spoken line |
 |---|---:|---|
@@ -42,7 +42,7 @@ The six **Sound it out** MP3s in [godot/assets/blends](../godot/assets/blends/) 
 
 The original twelve announcer calls and 198 question recordings were made with OpenAI Sound (and vary slightly across takes). Later feedback lines (`good_job.mp3`, `awesome.mp3`, `try_again.mp3`) were produced locally on macOS so every future Gemini session can add supportive lines offline with zero external API keys:
 
-1. **Audition voices** — list installed voices with `say -v '?' | grep -iE 'en_GB|en_US'`. On this machine `Samantha` (`en_US`) sounded warmest and least robotic at `-r 185`; always render a test line across 2–3 voices and listen by ear before committing.
+1. **Audition voices:** list installed voices with `say -v '?' | grep -iE 'en_GB|en_US'`. On this machine `Samantha` (`en_US`) sounded warmest and least robotic at `-r 185`; always render a test line across 2 to 3 voices and listen by ear before committing.
 2. **Render & master to match existing clips** (48 kHz mono MP3, 128 kbps, ~−16 LUFS, trimmed silence, gentle fade-in):
    ```sh
    say -v "Samantha" -r 185 -o raw.aiff "Good job! You got it!"
@@ -51,8 +51,8 @@ The original twelve announcer calls and 198 question recordings were made with O
      -b:a 128k public/audio/good_job.mp3
    ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/good_job.mp3
    ```
-3. **Verify by ear & sync** — listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
-4. **Musical chimes & chaining** — [sound.gd](../godot/sound.gd) synthesizes warm harmonic chimes (`chime()`) at runtime for `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
+3. **Verify by ear & sync:** listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
+4. **Synthesized SFX, chimes & chaining:** [sound.gd](../godot/sound.gd) synthesizes sweep effects (`click`, `star`, `tag`, `dash`, `jumpFX`, `splash`, plus Capture the Flag `bolt` and `shock` cues) and warm harmonic chimes (`chime()`) at runtime for `cloak`, `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
    - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
    - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
 

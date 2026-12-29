@@ -6,7 +6,7 @@ Skybolt is a local 3D game for Lucian, age nine. Play with a keyboard and mouse 
 
 Follow the [desktop play guide](docs/desktop.md) to start an extracted build, or open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press **F5**. The project includes its questions and assets. The Windows and Mac builds have no verified publisher identity. The play guide covers the platform details and controls.
 
-For a gentle first round, choose **Zombie Run**, open the world menu, switch on **Free roam** and choose **Explore**. Press **V** to switch cameras, **M** for the map and **E** to enter the classroom. The full chase covers 3.6 km through 18 districts. In **Capture the Flag**, two teams of four compete between bases 1.6 km apart.
+For a gentle first round, choose **Zombie Run**, open the world menu, switch on **Free roam** and choose **Explore**. Press **V** to switch cameras, **M** for the map and **E** to enter the classroom. The full chase covers 3.6 km through 18 districts. In **Capture the Flag**, two teams of four clash across four floating islands (800 m between bases) using Bolt Blasters, dash-tackles, stealth bushes and tactical gadgets.
 
 Each of the 198 [visual puzzles](docs/visual-learning.md) opens with a model and an offline AI recording. Try **Year 3 → English → Sound tiles**. Choose **Sound it out**, compare *chip* and *ship*, then check the word. In **Year 4 → Maths → Same amount**, compare two quarters with one half. The [grown-up’s guide](docs/learning.md) explains the topics, hints and answer keys.
 
@@ -21,7 +21,7 @@ npm test
 npm run test:native
 ```
 
-The [maintenance guide](docs/maintenance.md) maps the code and data, explains save compatibility, and gives the full test and release commands. Edit lessons in [question-bank/bank.json](question-bank/bank.json). Run `npm run bank:sync` to refresh the Godot copies. See the [audio guide](docs/audio.md) when changing wording.
+The [maintenance guide](docs/maintenance.md) maps the code and data, explains save compatibility, and gives the full test and release commands. Read [CONTRIBUTING.md](CONTRIBUTING.md) for commit, PR, and documentation conventions. Edit lessons in [question-bank/bank.json](question-bank/bank.json). Run `npm run bank:sync` to refresh the Godot copies. See the [audio guide](docs/audio.md) when changing wording.
 
 ## Reuse the questions
 

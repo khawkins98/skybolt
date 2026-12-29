@@ -1,5 +1,7 @@
 # Skybolt • Island Rush
 
+This is the original design brief. Follow the [desktop play guide](desktop.md) and [maintenance guide](maintenance.md) for current gameplay and setup.
+
 An original desktop 3D game for Lucian, newly nine. He enjoys quick team competition and construction games. Frustration can interrupt play. No prior attainment is assumed. Use England Years 3 and 4 for short practice, one skill per visit. A win at the console gives a visible team advantage in the stadium.
 
 ## Game and learning sequence

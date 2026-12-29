@@ -1,6 +1,6 @@
 # Art direction
 
-Built-in Imagegen, December 2026. Images used in the lobby and as icons. No numeric teaching content. Renderers for the live environments and characters are in src. The blue courier and block chasers are original to this project.
+Built-in Imagegen, December 2026. Images used in the lobby and as icons. No numeric teaching content. Renderers for the browser edition live in `src`; the Godot 4.8 desktop renderers live in `godot/world.gd`, `godot/actors.gd`, `godot/actors/` and `godot/bosses.gd`. The blue courier and block chasers are original to this project.
 
 ## public/art/hero.webp
 
@@ -21,7 +21,8 @@ TOP LEFT = a pair of fluttering crossed red and blue little race flags on short 
 Original lobby key art, logo and UI icons above were made with built-in Imagegen (December 2026). The app icon (`public/art/app-icon.webp`, `godot/assets/app-icon.png`, `godot/assets/icon.icns`) and squad portrait atlas (`public/art/avatars.webp`) were generated in a Gemini session using the `image-generator` subagent (Nano Banana).
 
 ### Visual style lock
-- **Aesthetic:** Glossy Pixar-meets-voxel 3D toy render — softly bevelled cubic silhouettes, rich studio lighting, warm sunlight with golden rim light, soft knit scarf texture, zero ink outlines, zero text/letters/watermarks.
+
+- **Aesthetic:** Glossy Pixar-meets-voxel 3D toy render: softly bevelled cubic silhouettes, rich studio lighting, warm sunlight with golden rim light, soft knit scarf texture, zero ink outlines, zero text/letters/watermarks.
 - **Core palette:**
   - Cobalt Blue `#0960f4` (hero & squad armour)
   - Electric Cyan `#57faff` (Lucian/Pip eyes, visor glow, UI accents)
@@ -31,11 +32,13 @@ Original lobby key art, logo and UI icons above were made with built-in Imagegen
 - **Always pass references:** Attach `public/art/hero.webp` and `public/art/icons.webp` to every Wave 1 brief so new assets share the same bevels, materials, lighting and proportions.
 
 ### Two-wave consistent character-state workflow
+
 1. **Wave 1 (base portraits & icon):** Generate 1:1 edge-to-edge renders in parallel (`Lucian`, `Pip`, `Nova`, `Jet`, and the app icon), giving each teammate one distinct silhouette cue (Lucian: white brow plate + gold bolt + yellow scarf; Pip: twin white/cyan antennae + cyan eyes; Nova: silver-white gold-lensed brow goggles + gold eyes; Jet: cyan-tipped aero fin crest + mint eyes). Inspect every output before moving on.
 2. **Wave 2 (state variants):** Pass each character's exact Wave 1 image as the sole primary visual reference to generate matching state variants (e.g., Sky Jail). Lock helmet, accessories, scarf and proportions; swap mood/backdrop/props (warm golden-amber cell glow, chunky metallic bars, robot hands gripping bars, golden padlock, worried puppy-dog eyes).
 3. **Note on `image-generator` output:** The tool writes timestamped `.jpg` files directly into the conversation artifact directory; copy/pack them afterward with Python PIL instead of asking the artist subagent to move files.
 
 ### Packing & syncing
+
 - **Squad portrait atlas (`public/art/avatars.webp`):** `2304 × 512` RGBA WebP (quality 92), 9 columns × 2 rows of `256 × 256` tiles with 4× supersampled anti-aliased rounded corners (`radius = 36`).
   - Columns `0..5`: Player 1 skins (`Sky`, `Ranger`, `Solar`, `Star`, `Blaze`, `Frost`)
   - Columns `6..8`: Teammates (`Pip`, `Nova`, `Jet`)
@@ -57,6 +60,7 @@ Iconic polished AAA kids adventure game app icon filling the entire 1:1 square c
 ## public/art/avatars.webp
 
 9×2 atlas (`2304 × 512`) of 1:1 glossy Pixar-meets-voxel 3D toy-render portrait busts:
-- **Player 1 skin columns (`0..5`, OK & Sky Jail):** `Sky` (cobalt/cyan), `Ranger` (emerald/lemon), `Solar` (amber-orange/cyan), `Star` (violet/cyan), `Blaze` (crimson-orange/lemon), `Frost` (pearl ice-white/sapphire) — keeping Lucian's exact helmet, white brow plate, lightning decal and scarf. (`Ranger`, `Solar`, `Star`, `Blaze`, and `Frost` were derived deterministically from the Nano Banana `Sky` OK and Sky Jail masters via PBR-preserving HSV/luminance recolouring to lock lighting, speculars, scarf, lightning bolt, jail bars, and golden padlock; regenerate individually with Nano Banana whenever desired.)
+
+- **Player 1 skin columns (`0..5`, OK & Sky Jail):** `Sky` (cobalt/cyan), `Ranger` (emerald/lemon), `Solar` (amber-orange/cyan), `Star` (violet/cyan), `Blaze` (crimson-orange/lemon), `Frost` (pearl ice-white/sapphire), keeping Lucian's exact helmet, white brow plate, lightning decal and scarf. (`Ranger`, `Solar`, `Star`, `Blaze`, and `Frost` were derived deterministically from the Nano Banana `Sky` OK and Sky Jail masters via PBR-preserving HSV/luminance recolouring to lock lighting, speculars, scarf, lightning bolt, jail bars, and golden padlock; regenerate individually with Nano Banana whenever desired.)
 - **Teammate columns (`6..8`, OK & Sky Jail):** Pip (turquoise-mint scout, twin antennae, cyan eyes, lime scarf), Nova (electric-violet tech specialist, silver-white gold-lensed goggles, gold eyes, berry-pink scarf), Jet (pearl-white & cobalt rocket ace, cobalt aero fin crest, mint eyes, electric orange scarf).
 - **Sky Jail row (generated directly from each character's own OK portrait):** Warm golden-amber cell glow, chunky glossy metallic silver-and-navy vertical jail bars with bottom crossbar, matching-colour robot hands gripping two bars, cute glowing golden padlock clipped near the bottom right, and worried/puppy-dog glowing eyes peeking through the bars. Bright playful kids-adventure tone, zero text, zero outer frame.

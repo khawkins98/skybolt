@@ -1,6 +1,6 @@
 # Maintaining Skybolt
 
-Use the repository root for these commands. Playing in the Godot editor needs only Godot 4.8 stable. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests.
+Use the repository root for these commands. Playing in the Godot editor needs only Godot 4.8 stable. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests. See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit, PR, and documentation conventions.
 
 ## Start from a clean checkout
 
@@ -29,7 +29,7 @@ Run the Godot test, board export and desktop release commands one at a time in a
 | Artwork, music or announcer | [Shared art](../public/art/) ([style guide](art.md)) and [game audio](../public/audio/) ([audio guide](audio.md)) | The browser uses these files directly. Sync copies WebP files to `godot/assets/` and MP3 files to `godot/assets/audio/`. |
 | Question or spelling audio | [Classroom recordings](audio.md) | Godot owns the files. The browser build copies its matching prompts. The portable pack includes audio for its selected items. |
 | Practice and rewards | [Desktop journal](../godot/journal.gd), [browser order](../src/practice.ts) and [browser rewards](../src/classroom.ts) | Each host chooses when to offer review. A retry earns the full reward. Keep the saved question ID stable when changing a title. |
-| Match or controls | [Desktop controller](../godot/main.gd), [simulation](../godot/match.gd), [interface](../godot/interface.gd) | The controller routes actions and advances play at 60 simulation steps per second. The classroom pauses both teams and their timers. |
+| Match or controls | [Mode configuration](../godot/mode.gd), [desktop controller](../godot/main.gd), [simulation](../godot/match.gd), [runner state](../godot/runner.gd), [interface](../godot/interface.gd) | The controller routes actions and advances play at 60 simulation steps per second. The classroom pauses both teams and their timers. |
 
 ### Change one lesson
 
@@ -48,9 +48,9 @@ For a new bank-only topic, supply its own board files as described in the [bank 
 
 ### Add a game mode
 
-[Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [Actors](../godot/actors.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
+[Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [Actors](../godot/actors.gd), [bosses](../godot/bosses.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
 
-Several branches assume anything other than `flag` means a race. Before adding another mode, give it explicit spawn, route, AI, checkpoint or scoring, camera and finish rules. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
+[mode.gd](../godot/mode.gd) defines each playable mode's spec and reports an error on unknown IDs. Before adding another mode, register it there and give it explicit spawn, route, AI, checkpoint or scoring, camera and finish branches. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
 
 ## Save compatibility
 
