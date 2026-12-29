@@ -85,14 +85,63 @@ static func render(u):
 				var stage_border: Color = Color("ff5c2b") if tier == 2 else (Color("d84cff") if tier == 3 else INK)
 				u.slab(Rect2(1176,189,228,34),INK,15,stage_border,2 if tier >= 2 else 0)
 				u.txt("Stage %d • %s" % [1 if tier < 2 else tier, m.TIER_NAMES[tier]],1184,189,212,34,17,stage_col)
+			"adventure":
+				var in_camp: bool = track.is_safe_camp(position.z)
+				var c_idx: int = track.camp_index(position.z)
+				var adv_len: float = maxf(1.0, track.course_length())
+				var adv_frac: float = clampf(-position.z / adv_len, 0.0, 1.0)
+				var stg: int = clampi(int(m.active_stage) if int(m.active_stage) > 0 else (1 if adv_frac < 0.34 else (2 if adv_frac < 0.67 else 3)), 1, 3)
+				var stg_names: Array[String] = ["", "Overworld", "Nether", "End"]
+				var stage_text: String = ("Camp %d" % (maxi(0, c_idx) + 1)) if in_camp else ("Stage %d • %s" % [stg, stg_names[stg]])
+				var stage_col: Color = u.GREEN if in_camp else (Color("ff8c42") if stg == 2 else (Color("e07aff") if stg == 3 else u.CYAN))
+				var stage_border: Color = u.GREEN if in_camp else (Color("ff5c2b") if stg == 2 else (Color("d84cff") if stg == 3 else INK))
+				u.slab(Rect2(476, 22, 488, 62), INK, 20, stage_border, 2 if (in_camp or stg >= 2) else 0)
+				u.txt(stage_text, 492, 22, 194, 62, 21, stage_col, u.TITLE, 0)
+				u.progress(adv_frac, 694, 42, 188, 21, stage_col)
+				u.txt("%d%%" % roundi(adv_frac * 100.0), 890, 22, 62, 62, 20, u.WHITE)
+				if in_camp:
+					goal = "Visit stalls or head to Stage Gate"
+					target.z = -minf(adv_len, maxf(-position.z + 40.0, (m.checkpoint + 1) * track.checkpoint_spacing))
+					u.slab(Rect2(1164, 24, 251, 52), Color("0d4a34eb"), 18, u.GREEN, 2)
+					u.txt("Village Camp • Safe", 1172, 24, 235, 52, 20, u.GREEN)
+				else:
+					if adv_frac >= 0.85 or (not m.defeated_bosses.has("dragon") and -position.z >= adv_len - 180.0):
+						goal = "Boss ahead!"
+						target.z = -adv_len
+					else:
+						goal = "Next checkpoint"
+						target.z = -minf(adv_len, (m.checkpoint + 1) * track.checkpoint_spacing)
+					var adv_gap := INF
+					var adv_giant := false
+					for behind_only in [true, false]:
+						for a in m.runners:
+							if a.zombie and a.flung <= 0.0 and (not behind_only or a.pos.z >= position.z - 2.0):
+								var d := position.distance_to(a.pos)
+								if d < adv_gap:
+									adv_gap = d
+									adv_giant = a.giant
+						if adv_gap < INF:
+							break
+					if game.rear_view:
+						u.slab(Rect2(1164, 20, 251, 144), INK, 8)
+						u.draw_texture_rect(game.rear_view.get_texture(), Rect2(1168, 24, 243, 136), false)
+					u.slab(Rect2(1184, 141, 212, 43), INK, 22)
+					var adv_pursuer: String = m.giant_name() if adv_giant else "Zombies"
+					var adv_z_label := "Zombies   Blasted!" if adv_gap == INF else ("%s   %d m" % [adv_pursuer, roundi(adv_gap)])
+					var adv_z_col: Color = u.RED if (adv_giant and adv_gap <= 15.0) else (u.GREEN if (adv_gap == INF or adv_gap > 10.0) else u.GOLD)
+					u.txt(adv_z_label, 1192, 141, 196, 43, 18 if adv_giant else 19, adv_z_col)
+					u.slab(Rect2(1176, 189, 228, 34), INK, 15, stage_border, 2 if stg >= 2 else 0)
+					u.txt(stage_text, 1184, 189, 212, 34, 17, stage_col)
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
 	var heading = atan2(delta.x,-delta.z)-game.view
 	var dist = roundi(Vector2(delta.x,delta.z).length())
-	var title = goal if game.exploring else goal+"    •    "+str(dist)+" m"
-	u.slab(Rect2(514,97,412,46),INK,22)
-	u.txt(title,526,98,388,43,23)
+	var adv_camp: bool = not game.exploring and game.mode == "adventure" and track.is_safe_camp(position.z)
+	var title = goal if (game.exploring or adv_camp) else goal+"    •    "+str(dist)+" m"
+	var obj_rect := Rect2(476, 97, 488, 46) if game.mode == "adventure" else Rect2(514, 97, 412, 46)
+	u.slab(obj_rect, INK, 22)
+	u.txt(title, obj_rect.position.x + 12, 98, obj_rect.size.x - 24, 43, 21 if game.mode == "adventure" else 23)
 	if not game.exploring:
 		var dot = Vector2(720,165)
 		u.draw_circle(dot,17,INK)
@@ -108,13 +157,18 @@ static func render(u):
 			amount = (track.base_z-position.z)/(2*track.base_z)
 		"run":
 			amount = -position.z/track.race_length
+		"adventure":
+			amount = -position.z/maxf(1.0, track.course_length())
 		_:
 			push_error("Unknown Skybolt mode: " + game.mode)
-	u.progress(amount,47,63,248,13,u.REGION_COLORS[track.zone_kind(position.z)])
+	u.progress(amount,47,63,248,13,u.REGION_COLORS.get(track.zone_kind(position.z), u.CYAN))
 	u.slab(Rect2(26,99,292,47),INK,21)
 	u.sprite(3,27,98,48)
-	u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
-	if not game.exploring and game.mode == "run":
+	if game.mode == "adventure":
+		u.txt("Gold %d • Bank %d" % [int(m.run_gold), int(game.prefs.coins)],79,99,226,46,20)
+	else:
+		u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
+	if not game.exploring and game.mode in ["run", "adventure"]:
 		var r_max_hp := maxi(1, int(p.max_hp))
 		var r_hp := clampi(int(p.hp), 0, r_max_hp)
 		var low_r := r_hp == 1
@@ -141,6 +195,16 @@ static func render(u):
 			u.draw_circle(Vector2(px, 225.0), 6.5 if active_pip else 5.5, pip_col)
 			if valid_pip:
 				u.draw_arc(Vector2(px, 225.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
+		if game.mode == "adventure":
+			var oil_n: int = clampi(int(p.oil_charges), 0, 5)
+			var gear_border: Color = Color("d86bff") if oil_n > 0 else Color("2a569c")
+			u.slab(Rect2(26, 254, 292, 42), INK, 16, gear_border, 2)
+			u.txt("Sword T%d  •  Pick T%d  •  Oil %d/5 [R]" % [int(p.sword_tier), int(p.pickaxe_tier), oil_n], 34, 254, 276, 42, 16, u.CYAN if oil_n > 0 else u.PALE)
+			if float(p.oiled) > 0.0:
+				var oil_mix := 0.5 + 0.5 * sin(game.timer * 10.0)
+				var oil_col: Color = u.CYAN.lerp(Color("e84cff"), oil_mix)
+				u.slab(Rect2(26, 302, 292, 40), Color("2b124aeb"), 16, oil_col, 2)
+				u.txt("OILED! Slippery glide", 36, 302, 272, 40, 18, oil_col)
 	if not game.exploring and game.mode == "flag":
 		var max_hp := maxi(1, int(p.max_hp))
 		var cur_hp := clampi(int(p.hp), 0, max_hp)
@@ -192,9 +256,20 @@ static func render(u):
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
 		u.txt(game.announcement,470,202,500,47,24,u.GOLD)
-	elif not game.exploring and game.mode == "run" and absf(angle_difference(game.view, 0.0)) > 2.0:
+	elif not game.exploring and game.mode in ["run", "adventure"] and not adv_camp and absf(angle_difference(game.view, 0.0)) > 2.0:
 		u.slab(Rect2(453,202,534,48),INK,21,u.GOLD,2)
 		u.txt("Facing backward! Press Q to face forward",470,202,500,47,22,u.GOLD)
+	var center_y := 256.0 if game.announce_left > 0.0 else 202.0
+	if adv_camp:
+		u.slab(Rect2(420, center_y, 600, 44), Color("0d4a34eb"), 18, u.GREEN, 2)
+		u.txt("SAFE VILLAGE • Visit stalls or enter Stage Gate", 434, center_y, 572, 44, 20, u.GREEN)
+		center_y += 52.0
+	if not game.exploring and game.mode == "adventure" and float(p.slow_timer) > 0.0 and not p.knocked_out:
+		var spulse := 0.5 + 0.5 * sin(game.timer * 12.0)
+		var scol: Color = u.GOLD.lerp(u.RED, spulse)
+		var slow_y: float = maxf(center_y, 318.0 if (p.armor_clad > 0.0 and p.armor_tier > 0) else center_y)
+		u.slab(Rect2(420, slow_y, 600, 44), Color("4f240aeb").lerp(Color("5c0f1eeb"), spulse * 0.6), 18, scol, 2)
+		u.txt("SLOWED! Drop Oil (R) or stay near squad", 434, slow_y, 572, 44, 20, scol)
 	if p.knocked_out:
 		u.slab(Rect2(400,262,640,56),Color("633800eb"),18,u.GOLD,3)
 		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!",416,262,608,56,24,u.GOLD)
@@ -217,7 +292,7 @@ static func render(u):
 	elif not game.exploring and game.mode == "flag" and p.stun > 0.0:
 		u.slab(Rect2(580, 212, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
 		u.txt("STUNNED!  %.1fs" % p.stun, 580, 212, 280, 44, 22, u.GOLD)
-	elif not game.exploring and game.mode == "run" and p.armor_clad > 0.0 and p.armor_tier > 0:
+	elif not game.exploring and game.mode in ["run", "adventure"] and p.armor_clad > 0.0 and p.armor_tier > 0:
 		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
 		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
 		var clad_border: Color = Color("ff6b2b") if clad_tier == 4 else clad_spec.trim
@@ -233,7 +308,7 @@ static func render(u):
 			u.draw_circle(Vector2(cpx, 284.0), 8.0 if c_active else 6.5, c_col)
 			if c_valid:
 				u.draw_arc(Vector2(cpx, 284.0), 8.0, 0, TAU, 12, clad_border if c_active else Color("ffffff50"), 1.6)
-	if not game.exploring and game.mode == "run":
+	if not game.exploring and game.mode in ["run", "adventure"]:
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
 		for i in range(1, mini(4, m.runners.size())):
@@ -299,6 +374,30 @@ static func render(u):
 			var ready: bool = (pair[1] != "Blast" or p.fire_cd <= 0.0) and (pair[1] != "Dash" or p.cooldown <= 0.0)
 			u.txt(pair[1],x,733,66,44,20,u.WHITE if ready else Color("829bc1"),u.TITLE,0)
 			x+=62
+	elif game.mode == "adventure" and not game.exploring:
+		var adv_hints := [
+			["LMB/F", "Slash/Break", 60, 88],
+			["R", "Oil", 24, 30],
+			["Space", "Jump", 58, 46],
+			["Shift", "Dash", 52, 44],
+			["E", "Classroom", 24, 80],
+			["M", "Map", 24, 38],
+		]
+		x = 758
+		u.slab(Rect2(x, 727, 658, 55), INK, 19)
+		var hx := float(x + 10)
+		for pair in adv_hints:
+			var kw: float = float(pair[2])
+			var lw: float = float(pair[3])
+			u.keycap(pair[0], hx, 740, kw)
+			hx += kw + 5.0
+			var hcol: Color = u.WHITE
+			if pair[1] == "Oil":
+				hcol = Color("e87bff") if int(p.oil_charges) > 0 else Color("829bc1")
+			elif pair[1] == "Dash" and p.cooldown > 0.0:
+				hcol = Color("829bc1")
+			u.txt(pair[1], hx, 733, lw, 44, 16, hcol, u.TITLE, 0)
+			hx += lw + 8.0
 	else:
 		var has_tool: bool = p.sword > 0.0 or p.pickaxe > 0.0
 		var hints = ([["LMB/F","Swing",68],["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]] if has_tool else [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]])
@@ -373,6 +472,7 @@ static func item_labels(u) -> void:
 		"aegis": ["BLAST SHIELD", u.CYAN],
 		"magnet": ["TEAM CORE", u.GREEN],
 		"key": ["SKY KEY", u.GOLD],
+		"oil_flask": ["SLIPPERY OIL", Color("d86bff")],
 	}
 	for entry in game.sim.items:
 		if entry.taken:
@@ -390,6 +490,42 @@ static func item_labels(u) -> void:
 		var lw: float = clampf(float(ltxt.length()) * 9.5 + 24.0, 74.0, 148.0)
 		u.slab(Rect2(sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0), INK, 10, lcol, 2)
 		u.txt(ltxt, sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0, 13, lcol)
+	if game.mode == "adventure":
+		var npc_specs := {
+			"blacksmith": ["BLACKSMITH", Color("ff9f43")],
+			"trader": ["OIL TRADER", u.CYAN],
+			"scout": ["VILLAGE SCOUT", u.GREEN],
+		}
+		for npc in game.track.npcs:
+			var npos: Vector3 = (npc.pos if npc.has("pos") else Vector3(float(npc.get("x", 0.0)), float(npc.get("y", 0.0)), float(npc.get("z", 0.0)))) + Vector3.UP * 2.35
+			var ndist: float = game.camera.global_position.distance_to(npos)
+			if ndist < 2.0 or ndist > 28.0 or game.camera.is_position_behind(npos):
+				continue
+			var nsp: Vector2 = game.camera.unproject_position(npos) - u.margin
+			if nsp.x < 70.0 or nsp.x > 1370.0 or nsp.y < 140.0 or nsp.y > 670.0:
+				continue
+			var nkind: String = str(npc.get("kind", npc.get("type", "scout")))
+			var nspec: Array = npc_specs.get(nkind, ["VILLAGER", u.GOLD])
+			var ntxt: String = str(nspec[0])
+			var ncol: Color = nspec[1]
+			var nw: float = clampf(float(ntxt.length()) * 9.5 + 24.0, 88.0, 158.0)
+			u.slab(Rect2(nsp.x - nw * 0.5, nsp.y - 13.0, nw, 26.0), INK, 10, ncol, 2)
+			u.txt(ntxt, nsp.x - nw * 0.5, nsp.y - 13.0, nw, 26.0, 14, ncol)
+		var chest_list: Array = game.sim.chests if not game.sim.chests.is_empty() else game.track.chests
+		for ch in chest_list:
+			if ch.get("opened", ch.get("taken", false)):
+				continue
+			var cpos: Vector3 = (ch.pos if ch.has("pos") else Vector3(float(ch.get("x", 0.0)), float(ch.get("y", 0.0)), float(ch.get("z", 0.0)))) + Vector3.UP * 1.35
+			var cdist: float = game.camera.global_position.distance_to(cpos)
+			if cdist < 2.0 or cdist > 28.0 or game.camera.is_position_behind(cpos):
+				continue
+			var csp: Vector2 = game.camera.unproject_position(cpos) - u.margin
+			if csp.x < 70.0 or csp.x > 1370.0 or csp.y < 140.0 or csp.y > 670.0:
+				continue
+			var ctxt := "TREASURE CHEST"
+			var cw := 152.0
+			u.slab(Rect2(csp.x - cw * 0.5, csp.y - 13.0, cw, 24.0), INK, 10, u.GOLD, 2)
+			u.txt(ctxt, csp.x - cw * 0.5, csp.y - 13.0, cw, 24.0, 13, u.GOLD)
 
 static func _draw_heart(u, cx: float, cy: float, sz: float, filled: bool, pulse: float) -> void:
 	var pts := PackedVector2Array([

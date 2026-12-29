@@ -41,6 +41,7 @@ func _draw():
 			btn("close","Keep playing",710,485,260,58,"gold")
 		"finish": results()
 		"classroom": classroom()
+		"stall": stall_panel()
 		"encounter": encounter_panel()
 		"question": quiz()
 		"read": read_together()
@@ -127,12 +128,12 @@ func classroom():
 	panel("Classroom",950,640)
 	var jailed_ids: Array[int] = []
 	var jailed: Array[String] = []
-	if g.sim and not g.exploring and g.mode == "run":
+	if g.sim and not g.exploring and g.mode in ["run", "adventure"]:
 		for i in range(1, mini(4, g.sim.runners.size())):
 			if g.sim.runners[i].knocked_out:
 				jailed_ids.append(i)
 				jailed.append(g.sim.runners[i].name)
-	var subtitle: String = ("Game paused. " if g.sim else "") + "Solve a puzzle to power up Blue Team!"
+	var subtitle: String = ("Game paused. " if g.sim else "") + ("Solve a puzzle to power up & restore +1 heart!" if (g.sim and not g.exploring and g.mode == "adventure") else "Solve a puzzle to power up Blue Team!")
 	if not jailed.is_empty():
 		subtitle = "Game paused. Solve a puzzle to free %s from Sky Jail!" % ", ".join(jailed)
 		txt(subtitle,288,180,864,30,23,GOLD,BODY)
@@ -158,7 +159,7 @@ func classroom():
 		var rest = ceili(data.boosts[key])
 		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,544,176,36,21,color)
 		i+=1
-	if g.sim and not g.exploring and g.mode == "run":
+	if g.sim and not g.exploring and g.mode in ["run", "adventure"]:
 		var a_tier: int = clampi(int(g.sim.player.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
 		var max_p: int = int(t_spec.plates)
@@ -175,6 +176,132 @@ func classroom():
 		btn("close", g.return_label(), 852, 628, 300, 58, "dark")
 	else:
 		btn("close",g.return_label(),546,628,348,58,"dark")
+
+func stall_panel() -> void:
+	if not g.sim or g.sim.active_stall.is_empty():
+		return
+	var stall: Dictionary = g.sim.active_stall
+	var kind: String = str(stall.get("kind", stall.get("type", "blacksmith")))
+	var p = g.sim.player
+	var gold: int = int(g.sim.run_gold)
+	var armor_names: Array[String] = ["Recruit", "Iron", "Gold", "Diamond", "Netherite"]
+	var tool_names: Array[String] = ["Wooden", "Iron", "Gold", "Diamond", "Netherite"]
+	if kind == "blacksmith":
+		panel(str(stall.get("name", "Village Blacksmith")), 1020, 650, "close_stall")
+		slab(Rect2(256, 186, 224, 44), NAVY, 16, GOLD, 2)
+		sprite(3, 258, 186, 42)
+		txt("Run Gold: %d" % gold, 300, 186, 170, 44, 21, GOLD, TITLE, 0)
+		txt("Upgrade gear with Gold or solve 1 puzzle for a Free Forge!", 496, 186, 688, 44, 20, PALE, BODY, 0)
+		var bs_defs: Array[Dictionary] = [
+			{"id": "armor", "title": "Armor", "tier": clampi(int(p.armor_tier), 0, 4), "names": armor_names, "color": Color("ff9f43"), "desc": "Blocks zombie hits & grabs"},
+			{"id": "sword", "title": "Sword", "tier": clampi(int(p.sword_tier), 0, 4), "names": tool_names, "color": CYAN, "desc": "Stronger slash knockback"},
+			{"id": "pickaxe", "title": "Pickaxe", "tier": clampi(int(p.pickaxe_tier), 0, 4), "names": tool_names, "color": GOLD, "desc": "Faster cracked wall breaks"},
+		]
+		for i in bs_defs.size():
+			var item: Dictionary = bs_defs[i]
+			var cx := 256.0 + float(i) * 316.0
+			var cy := 244.0
+			var tier: int = int(item.tier)
+			var accent: Color = Color("ff6b2b") if tier == 4 else item.color
+			slab(Rect2(cx, cy, 296, 342), Color("15346e"), 22, accent, 3)
+			txt(str(item.title), cx + 14, cy + 16, 268, 38, 30, WHITE)
+			var t_names: Array = item.names
+			txt("Tier %d / 4  •  %s" % [tier, str(t_names[tier])], cx + 14, cy + 56, 268, 30, 20, accent, BODY)
+			for pip in 4:
+				var px := cx + 82.0 + float(pip) * 44.0
+				var lit: bool = pip < tier
+				slab(Rect2(px, cy + 96, 34, 14), accent if lit else Color("ffffff24"), 7, WHITE if lit else Color("ffffff40"), 1)
+			paragraph(str(item.desc), cx + 18, cy + 122, 260, 56, 19, PALE)
+			if tier < 4:
+				var price: int = int(g.sim.blacksmith_price(str(item.id)))
+				btn("buy_bs_" + str(item.id), "Forge • %d Gold" % price, cx + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
+				btn("quiz_bs_" + str(item.id), "Free Forge (1 Puzzle)", cx + 18, cy + 264, 260, 54, "purple", 19)
+			else:
+				slab(Rect2(cx + 28, cy + 224, 240, 62), Color("3c1d59"), 16, Color("ff6b2b"), 3)
+				txt("MAX TIER", cx + 28, cy + 224, 240, 62, 26, GOLD)
+		if g.encounter_banner != "":
+			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
+			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
+		btn("close_stall", "Back to village", 546, 648, 348, 56, "dark", 24)
+	elif kind == "trader":
+		panel(str(stall.get("name", "Oil & Supply Trader")), 1020, 650, "close_stall")
+		var oil_n: int = clampi(int(p.oil_charges), 0, 5)
+		var max_hp := maxi(1, int(p.max_hp))
+		var cur_hp := clampi(int(p.hp), 0, max_hp)
+		slab(Rect2(256, 186, 244, 44), NAVY, 16, GOLD, 2)
+		sprite(3, 258, 186, 42)
+		txt("Run Gold: %d" % gold, 300, 186, 190, 44, 20, GOLD, TITLE, 0)
+		slab(Rect2(520, 186, 312, 44), NAVY, 16, Color("d86bff"), 2)
+		txt("Slippery Oil: %d / 5" % oil_n, 532, 186, 288, 44, 20, Color("e6a6ff"))
+		slab(Rect2(852, 186, 332, 44), NAVY, 16, RED if cur_hp == 1 else GREEN, 2)
+		txt("Hearts: %d / %d" % [cur_hp, max_hp], 868, 186, 160, 44, 20, WHITE, TITLE, 0)
+		for hi in max_hp:
+			HUD._draw_heart(self, 1082.0 + float(hi) * 32.0, 208.0, 10.5, hi < cur_hp, 1.0)
+		# Card 1: Slippery Oil
+		var cx0 := 256.0
+		var cy := 244.0
+		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, Color("d86bff"), 3)
+		txt("Slippery Oil (+2)", cx0 + 14, cy + 16, 268, 38, 28, WHITE)
+		txt("%d / 5 carried" % oil_n, cx0 + 14, cy + 56, 268, 30, 20, Color("e6a6ff"), BODY)
+		paragraph("Drop oil (R) to glide & trip zombies!", cx0 + 18, cy + 108, 260, 68, 19, PALE)
+		if oil_n < 5:
+			var p_oil: int = int(g.sim.trader_price("oil"))
+			btn("buy_tr_oil", "Oil +2 • %d Gold" % p_oil, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= p_oil else "dark", 20)
+			btn("quiz_tr_oil", "Free Oil (1 Puzzle)", cx0 + 18, cy + 264, 260, 54, "teal", 20)
+		else:
+			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("2f194f"), 16, Color("d86bff"), 3)
+			txt("FULL (5/5)", cx0 + 28, cy + 224, 240, 62, 24, Color("e6a6ff"))
+		# Card 2: Full Hearts
+		var cx1 := 572.0
+		slab(Rect2(cx1, cy, 296, 342), Color("15346e"), 22, Color("ff6b81"), 3)
+		txt("Full Hearts", cx1 + 14, cy + 16, 268, 38, 28, WHITE)
+		txt("%d / %d hearts" % [cur_hp, max_hp], cx1 + 14, cy + 56, 268, 30, 20, Color("ff9eb0"), BODY)
+		for hi in max_hp:
+			HUD._draw_heart(self, cx1 + 114.0 + float(hi) * 34.0, cy + 116.0, 12.0, hi < cur_hp, 1.0)
+		paragraph("Refill every heart before the next stage.", cx1 + 18, cy + 138, 260, 52, 18, PALE)
+		if cur_hp < max_hp:
+			var p_heart: int = int(g.sim.trader_price("heart"))
+			btn("buy_tr_heart", "Full Hearts • %d Gold" % p_heart, cx1 + 18, cy + 216, 260, 62, "gold" if gold >= p_heart else "dark", 20)
+		else:
+			slab(Rect2(cx1 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
+			txt("HEARTS FULL", cx1 + 28, cy + 224, 240, 62, 22, GREEN)
+		# Card 3: Shield 35s
+		var cx2 := 888.0
+		var sh_s := ceili(float(g.sim.boosts.get("shield", 0.0)))
+		slab(Rect2(cx2, cy, 296, 342), Color("15346e"), 22, CYAN, 3)
+		txt("Shield 35s", cx2 + 14, cy + 16, 268, 38, 28, WHITE)
+		txt(("Active: %ds left" % sh_s) if sh_s > 0 else "Ready to equip", cx2 + 14, cy + 56, 268, 30, 20, CYAN, BODY)
+		paragraph("Blocks zombie tags & grabs for 35 seconds.", cx2 + 18, cy + 108, 260, 68, 19, PALE)
+		var p_shield: int = int(g.sim.trader_price("shield"))
+		btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
+		if g.encounter_banner != "":
+			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
+			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
+		btn("close_stall", "Back to village", 546, 648, 348, 56, "dark", 24)
+	else:
+		var camp: int = int(stall.get("camp", maxi(0, g.track.camp_index(p.pos.z))))
+		var tips: Array[String] = [
+			"Safe Road stays wide and steady while the Treasure Trail hides extra chests and cracked walls. Bring a Pickaxe and drop Slippery Oil (R) to shake pursuers!",
+			"The Nether grows hotter with faster Piglin pursuers and traps! Upgrade your Sword and Armor at the Blacksmith before stepping through the Stage Gate.",
+			"The End holds the final bosses! Keep Slippery Oil ready, top up your hearts and shield, and use Hints or Examples anytime during boss puzzles.",
+		]
+		var fallback_tip: String = tips[clampi(camp, 0, tips.size() - 1)]
+		var tip_text: String = str(stall.get("tip", fallback_tip))
+		var riddle_done: bool = bool(g.sim.scout_riddles_done.get(camp, false))
+		panel(str(stall.get("name", "Village Scout")), 920, 560, "close_stall")
+		slab(Rect2(304, 240, 832, 210), NAVY, 22, GREEN, 3)
+		txt("Camp %d Trail Tip" % (maxi(0, camp) + 1), 334, 256, 772, 34, 24, GREEN, TITLE, 0)
+		paragraph(tip_text, 334, 300, 772, 132, 24, WHITE)
+		if g.encounter_banner != "":
+			slab(Rect2(304, 464, 832, 44), Color("0a3f4a"), 14, CYAN, 2)
+			txt(g.encounter_banner, 318, 464, 804, 44, 20, GOLD, BODY)
+		if not riddle_done:
+			btn("quiz_scout_riddle", "Scout Riddle (+25 Gold)", 330, 528, 370, 58, "gold", 23)
+			btn("close_stall", "Back to village", 720, 528, 360, 58, "dark", 23)
+		else:
+			slab(Rect2(330, 598, 780, 38), Color("124c38"), 12, GREEN, 2)
+			txt("Scout Riddle complete! (+25 Gold earned)", 344, 598, 752, 38, 19, GREEN, BODY)
+			btn("close_stall", "Back to village", 546, 528, 348, 58, "gold", 23)
 
 func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 	if not g.sim:
@@ -196,6 +323,8 @@ func encounter_panel() -> void:
 		return
 	var title: String = enc.get("name", "Challenge")
 	var kind: String = enc.get("kind", "barrier")
+	if kind == "checkpoint_rally":
+		title = "Regroup & Push On!"
 	panel(title, 960, 704, "")
 	if kind == "boss":
 		var hp: int = enc.hp
@@ -203,8 +332,8 @@ func encounter_panel() -> void:
 		txt("Boss HP   %d / %d" % [hp, max_hp], 288, 158, 290, 36, 25, Color("ff7ef8"), TITLE, 0)
 		progress(float(hp) / float(max_hp), 580, 162, 568, 28, Color("ff3af2"))
 	else:
-		var sub := "Break the barrier with one puzzle!" if kind == "barrier" else "Free the whole squad with one puzzle!" if kind == "rescue" else "Break out of Sky Jail and blast zombies away!"
-		txt(sub, 288, 158, 864, 36, 25, CYAN, BODY)
+		var sub := "Break the barrier with one puzzle!" if kind == "barrier" else ("Solve 1 puzzle to rally ~100 m back with all your gear!" if kind == "checkpoint_rally" else ("Free the whole squad with one puzzle!" if kind == "rescue" else "Break out of Sky Jail and blast zombies away!"))
+		txt(sub, 288, 158, 864, 36, 24 if kind == "checkpoint_rally" else 25, CYAN, BODY)
 	_squad_strip(288, 198, 864, 64)
 	if g.encounter_banner != "":
 		paragraph(g.encounter_banner, 288, 268, 864, 52, 23, GOLD)
@@ -218,12 +347,12 @@ func encounter_panel() -> void:
 		draw_texture_rect_region(SUBJECT_ART, Rect2(x + 102, 344, 76, 76), Rect2(float(i) * 256.0, 0.0, 256.0, 256.0))
 		txt(journal.SUBJECTS[key], x, 424, 280, 38, 32)
 		txt(journal.POWERS[key], x, 460, 280, 28, 23, color)
-		var note: String = "Strike boss + free mate" if kind == "boss" else "Unlock gate + free team" if kind == "barrier" else "Free squad + blast"
-		txt(note, x + 10, 490, 260, 28, 19, WHITE, BODY)
+		var note: String = "Strike boss + free mate" if kind == "boss" else ("Rally ~100 m back + full hearts" if kind == "checkpoint_rally" else ("Unlock gate + free team" if kind == "barrier" else "Free squad + blast"))
+		txt(note, x + 10, 490, 260, 28, 18 if kind == "checkpoint_rally" else 19, WHITE, BODY)
 		slab(Rect2(x + 48, 522, 184, 34), NAVY, 17)
 		txt("Untimed puzzle", x + 48, 522, 184, 34, 18, PALE, BODY)
 		i += 1
-	var hint_text := "Wrong choices send a standing teammate to Sky Jail — use Hint & Example to free them!" if kind == "boss" else "Take your time. Hints, examples and Read together are ready."
+	var hint_text := "Wrong choices send a standing teammate to Sky Jail — use Hint & Example to free them!" if kind == "boss" else ("Keep all your gold and gear! Use Hint and Example anytime." if kind == "checkpoint_rally" else "Take your time. Hints, examples and Read together are ready.")
 	txt(hint_text, 270, 576, 900, 36, 20, PALE, BODY)
 	btn("pause", "Pause", 546, 626, 348, 56, "dark")
 
@@ -238,7 +367,7 @@ func quiz():
 	var task = j.task
 	var tiles: bool = j.is_tiles()
 	panel(q.subject+"   /   Year "+str(data.year),1340,762)
-	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and g.sim and not g.sim.active_encounter.is_empty():
+	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and g.sim and not g.sim.active_encounter.is_empty():
 		var enc: Dictionary = g.sim.active_encounter
 		slab(Rect2(86, 40, 268, 56), NAVY, 16, Color("ff3af2") if enc.kind == "boss" else CYAN, 2)
 		if enc.kind == "boss":
@@ -268,6 +397,14 @@ func quiz():
 		prize_label = "Free Squad!"
 	elif g.quiz_context.kind == "jailbreak":
 		prize_label = "Break Free!"
+	elif g.quiz_context.kind == "checkpoint_rally":
+		prize_label = "Rally!"
+	elif g.quiz_context.kind == "blacksmith":
+		prize_label = "Free Forge!"
+	elif g.quiz_context.kind == "trader":
+		prize_label = "Free Oil!"
+	elif g.quiz_context.kind == "scout_riddle":
+		prize_label = "+25 Gold!"
 	txt(prize_label,1080,134,265,51,28,POWER_COLORS[j.power],TITLE,2)
 	var model = MODELS[q.subject]
 	slab(BOARD,Color("fffefa"),22)
@@ -303,7 +440,8 @@ func quiz():
 		txt(tip,94,629,1252,62,24,PALE,BODY)
 	else:
 		txt("Explore the picture or choose an answer. Take your time.",94,629,1252,62,23,PALE,BODY)
-	btn("subjects","Back to fight" if g.quiz_context.kind == "boss" else "Subjects",94,704,277,53,"dark",24)
+	var back_label := "Back to fight" if g.quiz_context.kind == "boss" else ("Back to stall" if g.quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] else "Subjects")
+	btn("subjects", back_label, 94, 704, 277, 53, "dark", 24)
 	btn("Listen","Read together",389,704,325,53,"dark",24)
 	btn("Example","Example",752,704,284,53,"blue",24)
 	btn("Hint","Hint",1053,704,293,53,"gold",24)
@@ -388,7 +526,8 @@ func earned():
 	var q = j.question
 	var rescued: String = g.freed_mate_name
 	var forged: String = g.forged_armor_name
-	var extras := int(rescued != "") + int(forged != "")
+	var show_adv_tip: bool = g.sim != null and not g.exploring and g.mode == "adventure"
+	var extras := int(rescued != "") + int(forged != "") + int(show_adv_tip)
 	var panel_h := 570 + extras * 46
 	panel("Team boost ready!",828,panel_h)
 	txt(j.POWERS[j.power]+"    +"+str(j.SECONDS[j.power])+"s",352,245,736,52,43,POWER_COLORS[j.power])
@@ -397,16 +536,27 @@ func earned():
 	paragraph(q.why,382,389,676,81,25)
 	sprite(3,384,499,48)
 	txt("+5 coins  •  +20 XP  •  +1 token",438,501,616,50,26,GOLD)
+	var strip_y := 551
 	var btn_y := 584
 	if rescued != "":
-		slab(Rect2(357,551,726,40),Color("15494a"),14,CYAN,2)
-		txt("Freed %s from Sky Jail! (+5 bonus coins)" % rescued,369,551,702,40,22,CYAN)
+		slab(Rect2(357,strip_y,726,40),Color("15494a"),14,CYAN,2)
+		txt("Freed %s from Sky Jail! (+5 bonus coins)" % rescued,369,strip_y,702,40,22,CYAN)
+		strip_y += 46
 		btn_y += 46
 	if forged != "":
-		var fy := 551 + (46 if rescued != "" else 0)
 		var is_neth := forged == "Netherite Armor"
-		slab(Rect2(357,fy,726,40),Color("351d4a") if is_neth else Color("173a6e"),14,Color("ff6b2b") if is_neth else GOLD,2)
-		txt("Upgraded to %s!" % forged,369,fy,702,40,22,Color("ff9f66") if is_neth else GOLD)
+		slab(Rect2(357,strip_y,726,40),Color("351d4a") if is_neth else Color("173a6e"),14,Color("ff6b2b") if is_neth else GOLD,2)
+		txt("Upgraded to %s!" % forged,369,strip_y,702,40,22,Color("ff9f66") if is_neth else GOLD)
+		strip_y += 46
+		btn_y += 46
+	if show_adv_tip:
+		var tips: Array[String] = [
+			"+1 Heart restored! Tip: Drop Oil (R) to shake pursuers.",
+			"+1 Heart restored! Tip: Visit stalls in every safe village camp.",
+			"+1 Heart restored! Tip: Treasure Trails hide extra chests & Run Gold.",
+		]
+		slab(Rect2(357,strip_y,726,40),Color("0f4438"),14,GREEN,2)
+		txt(tips[int(data.solved) % tips.size()],369,strip_y,702,40,19,GREEN,BODY)
 		btn_y += 46
 	btn("another","One more",380,btn_y,295,60)
 	btn("close",g.return_label(),697,btn_y,365,60,"gold")
@@ -660,7 +810,7 @@ func region_map():
 		var rect = Rect2(x,y,cw-10,ch-10)
 		var hot = live and g.exploring and visited and interact("warp"+str(i),rect)
 		slab(rect,BLUE if hot else OCEAN if visited else NAVY,13,GOLD if active else CYAN,3 if active or visited else 0)
-		draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,REGION_COLORS[zone.kind])
+		draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,REGION_COLORS.get(zone.kind,CYAN))
 		txt(("%02d    "%(i+1))+zone.name,x+54,y,cw-77,ch-10,23 if n>8 else 26,WHITE,TITLE,0)
 	if live:
 		btn("resume",g.return_label(),539,662,362,65,"gold",28)
@@ -671,13 +821,25 @@ func region_map():
 func results():
 	var m = g.sim
 	var win = m.blue==2
-	panel("Adventure complete" if g.exploring else "Finish line!" if g.mode=="run" else "Blue Team wins!" if win else "Good game, Blue!",840,580)
+	var title := "Adventure complete" if g.exploring else ("Adventure complete!" if g.mode=="adventure" else ("Finish line!" if g.mode=="run" else ("Blue Team wins!" if win else "Good game, Blue!")))
+	panel(title,840,580)
 	var line = "Your discoveries stay on the map."
 	var stats = "%s discovered   •   %s" % [counted(g.travel_seen.size(),"district"),counted(m.bonus,"bonus star")]
 	if not g.exploring:
 		if g.mode=="flag":
 			line = "Pip waves from the castle. “We did it!”" if win else "Red got there first. Pip saves you a spot for the rematch."
 			stats = "Blue %d   –   %d Red      •      %s" % [m.blue,m.red,counted(m.tags,"tag")]
+		elif g.mode=="adventure":
+			var opened_chests := 0
+			for ch in m.chests:
+				if ch.get("opened", ch.get("taken", false)):
+					opened_chests += 1
+			var stages_cleared := 3 if (m.done or m.defeated_bosses.has("dragon")) else maxi(1, clampi(int(m.active_stage), 1, 3))
+			if m.defeated_bosses.has("dragon"):
+				line = "You cleared all 3 stages and defeated the End bosses! Every village cheers!"
+			else:
+				line = "You conquered the Adventure trail and brought your loot home!"
+			stats = "%d Run Gold   •   %s   •   %d / 3 stages" % [int(m.run_gold), counted(opened_chests, "chest"), stages_cleared]
 		else:
 			if m.defeated_bosses.has("dragon"):
 				line = "You beat the Deep Warden and Ender Dragon! All sky islands are safe!"
