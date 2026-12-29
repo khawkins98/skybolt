@@ -191,8 +191,8 @@ func art():
 	var extent = HERO.get_size()*scale_factor
 	draw_texture_rect(HERO,Rect2((size-extent)/2-margin,extent),false)
 
-func lobby_card(id: String, title: String, sub: String, y: float, fill: Color, rim_col: Color, icon_kind: int) -> void:
-	var r := Rect2(110.0, y, 465.0, 96.0)
+func lobby_card(id: String, title: String, sub: String, rect: Rect2, fill: Color, rim_col: Color, icon_kind: int) -> void:
+	var r := rect
 	var hot: bool = interact(id, r)
 	if hot:
 		r.position.y -= 3.0
@@ -202,37 +202,59 @@ func lobby_card(id: String, title: String, sub: String, y: float, fill: Color, r
 	slab(Rect2(r.position + Vector2(0.0, 6.0), r.size), NAVY, 24)
 	slab(r.grow(2.0), NAVY, 24)
 	slab(r, body_col, 22, rim, 4)
-	draw_line(r.position + Vector2(24.0, 7.0), r.position + Vector2(441.0, 7.0), Color("ffffff55"), 3.0)
+	draw_line(r.position + Vector2(20.0, 7.0), r.position + Vector2(r.size.x - 20.0, 7.0), Color("ffffff55"), 3.0)
+	var med := Rect2(r.position.x + 12.0, r.position.y + 26.0, 78.0, 78.0)
 	if icon_kind == 2:
-		var med := Rect2(r.position.x + 14.0, r.position.y + 11.0, 86.0, 74.0)
 		slab(med, NAVY, 16, GOLD, 2)
-		draw_texture_rect_region(STORE_ART, Rect2(med.position.x + 4.0, med.position.y + 15.0, 78.0, 44.0), Rect2(320.0, 180.0, 320.0, 180.0))
-		txt(title, r.position.x + 112.0, r.position.y + 12.0, 246.0, 38.0, 32, WHITE, TITLE, 0)
-		txt(sub, r.position.x + 112.0, r.position.y + 52.0, 250.0, 28.0, 18, Color("e6fff9"), BODY, 0)
-		var pill := Rect2(r.position.x + 364.0, r.position.y + 26.0, 88.0, 44.0)
-		slab(pill, NAVY, 14, GOLD, 2)
-		var gx := pill.position.x + 20.0
-		var gy := pill.position.y + 22.0
+		draw_texture_rect_region(STORE_ART, Rect2(med.position.x + 4.0, med.position.y + 19.0, 70.0, 40.0), Rect2(320.0, 180.0, 320.0, 180.0))
+	elif icon_kind == 3:
+		slab(med, Color("062a2a"), 16, Color("ffae2b"), 2)
+		var mc := med.get_center()
+		draw_circle(mc, 29.0, Color("0b3d3a"), true, -1, true)
+		draw_arc(mc, 29.0, 0.0, TAU, 28, Color("ffae2b"), 2.5, true)
+		draw_line(mc + Vector2(0.0, -29.0), mc + Vector2(0.0, -21.0), Color("ff6b4a"), 3.0, true)
+		draw_line(mc + Vector2(0.0, 21.0), mc + Vector2(0.0, 29.0), PALE, 2.2, true)
+		draw_line(mc + Vector2(-29.0, 0.0), mc + Vector2(-21.0, 0.0), PALE, 2.2, true)
+		draw_line(mc + Vector2(21.0, 0.0), mc + Vector2(29.0, 0.0), PALE, 2.2, true)
+		# Crisp diagonal cyan/white sword emblem with gold guard and pommel.
+		var blade := PackedVector2Array([
+			mc + Vector2(21.0, -21.0),
+			mc + Vector2(18.0, -10.0),
+			mc + Vector2(-5.0, 11.0),
+			mc + Vector2(-11.0, 5.0),
+			mc + Vector2(10.0, -18.0),
+		])
+		draw_colored_polygon(blade, CYAN)
+		draw_line(mc + Vector2(-6.0, 6.0), mc + Vector2(17.0, -17.0), WHITE, 2.6, true)
+		draw_line(mc + Vector2(-15.0, -2.0), mc + Vector2(2.0, 15.0), GOLD, 5.5, true)
+		draw_line(mc + Vector2(-9.0, 9.0), mc + Vector2(-19.0, 19.0), Color("7d4f24"), 5.5, true)
+		draw_circle(mc + Vector2(-20.0, 20.0), 4.5, GOLD, true, -1, true)
+	else:
+		sprite(icon_kind, r.position.x + 10.0, r.position.y + 24.0, 82.0)
+	txt(title, r.position.x + 98.0, r.position.y + 16.0, 220.0, 38.0, 28, WHITE, TITLE, 0)
+	txt(sub, r.position.x + 98.0, r.position.y + 54.0, 220.0, 26.0, 16, Color("e6fff9") if icon_kind >= 2 else Color("e0f7ff"), BODY, 0)
+	if icon_kind == 2:
+		var pill := Rect2(r.position.x + 98.0, r.position.y + 88.0, 114.0, 30.0)
+		slab(pill, NAVY, 12, GOLD, 2)
+		var gx := pill.position.x + 18.0
+		var gy := pill.position.y + 15.0
 		var hex := PackedVector2Array()
 		for k in 6:
 			var ang := float(k) * TAU / 6.0 - PI * 0.5
-			hex.append(Vector2(gx + cos(ang) * 10.5, gy + sin(ang) * 10.5))
+			hex.append(Vector2(gx + cos(ang) * 9.0, gy + sin(ang) * 9.0))
 		draw_colored_polygon(hex, GOLD)
 		var inner_hex := PackedVector2Array()
 		for k in 6:
 			var ang := float(k) * TAU / 6.0 - PI * 0.5
-			inner_hex.append(Vector2(gx + cos(ang) * 6.5, gy + sin(ang) * 6.5))
+			inner_hex.append(Vector2(gx + cos(ang) * 5.5, gy + sin(ang) * 5.5))
 		draw_colored_polygon(inner_hex, CYAN)
-		txt(str(int(data.tokens)), pill.position.x + 34.0, pill.position.y, 48.0, 44.0, 22, GOLD, TITLE, 1, false)
+		txt(str(int(data.tokens)) + " tok", pill.position.x + 32.0, pill.position.y, 74.0, 30.0, 18, GOLD, TITLE, 1, false)
 	else:
-		sprite(icon_kind, r.position.x + 8.0, r.position.y - 2.0, 98.0)
-		txt(title, r.position.x + 110.0, r.position.y + 12.0, 290.0, 38.0, 33, WHITE, TITLE, 0)
-		txt(sub, r.position.x + 110.0, r.position.y + 52.0, 290.0, 28.0, 19, Color("e0f7ff"), BODY, 0)
-		var pc := Vector2(r.position.x + 424.0, r.position.y + 48.0)
-		draw_circle(pc + Vector2(0.0, 3.0), 22.0, NAVY, true, -1, true)
-		draw_circle(pc, 22.0, GOLD, true, -1, true)
-		draw_arc(pc, 22.0, 0.0, TAU, 24, NAVY, 2.5, true)
-		draw_colored_polygon(PackedVector2Array([pc + Vector2(-6.0, -10.0), pc + Vector2(10.0, 0.0), pc + Vector2(-6.0, 10.0)]), Color("432705"))
+		var pp := Rect2(r.position.x + 98.0, r.position.y + 88.0, 102.0, 30.0)
+		slab(pp, GOLD, 12, NAVY, 2)
+		var pc := Vector2(pp.position.x + 22.0, pp.position.y + 15.0)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-5.0, -7.0), pc + Vector2(8.0, 0.0), pc + Vector2(-5.0, 7.0)]), Color("432705"))
+		txt("PLAY", pp.position.x + 34.0, pp.position.y, 58.0, 30.0, 18, Color("432705"), TITLE, 1, false)
 
 func lobby():
 	art()
@@ -251,14 +273,18 @@ func lobby():
 	txt(data.coins,1039,26,45,60,24)
 	btn("muted","Unmute" if data.muted else "Sound on",1106,29,137,53,"dark",23)
 	btn("settings","Settings",1257,29,155,53,"dark",24)
-	draw_set_transform(margin+Vector2(341,232+sin(g.timer*1.8)*3),-0.058)
-	draw_texture_rect(LOGO,Rect2(-289,-109,578,218),false)
+	draw_set_transform(margin+Vector2(387.0,232.0+sin(g.timer*1.8)*3.0),-0.052)
+	draw_texture_rect(LOGO,Rect2(-270.0,-102.0,540.0,204.0),false)
 	draw_set_transform(margin)
 	var flag_spec: Dictionary = Mode.of("flag")
 	var run_spec: Dictionary = Mode.of("run")
-	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, 364.0, Color("136de4"), CYAN, 0)
-	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, 478.0, Color("104e9e"), GREEN, 1)
-	lobby_card("store", "Outfit Store", "Try on outfits, hats & wings", 592.0, Color("0a7a78"), GOLD, 2)
+	var adv_spec: Dictionary = Mode.of("adventure")
+	# Insertion order stays play_flag -> play_run -> store -> play_adventure so
+	# existing keyboard checks stay green while visually forming a 2x2 grid.
+	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, Rect2(46.0, 396.0, 332.0, 132.0), Color("136de4"), CYAN, 0)
+	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, Rect2(396.0, 396.0, 332.0, 132.0), Color("104e9e"), GREEN, 1)
+	lobby_card("store", "Outfit Store", "Outfits, hats & wings", Rect2(396.0, 550.0, 332.0, 132.0), Color("0a7a78"), GOLD, 2)
+	lobby_card("play_adventure", adv_spec.title, "Explore  •  1.8 km quest" if g.exploring else adv_spec.subtitle, Rect2(46.0, 550.0, 332.0, 132.0), Color("0d7a52"), Color("ffae2b"), 3)
 	btn("controls","Controls",30,728,175,56,"dark",23)
 	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),223,728,345,56,"dark",23)
 	btn("view","V    "+("First person" if data.first else "Third person"),586,728,235,56,"dark",22)
