@@ -9,6 +9,11 @@ const Kit = preload("actors/kit.gd")
 const StorePreview = preload("store_preview.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const STEP := 1.0 / 60.0
+## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
+## must not choose a subject or answer a puzzle, and each stray one extends it.
+const CALM := 0.7
+const CALM_AGAIN := 0.35
+const ISO_OFFSET := Vector3(19.5, 26.5, 27.0)
 
 var journal := Journal.new()
 var prefs: Dictionary = journal.data
@@ -47,6 +52,8 @@ var accumulator := 0.0
 var on_pad := false
 var announcement := ""
 var announce_left := 0.0
+## While this runs, routine news cannot replace the message on screen.
+var headline := 0.0
 var active_zone := -1
 var reward := 0
 var record := false
@@ -68,6 +75,7 @@ var editing_name := false
 var name_input := ""
 var freed_mate_name := ""
 var forged_armor_name := ""
+var healed := false
 var store_member := 0
 var store_tab := "sets"
 var store_return := "lobby"
@@ -84,6 +92,9 @@ var iso_aim_world := Vector3.ZERO
 var iso_aim_valid := false
 var iso_cam_pos := Vector3.ZERO
 var pad_grace := 0.0
+var calm := 0.0
+## Short rising labels for loot earned by the player, drawn by the HUD.
+var floaters: Array[Dictionary] = []
 
 func _reset_quiz_context() -> void:
 	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
@@ -199,10 +210,14 @@ func launch():
 	record = false
 	frozen_round = false
 	announce_left = 0
+	headline = 0.0
 	active_zone = -1
 	accumulator = 0
 	practice_count = 0
 	forged_armor_name = ""
+	healed = false
+	floaters.clear()
+	calm = 0.0
 	round_tokens = 0
 	pad_grace = 0.0
 	iso_zoom = false
@@ -260,9 +275,10 @@ func launch():
 		for gate in Track.BARRIER_GATES:
 			sim.unlocked_gates[gate] = true
 		sim.checkpoint = 14
-		sim.teleport(0, -2982.0)
+		# Far enough back to see the boss before its first puzzle.
+		sim.teleport(0, -2954.0)
 		for i in range(1, 4):
-			sim.runners[i].reset_to(track.safe_point(-2978.0 + i))
+			sim.runners[i].reset_to(track.safe_point(-2950.0 + i))
 		sim._push_zombies_back(18.0)
 	apply_preferences()
 	align_camera()
@@ -292,6 +308,15 @@ func align_camera():
 	if bosses:
 		bosses.update(0.0, sim)
 
+## Opens a screen the player did not ask for.
+func interrupt(page: String) -> void:
+	change(page)
+	calm = CALM
+
+## Heading at the top of the screen. The isometric camera looks across the road.
+func screen_heading() -> float:
+	return atan2(-ISO_OFFSET.x, ISO_OFFSET.z) if bool(Mode.of(mode).get("isometric", false)) else view
+
 func toggle_view():
 	prefs.first = not prefs.first
 	pitch = -0.075 if prefs.first else -0.22
@@ -310,6 +335,7 @@ func toggle_view():
 func notify(message: String, life := 2.2):
 	announcement = message
 	announce_left = life
+	headline = 1.6 if life > 2.2 else 0.0
 
 func event(key: String, message: String, actor):
 	var is_other: bool = actor != null and sim != null and actor != sim.player
@@ -412,7 +438,7 @@ func event(key: String, message: String, actor):
 		return_page = "play"
 		if message != "":
 			notify(message)
-		change("stall")
+		interrupt("stall")
 		return
 	elif key == "ko_player":
 		audio.fx("ko")
@@ -428,6 +454,11 @@ func event(key: String, message: String, actor):
 		else:
 			audio.fx("hit")
 		shake = maxf(shake, 0.14)
+	elif key == "ko_mob":
+		audio.fx("hit")
+		floaters.append({"pos": actor.pos + Vector3.UP * 2.2, "text": "+3 Gold", "left": 0.9})
+		if party:
+			party.burst(actor, 22)
 	elif key == "ko_rival":
 		audio.fx("ko")
 		shake = maxf(shake, 0.26)
@@ -435,9 +466,10 @@ func event(key: String, message: String, actor):
 			party.burst(actor, 44)
 	elif key in ["jailed", "jailbreak", "checkpoint_rally"]:
 		audio.fx("retry")
+		# The red flash belongs to the player's own hearts. A caught teammate
+		# gets the message and the Sky Jail panel instead.
 		if key == "jailed":
-			danger_flash = maxf(danger_flash, 0.65)
-			shake = maxf(shake, 0.30)
+			shake = maxf(shake, 0.18)
 		elif key == "jailbreak":
 			danger_flash = 0.95
 			shake = maxf(shake, 0.55)
@@ -457,8 +489,8 @@ func event(key: String, message: String, actor):
 		audio.fx("zap")
 		if party:
 			party.zap_burst(actor)
-	if message != "":
-		notify(message)
+	if message != "" and not (headline > 0.0 and key in ["pad", "notice", "checkpoint"]):
+		notify(message, 2.5 if key == "armor_block" else 2.2)
 	if actor and party:
 		if key == "shock":
 			party.shockwave_ring(actor.pos, 18.0, Kit.GOLD)
@@ -472,9 +504,11 @@ func event(key: String, message: String, actor):
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
 	if key in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"]:
 		encounter_banner = message
+		if key == "boss" and sim.boss_rush and sim.defeated_bosses.has("warden"):
+			encounter_banner = "Deep Warden is beaten! Now " + message
 		return_page = "play"
 		audio.say("classroom")
-		change("encounter")
+		interrupt("encounter")
 		return
 	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
 		if key == "grab":
@@ -507,7 +541,8 @@ func finish():
 		var tok_bonus := 3 if mode == "adventure" else 2
 		prefs.tokens += tok_bonus
 		round_tokens += tok_bonus
-		if Mode.of(mode).has_records:
+		# Boss Battle starts at Gate 15, so its clock is not a race time.
+		if Mode.of(mode).has_records and not sim.boss_rush:
 			var id: String = ("adv_" + str(prefs.route)) if mode == "adventure" else str(prefs.route)
 			record = prefs.records.get(id,INF) > sim.elapsed
 			if record:
@@ -608,10 +643,13 @@ func submit(slot: int):
 		else:
 			audio.cheer(word, journal.power)
 			if award_boost and not exploring and mode in ["run", "adventure"] and sim:
+				healed = sim.player.hp < sim.player.max_hp
 				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
-				var freed: String = sim.free_jailed_mate()
-				if freed != "":
-					freed_mate_name = freed
+				# The screen promises to free everyone it names.
+				var freed: Array[String] = sim.jailed_names()
+				if not freed.is_empty():
+					sim._revive_all_mates()
+					freed_mate_name = ", ".join(freed)
 					prefs.coins += 5
 					journal.write()
 					if party:
@@ -657,9 +695,10 @@ func _on_encounter_correct(_q, word := "") -> void:
 			journal.write()
 			notify("Deep Warden defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.0)
 			if sim.boss_rush:
-				sim.teleport(0, -3578.0)
+				sim.teleport(0, -3546.0)
+				sim.checkpoint = 17
 				for i in range(1, 4):
-					sim.runners[i].reset_to(track.safe_point(-3574.0 + i))
+					sim.runners[i].reset_to(track.safe_point(-3542.0 + i))
 				sim._push_zombies_back(22.0)
 				align_camera()
 		elif res.boss_defeated == "dragon":
@@ -1107,6 +1146,9 @@ func _input(e):
 			return
 		if e.echo:
 			return
+		if calm > 0.0 and key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_F, KEY_1, KEY_2, KEY_3]:
+			calm = maxf(calm, CALM_AGAIN)
+			return
 		if key == KEY_F11 or (key == KEY_F and e.meta_pressed and e.ctrl_pressed):
 			action("fullscreen")
 		elif key == KEY_Q and (e.meta_pressed or e.ctrl_pressed):
@@ -1149,7 +1191,9 @@ func _input(e):
 						started = true
 						sim.use_oil()
 				KEY_F:
-					if mode in ["flag", "run", "adventure"]:
+					if mode == "run" and sim and sim.player.sword <= 0.0 and sim.player.pickaxe <= 0.0:
+						dash = true
+					elif mode in ["flag", "run", "adventure"]:
 						fire = true
 				_: keys[key] = true
 		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
@@ -1208,6 +1252,9 @@ func _input(e):
 			if ui.drop_zone().grow(20).has_point(point) or ui.targets.get(id,Rect2()).has_point(point):
 				action(id)
 	elif e is InputEventMouseButton and e.pressed:
+		if calm > 0.0:
+			calm = maxf(calm, CALM_AGAIN)
+			return
 		# Keep a double-click on a subject from answering the question beneath it.
 		if e.double_click and last_click_page != state:
 			return
@@ -1246,8 +1293,16 @@ func _process(dt):
 	mouse_settle = maxf(0.0, mouse_settle - dt)
 	danger_flash = maxf(0.0, danger_flash - dt * 1.4)
 	shake = maxf(0.0, shake - dt * 1.8)
+	if calm > 0.0:
+		calm = maxf(0.0, calm - dt)
+		ui.queue_redraw()
+	for i in range(floaters.size() - 1, -1, -1):
+		floaters[i].left -= dt
+		if floaters[i].left <= 0.0:
+			floaters.remove_at(i)
 	if state=="play" or state=="question":
 		announce_left = maxf(0,announce_left-dt)
+		headline = maxf(0.0, headline - dt)
 	if state=="play":
 		advance(minf(dt,0.12))
 	elif state=="store" and store_preview:
@@ -1317,13 +1372,14 @@ func advance(dt: float):
 			touching = true
 	if touching and not on_pad and pad_grace <= 0.0:
 		classroom()
+		calm = CALM
 	on_pad = touching
 
 func follow(dt: float):
 	var p = sim.player
 	if bool(Mode.of(mode).get("isometric", false)):
 		var dist_scale := 0.72 if iso_zoom else 1.0
-		var iso_offset := Vector3(19.5, 26.5, 27.0) * dist_scale
+		var iso_offset := ISO_OFFSET * dist_scale
 		var lead := Vector3(p.velocity.x, 0.0, p.velocity.y) * 0.14
 		if lead.length() > 2.5:
 			lead = lead.normalized() * 2.5
@@ -1342,8 +1398,10 @@ func follow(dt: float):
 			camera.h_offset = 0.0
 			camera.v_offset = 0.0
 		if map_camera:
-			map_camera.position = Vector3(p.pos.x, p.pos.y + 62.0, p.pos.z + 20.0)
-			map_camera.look_at(Vector3(p.pos.x, p.pos.y, p.pos.z - 6.0))
+			# Turn the overview with the main view, so up means up on both.
+			var turn := -screen_heading()
+			map_camera.position = p.pos + Vector3(0.0, 62.0, 20.0).rotated(Vector3.UP, turn)
+			map_camera.look_at(p.pos + Vector3(0.0, 0.0, -6.0).rotated(Vector3.UP, turn))
 		return
 	var forward := Vector3(sin(view),0,-cos(view))
 	var look := forward*cos(pitch_view)+Vector3.UP*sin(pitch_view)

@@ -112,7 +112,11 @@ static func render(u):
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
 	var delta = target-position
-	var heading = atan2(delta.x,-delta.z)-game.view
+	var heading: float = atan2(delta.x,-delta.z)-game.screen_heading()
+	if game.camera and Mode.of(game.mode).get("isometric", false):
+		# The slanted view squashes distance, so take the angle from the screen itself.
+		var ahead := Vector3(delta.x, 0.0, delta.z).normalized() * 6.0
+		heading = (game.camera.unproject_position(position + ahead) - game.camera.unproject_position(position)).angle() + PI * 0.5
 	var dist = roundi(Vector2(delta.x,delta.z).length())
 	var adv_camp: bool = not game.exploring and game.mode == "adventure" and track.is_safe_camp(position.z)
 	var adv_dungeon: bool = not game.exploring and game.mode == "adventure"
@@ -214,6 +218,11 @@ static func render(u):
 				turf_col = Color("ff8096")
 				turf_border = u.RED
 				turf_bg = Color("561224eb")
+			elif p.zapped > 0.0 or p.regen_wait > 6.0:
+				turf_txt = "Blue Side  •  Under fire!"
+				turf_col = Color("ff8096")
+				turf_border = u.RED
+				turf_bg = Color("561224eb")
 			elif p.spotted > 0.0:
 				turf_txt = "Blue Side  •  Alert!"
 				turf_col = u.GOLD
@@ -244,6 +253,7 @@ static func render(u):
 		flag_glow(u)
 	nameplates(u)
 	item_labels(u)
+	loot_and_marker(u)
 	if game.prefs.first:
 		u.draw_circle(Vector2(720,405),4,INK)
 		u.draw_circle(Vector2(720,405),2.5,u.WHITE)
@@ -349,37 +359,31 @@ static func render(u):
 		u.progress(clampf(safe_left / 5.0, 0.0, 1.0), 716, 681, 118, 14, u.CYAN)
 	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.NAVY,3)
 	u.keycap("E",41,739,41)
-	u.txt("Classroom",92,731,149,45,25)
-	var x := 270
+	u.txt("Classroom",92,729,149,32,23)
+	u.txt("Boosts & help",92,757,149,20,14,u.PALE,u.BODY)
+	var chips: Array[Array] = []
 	for k in game.journal.POWERS:
-		if m.boosts[k]>0:
-			var warn_sh: bool = k == "shield" and float(m.boosts[k]) <= 5.0
-			u.slab(Rect2(x,732,155,44),INK,15,u.GOLD if warn_sh else u.NAVY,2 if warn_sh else 0)
-			u.txt(game.journal.POWERS[k]+" %ds"%ceili(m.boosts[k]),x+6,731,143,45,21,u.GOLD if warn_sh else u.POWER_COLORS[k])
-			x+=160
+		# The shield has its own countdown bar in the middle.
+		if m.boosts[k] > 0 and k != "shield":
+			chips.append(["%s %ds" % [game.journal.POWERS[k], ceili(m.boosts[k])], u.POWER_COLORS[k]])
 	if p.sword > 0:
-		var sw_col: Color = Color("ff8c42") if int(p.armor_tier) == 4 else u.CYAN
-		u.slab(Rect2(x,732,142,44),INK,15,sw_col,2)
-		u.txt("Sword %ds" % ceili(p.sword),x+6,731,130,45,20,sw_col)
-		x+=147
+		chips.append(["Sword %ds" % ceili(p.sword), Color("ff8c42") if int(p.armor_tier) == 4 else u.CYAN])
 	if p.pickaxe > 0:
-		u.slab(Rect2(x,732,150,44),INK,15,u.GOLD,2)
-		u.txt("Pickaxe %ds" % ceili(p.pickaxe),x+6,731,138,45,20,u.GOLD)
-		x+=155
+		chips.append(["Pickaxe %ds" % ceili(p.pickaxe), u.GOLD])
 	if p.cloak > 0:
-		u.slab(Rect2(x,732,140,44),INK,15)
-		u.txt("Cloak %ds" % ceili(p.cloak),x+6,731,128,45,20,u.CYAN)
-		x+=145
+		chips.append(["Cloak %ds" % ceili(p.cloak), u.CYAN])
 	if p.magnet > 0:
-		u.slab(Rect2(x,732,155,44),INK,15)
-		u.txt("Magnet %ds" % ceili(p.magnet),x+6,731,143,45,20,u.GREEN)
-		x+=160
+		chips.append(["Magnet %ds" % ceili(p.magnet), u.GREEN])
 	if p.rush > 0:
-		u.slab(Rect2(x,732,140,44),INK,15,u.GOLD,2)
-		u.txt("Turbo %ds" % ceili(p.rush),x+6,731,128,45,20,u.GOLD)
-		x+=145
+		chips.append(["Turbo %ds" % ceili(p.rush), u.GOLD])
+	var chip_top := 154.0 if game.exploring else (254.0 if game.mode == "run" else (348.0 if game.mode == "adventure" else 296.0))
+	for i in chips.size():
+		var chip := Rect2(26.0 + float(i % 2) * 149.0, chip_top + float(i / 2) * 44.0, 143, 38)
+		u.slab(chip, INK, 14, chips[i][1], 2)
+		u.txt(chips[i][0], chip.position.x + 6.0, chip.position.y, 131, 38, 19, chips[i][1])
+	var x := 0
 	if game.mode == "flag" and not game.exploring:
-		var ctf_hints = [["LMB/F","Blast",68],["Shift","Dash",56],["C","Sneak",32],["Space","Jump",64],["M","Map",34]]
+		var ctf_hints = [["Click/F","Blast",68],["Shift","Dash",56],["C","Sneak",32],["Space","Jump",64],["M","Map",34]]
 		x = 672
 		u.slab(Rect2(x,727,744,55),INK,19)
 		for pair in ctf_hints:
@@ -391,8 +395,8 @@ static func render(u):
 			x+=62
 	elif game.mode == "adventure" and not game.exploring:
 		var adv_hints := [
-			["LMB/F", "Slash/Break", 60, 92],
-			["R/RMB", "Oil", 58, 30],
+			["Click/F", "Slash/Break", 66, 92],
+			["R", "Oil", 24, 30],
 			["Shift", "Dodge", 52, 50],
 			["Space", "Jump", 58, 46],
 			["V", "Zoom", 24, 46],
@@ -415,9 +419,14 @@ static func render(u):
 			hx += lw + 8.0
 	else:
 		var has_tool: bool = p.sword > 0.0 or p.pickaxe > 0.0
-		var hints = ([["LMB/F","Swing",68],["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]] if has_tool else [["Space","Jump",76],["Shift","Dash",65],["V","View",38],["M","Map",38],["Esc","Pause",51]])
-		x = 634 if has_tool else 766
-		u.slab(Rect2(x,727,782 if has_tool else 650,55),INK,19)
+		var hints = [["Click/F", "Swing", 68], ["Space", "Jump", 76], ["Shift", "Dash", 65], ["Q", "Turn", 38], ["V", "View", 38], ["M", "Map", 38], ["Esc", "Pause", 51]]
+		if game.exploring or not has_tool:
+			hints.pop_front()
+		var hints_wide := 10
+		for pair in hints:
+			hints_wide += int(pair[2]) + 72
+		x = 1416 - hints_wide
+		u.slab(Rect2(x,727,1416-x,55),INK,19)
 		for pair in hints:
 			x+=10
 			u.keycap(pair[0],x,740,pair[2])
@@ -442,12 +451,23 @@ static func nameplates(u):
 		if a.id==0 or a.knocked_out:
 			continue
 		if a.zombie:
-			if game.mode != "adventure" or a.flung > 0.0 or (not a.giant and a.hp >= a.max_hp):
+			if game.mode != "adventure" or a.flung > 0.0 or (not a.giant and a.hp >= a.max_hp and a.windup <= 0.0):
 				continue
 			var zpt: Vector3 = a.pos + Vector3.UP * (5.2 if a.giant else 2.55)
 			if game.camera.is_position_behind(zpt):
 				continue
 			var zsp: Vector2 = game.camera.unproject_position(zpt) - u.margin
+			if a.windup > 0.0 and absf(zsp.x - 720.0) < 700.0 and zsp.y > 20.0 and zsp.y < 790.0:
+				# About to strike: shown even through trees, walls and panels.
+				var mark := zsp + Vector2(0.0, -46.0 if a.giant else -20.0)
+				u.draw_circle(mark, 15.0, u.RED)
+				u.draw_arc(mark, 15.0, 0, TAU, 18, u.WHITE, 2.5, true)
+				u.txt("!", mark.x - 12.0, mark.y - 15.0, 24, 30, 24, u.WHITE)
+			if not a.giant and a.hp >= a.max_hp:
+				continue
+			# Keep a giant's bar below the messages instead of losing it behind them.
+			if a.giant and absf(zsp.x - 720.0) < 324.0 and zsp.y > -60.0:
+				zsp.y = maxf(zsp.y, (315.0 if game.announce_left > 0.0 else 210.0) + 48.0)
 			if zsp.y < 100.0 or zsp.y > 710.0 or absf(zsp.x - 720.0) > 650.0 or _in_hud_zone(zsp, game):
 				continue
 			var bw_z := 92.0 if a.giant else 54.0
@@ -464,6 +484,9 @@ static func nameplates(u):
 		if distance < 3 or distance > 59.0 or game.camera.is_position_behind(point):
 			continue
 		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and distance > 10.0)):
+			continue
+		# Three name tags over one fight hide the monsters, so drop them until it ends.
+		if game.mode == "adventure" and game.sim.runners.any(func(z): return z.zombie and z.flung <= 0.0 and z.flat().distance_to(a.flat()) < 11.0):
 			continue
 		var screen = game.camera.unproject_position(point)-u.margin
 		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630 or _in_hud_zone(screen, game):
@@ -502,6 +525,22 @@ static func nameplates(u):
 				u.draw_circle(Vector2(screen.x, y - 16), 13, Color("664c00eb"))
 				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
 				u.txt("?", screen.x - 10, y - 29, 20, 26, 20, u.GOLD)
+
+static func loot_and_marker(u) -> void:
+	var game = u.g
+	for f in game.floaters:
+		if game.camera.is_position_behind(f.pos):
+			continue
+		var at: Vector2 = game.camera.unproject_position(f.pos) - u.margin
+		var age: float = 0.9 - f.left
+		u.txt(f.text, at.x - 60.0, at.y - 20.0 - age * 46.0, 120, 30, 23, Color(1.0, 0.84, 0.22, clampf(f.left * 3.0, 0.0, 1.0)))
+	# A pointer over the player, drawn on top so trees and walls cannot hide them.
+	if game.mode == "adventure" and not game.sim.player.knocked_out:
+		var top: Vector3 = game.sim.player.pos + Vector3.UP * 2.75
+		if not game.camera.is_position_behind(top):
+			var tip: Vector2 = game.camera.unproject_position(top) - u.margin + Vector2(0.0, 2.0 * sin(game.timer * 4.0))
+			u.draw_colored_polygon(PackedVector2Array([tip + Vector2(-14, -17), tip + Vector2(14, -17), tip + Vector2(0, 5)]), INK)
+			u.draw_colored_polygon(PackedVector2Array([tip + Vector2(-9, -14), tip + Vector2(9, -14), tip]), AHEAD)
 
 static func item_labels(u) -> void:
 	var game = u.g
@@ -786,7 +825,7 @@ static func minimap(u):
 		if pp.x > -1000.0:
 			var wedge := PackedVector2Array()
 			for v in [Vector2(0, -24), Vector2(8, -12), Vector2(-8, -12)]:
-				wedge.append(pp + v.rotated(game.view))
+				wedge.append(pp + v.rotated(p.heading - game.screen_heading() if game.mode == "adventure" else game.view))
 			u.draw_colored_polygon(wedge, AHEAD)
 			u.draw_circle(pp, 19.0, AHEAD)
 			u.runner_avatar(pp.x, pp.y, 32.0, 0, false)

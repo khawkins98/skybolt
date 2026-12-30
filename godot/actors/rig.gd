@@ -35,6 +35,7 @@ var landing := 0.0
 var incoming := 0.0
 var wind := 0.0
 var _opacity := 1.0
+var _lens_gap := 0.0
 var _last_tier := -1
 var _last_charge := Color(-1, -1, -1)
 var _last_armor_tier := 0
@@ -50,6 +51,10 @@ var _dragon_wings: Array[Node3D] = []
 var _creeper_base_scale := Vector3.ONE
 var _creeper_lit := false
 var _slip_lit := false
+var _wind_lit := false
+## Eases a giant along the ground when the match shoves it down the road.
+var _shoved := Vector3.ZERO
+var _last_spot := Vector3.INF
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
@@ -367,7 +372,8 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	wing_beat = false
 	var jailed_mate: bool = runner.knocked_out and runner.id > 0
 	var dragon_done: bool = runner.giant and sim.defeated_bosses.has("dragon")
-	visible = not jailed_mate and not dragon_done and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
+	var out_of_sight: bool = runner.zombie and p.y < -40.0
+	visible = not jailed_mate and not dragon_done and not out_of_sight and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
 	if runner.id == 0 and first and not runner.knocked_out and runner.flung <= 0.0:
 		var fp_rising: bool = runner.air > 0.07
 		if incoming < -3.0 and runner.vy >= -0.2 and not fp_rising:
@@ -376,9 +382,22 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var fp_step_now := floori(runner.stride / PI)
 		step = fp_step_now != foot_beat and not fp_rising and runner.moving
 		foot_beat = fp_step_now
+	if runner.giant:
+		if _last_spot != Vector3.INF and runner.stun > 0.0 and runner.flung <= 0.0:
+			var jump := _last_spot - p
+			if jump.length() > 4.0 and jump.length() < 40.0:
+				_shoved = jump
+		_last_spot = p
+		_shoved = _shoved.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt))
+		position += _shoved + Vector3.UP * minf(2.2, _shoved.length() * 0.14)
 	if not visible:
 		return
 	var who: int = runner.id
+	# A pursuer's long body reaches past the follow camera before it reaches the player.
+	var gap := 0.0 if not runner.giant else (1.4 if first else 5.9)
+	if gap != _lens_gap:
+		armour.set_shader_parameter("lens_gap", gap)
+		_lens_gap = gap
 	var fade := 1.0
 	var sight: Vector3 = lens - sim.player.pos - Vector3.UP
 	var distance := sight.length()
@@ -391,7 +410,9 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var offset: Vector3 = p - sim.player.pos
 		var dir := sight / distance
 		var along := offset.dot(dir)
-		if along > .0 and along < distance + .45:
+		# The shader clears a giant from the follow camera and leaves the rear view alone.
+		var by_lens: bool = runner.giant and sim.mode != "adventure"
+		if along > .0 and along < distance + .45 and not by_lens:
 			var side := (offset - dir * along).length()
 			fade = .14 + .86 * smoothstep(.49,1.29,side)
 		if first:
@@ -442,7 +463,13 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	elif z and _slip_lit:
 		_slip_lit = false
 		_last_tier = -1
-	if z and not _creeper_lit and not _slip_lit:
+	if z and not _creeper_lit and not _slip_lit and runner.windup > 0.0:
+		_wind_lit = true
+		armour.set_shader_parameter("charge", Color(1.5, 0.12, 0.08) * (0.55 + 0.45 * sin(t * 26.0)))
+	elif _wind_lit:
+		_wind_lit = false
+		_last_tier = -1
+	if z and not _creeper_lit and not _slip_lit and not _wind_lit:
 		if runner.hit_flash > 0.0:
 			armour.set_shader_parameter("charge", Color(1.6, 1.45, 1.2) * clampf(runner.hit_flash / 0.22, 0.3, 1.0))
 			_last_tier = -1
@@ -615,6 +642,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			arm_y = 0.28 * float(s) * cos(t * 16.0)
 			arm_z = (0.72 + 0.34 * sin(t * 18.0 + float(who))) * float(s)
 			elbow = 0.25 + 0.45 * absf(sin(t * 19.0 + float(s)))
+		elif z and runner.windup > 0.0:
+			# Both arms go up before a blow lands.
+			arm_swing = 2.75 + 0.10 * sin(t * 30.0)
+			arm_z = 0.30 * s
+			elbow = 0.42
 		elif z:
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)

@@ -3,13 +3,20 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec3 charge : source_color = vec3(0.0);
 uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+// Metres from the lens inside which a giant turns ghostly. Each camera measures
+// its own distance, so the rear view still shows the pursuer in full.
+uniform float lens_gap = 0.0;
 uniform vec3 armor_tint : source_color = vec3(0.0);
 uniform float armor_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float armor_metal : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	// Dither occluders without sorting the overlapping parts of a moving rig.
-	if (opacity < 0.999 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(.06711, .00584)))) > opacity) {
+	float seen = opacity;
+	if (lens_gap > 0.0 && !IN_SHADOW_PASS) {
+		seen *= mix(0.14, 1.0, smoothstep(lens_gap * 0.82, lens_gap, length(VERTEX)));
+	}
+	if (seen < 0.999 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(.06711, .00584)))) > seen) {
 		discard;
 	}
 	vec3 pigment = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));

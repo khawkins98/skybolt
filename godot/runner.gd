@@ -73,6 +73,8 @@ var oiled := 0.0
 var slow_timer := 0.0
 var slip_timer := 0.0
 var hit_flash := 0.0
+var windup := 0.0
+var windup_at := 0
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -115,6 +117,7 @@ func reset_to(spot: Vector3) -> void:
 	oiled = 0.0
 	slow_timer = 0.0
 	slip_timer = 0.0
+	windup = 0.0
 
 func revive() -> void:
 	knocked_out = false
