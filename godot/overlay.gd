@@ -89,8 +89,12 @@ func _draw():
 
 func pause_panel():
 	panel("Game paused",600,670)
-	btn("resume","Resume",482,190,476,70,"gold",32)
-	btn("classroom","Classroom    E",482,282,476,64,"purple")
+	if not g.sim.active_encounter.is_empty():
+		btn("resume","Resume    E",482,190,476,70,"gold",32)
+		_year_buttons(286)
+	else:
+		btn("resume","Resume",482,190,476,70,"gold",32)
+		btn("classroom","Classroom    E",482,282,476,64,"purple")
 	btn("map","World map    M",482,363,476,59)
 	var view_label := "Third person" if data.first else "First person"
 	if g.mode == "adventure":
@@ -140,18 +144,26 @@ func guide():
 		var following: bool = g.mode == "adventure" and g.marked_place >= 0 and pair[0] == "Hold Q"
 		txt("Follow pin" if following else pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
 	var goal: String = spec.controls_goal
-	if g.mode == "adventure" and g.exploring:
+	if g.sim and g.sim.boss_rush:
+		goal = "Run to the Deep Warden, then the Ender Dragon. Solve puzzles to hit the boss and free your friends."
+	elif g.mode == "adventure" and g.exploring:
 		goal = "Pick a star on the map. Hold Q to follow it or return to the road. Visit a district to unlock fast travel."
 	elif g.exploring:
 		goal = "Collect stars and explore. Use the map to revisit districts."
 	paragraph(goal,314,525,812,92,24)
 	var hint := "Gold speeds you up. Green launches you. Press E for puzzles anywhere."
-	if g.mode == "adventure":
+	if g.sim and g.sim.boss_rush:
+		hint = "Take your time. You can pick the same subject again."
+	elif g.mode == "adventure":
 		hint = "Hold left-click or F near trees, rocks or houses to mine. Press C to craft."
 	elif g.mode == "flag":
 		hint = "Press B to place cover. Gold strips boost speed and green pads launch you."
 	txt(hint,294,623,852,35,20,PALE,BODY)
 	btn("close","OK",588,674,264,50,"gold",25)
+
+func _year_buttons(y: int) -> void:
+	for year in [3,4]:
+		btn("year"+str(year),"Year "+str(year),517+(year-3)*210,y,193,54,"gold" if data.year==year else "dark")
 
 func classroom():
 	panel("Classroom",950,640)
@@ -175,8 +187,7 @@ func classroom():
 			runner_avatar(start_x + idx * 52.0, 236.0, 44.0, jailed_ids[idx], true)
 	else:
 		txt(subtitle,288,193,864,48,28,WHITE,BODY)
-	for year in [3,4]:
-		btn("year"+str(year),"Year "+str(year),517+(year-3)*210,263,193,54,"gold" if data.year==year else "dark")
+	_year_buttons(263)
 	var i = 0
 	for key in journal.POWERS:
 		var x = 288+i*291
@@ -909,7 +920,10 @@ func region_map():
 	panel("World %d    •    %s" % [data.route, "Map" if live else "Preview"],1090,744)
 	var n = g.track.zones.size()
 	var spec := Mode.of(g.mode)
-	txt("%s    •    %s    •    %d/%d visited" % [spec.title, spec.map_caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
+	var caption := "%s    •    %s" % [spec.title, spec.map_caption]
+	if live and g.sim.boss_rush:
+		caption = "Boss Battle    •    " + ("Ender Dragon" if g.sim.defeated_bosses.has("warden") else "Deep Warden")
+	txt("%s    •    %d/%d visited" % [caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
 	var hint_color := GREEN if g.map_hint_zone >= 0 else WHITE
 	# Keep Back and Play before the district list in keyboard focus order.
 	if live:

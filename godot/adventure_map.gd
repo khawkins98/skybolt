@@ -201,7 +201,9 @@ static func directions(game) -> String:
 	var index: int = game.map_hint_zone
 	if index < 0:
 		if game.sim == null:
-			return "No rivals, zombies or timer." if game.exploring else "Play with your team."
+			if game.exploring:
+				return "No rivals, zombies or timer."
+			return "Race your friends." if game.mode == "run" else "Play with your team."
 		return "Visit to unlock. Click for directions." if game.exploring else "Pick a district for directions."
 	var number := "%02d" % (index + 1)
 	if game.sim == null:

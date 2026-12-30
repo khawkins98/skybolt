@@ -752,6 +752,10 @@ func finish():
 	change("finish")
 
 func classroom() -> void:
+	# A paused challenge already has a puzzle goal. Keep its hit or rescue.
+	if state == "pause" and sim and not sim.active_encounter.is_empty():
+		back()
+		return
 	_reset_quiz_context()
 	freed_mate_name = ""
 	forged_armor_name = ""

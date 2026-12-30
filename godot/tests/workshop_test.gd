@@ -42,6 +42,9 @@ func _reach_hint(t: Track) -> void:
 	check(shop.distant_label(m, camera, Vector3(7.2, 0.5, -33)) == "Stone", "Pointing at the far rock also prompts a step")
 	check(shop.distant_label(m, camera, Vector3(0, 0.5, -40)) == "", "No prompt over empty ground")
 	check(shop.distant_label(m, camera, Vector3(12.6, 0.5, -65)) == "", "The permanent village well has no harvest prompt")
+	m.player.pickaxe_tier = 2
+	m.teleport(-1.0, -33)
+	check(shop.target(m, Vector2.LEFT, camera, ray).is_empty() and shop.distant_label(m, camera, cursor) == "Tree", "A pick's extra reach does not apply to trees")
 	m.teleport(-4.3, -33.0)
 	var tree := shop.target(m, Vector2.LEFT, camera, ray)
 	check(tree.get("kind") == "tree" and shop.distant_label(m, camera, cursor) == "", "Walking into reach replaces the hint with a harvest target")
@@ -50,6 +53,17 @@ func _reach_hint(t: Track) -> void:
 	m.smashed_blocks[tree.id] = true
 	m.teleport(0, -30)
 	check(shop.distant_label(m, camera, cursor) == "", "A removed tree no longer prompts a step")
+	camera = Vector3(19.5, 27.4, -33)
+	cursor = Vector3(-7.5, 0.5, -60)
+	ray = (cursor - camera).normalized()
+	m.teleport(-1.0, -60)
+	check(shop.target(m, Vector2.LEFT, camera, ray).is_empty() and shop.distant_label(m, camera, cursor) == "Crate", "Outside pick reach, step closer")
+	m.teleport(-1.3, -60)
+	var crate := shop.target(m, Vector2.LEFT, camera, ray)
+	check(crate.get("kind") == "crate" and shop.distant_label(m, camera, cursor) == "", "The crate highlights at the pick's longer reach")
+	if not crate.is_empty():
+		m._manual_swing(m.player, Vector2.LEFT, crate.id, true)
+		check(m.smashed_blocks.has(crate.id), "A held swing breaks the highlighted crate")
 
 func _targeting(t: Track) -> void:
 	var m := Match.new(t)

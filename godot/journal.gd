@@ -83,8 +83,8 @@ func _next(options: Array):
 
 func help(key: String):
 	task.show = key
-	if key=="Example" and question.subject=="Maths" and task.step==0:
-		# Show the first worked step without resetting a model already in use.
+	if key=="Example" and question.subject=="Maths":
+		# Start the worked example on its first step, even after comparing columns.
 		task.step = 1
 	if task.support in ["Solo","Model"] or (task.support == "Hint" and key == "Example"):
 		task.support = key

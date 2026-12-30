@@ -829,8 +829,8 @@
           ],
           "correct": 1,
           "hint": "Count how many right angles are missing from four.",
-          "example": "I mark four equal turns on a circle. I cross out the three turns the gate made. What fraction is left?",
-          "why": "Three turns of a right angle plus one more make four. One quarter is left."
+          "example": "I split a circle into four quarters. I cross out the three quarters the gate turned. What fraction is left?",
+          "why": "Four right angles make a full turn. One right angle is left, so the gate needs one quarter turn."
         }
       ]
     },
