@@ -399,10 +399,7 @@ func _update_safe_camp() -> void:
 		if not found:
 			_stall_cooldown_id = -1
 	if not explore and active_stall.is_empty() and active_encounter.is_empty() and not player.knocked_out:
-		var candidates: Array = track.npcs_near(player.pos.z)
-		if candidates.is_empty() and not track.npcs.is_empty():
-			candidates = track.npcs
-		for npc in candidates:
+		for npc in track.npcs_near(player.pos.z):
 			var nid := int(npc.get("id", -1))
 			if nid == _stall_cooldown_id:
 				continue
@@ -424,7 +421,7 @@ func _oil_spot_at(a: Runner) -> Dictionary:
 		var sz := float(slick.get("z", 0.0))
 		if flat_pos.distance_squared_to(Vector2(sx, sz)) <= sr * sr:
 			return slick
-	for puddle in track.oil_puddles:
+	for puddle in track.puddles_near(a.pos.z):
 		var py := float(puddle.get("y", 0.0))
 		if absf(a.pos.y - py) > 2.2:
 			continue
@@ -626,7 +623,7 @@ func _damage_ctf(victim: Runner, amount: int, attacker: Runner, transfer_flag: b
 
 func teleport(x: float,z: float) -> void:
 	var open := track.height_at(x,z) > Track.VOID
-	for b in track.around(z):
+	for b in track.blocks_at(x, z):
 		if _inside(x,z,b):
 			open = false
 			break
@@ -770,7 +767,7 @@ func _revive_all_mates() -> int:
 	return woken
 
 func _lift_above_blocks(pos: Vector3) -> Vector3:
-	for b in track.around(pos.z):
+	for b in track.blocks_at(pos.x, pos.z):
 		if _inside(pos.x, pos.z, b):
 			pos.y = maxf(pos.y, b.y + b.h)
 	return pos
@@ -878,13 +875,13 @@ func _push_zombies_back(distance: float) -> void:
 func _collect(dt: float) -> void:
 	var collect_sq := 30.25 if player.magnet > 0.0 else 2.25
 	var span := 12.0 if player.magnet > 0.0 else 0.0
-	var start_bin := floori((player.pos.z - span) / 8.0)
-	var end_bin := floori((player.pos.z + span) / 8.0)
+	var start_bin := floori((player.pos.z - span) / Track.BIN_SIZE)
+	var end_bin := floori((player.pos.z + span) / Track.BIN_SIZE)
 	for bin in range(start_bin, end_bin + 1):
-		for entry in track.stars_near(bin * 8.0):
+		for entry in track.stars_near(bin * Track.BIN_SIZE):
 			var site_id := int(entry.get("place_id", -1))
 			var span_z := Track.SITE_RADIUS if site_id >= 0 else 2.0
-			if maxi(start_bin, floori((float(entry.pos.z) - span_z) / 8.0)) != bin:
+			if maxi(start_bin, floori((float(entry.pos.z) - span_z) / Track.BIN_SIZE)) != bin:
 				continue
 			var star := stars[entry.id]
 			if star.taken:
@@ -914,7 +911,8 @@ func _collect(dt: float) -> void:
 func _collect_chests() -> void:
 	if mode != "adventure" or player.knocked_out or player.away_from_ground > 0.0:
 		return
-	for chest in chests:
+	for entry in track.chests_near(player.pos.z):
+		var chest := chests[entry.id]
 		if bool(chest.get("opened", false)):
 			continue
 		var cpos: Vector3 = chest.get("pos", Vector3.ZERO)
@@ -1093,12 +1091,12 @@ func upgrade_runner_armor(actor: Runner) -> Dictionary:
 func _try_smash_blocks(actor: Runner, reach: float, award_gold: bool) -> int:
 	var checked := {}
 	var smashed := 0
-	var start_bin := floori((actor.pos.z - (reach + 2.0)) / 8.0)
-	var end_bin := floori((actor.pos.z + (reach + 2.0)) / 8.0)
+	var start_bin := floori((actor.pos.z - (reach + 2.0)) / Track.BIN_SIZE)
+	var end_bin := floori((actor.pos.z + (reach + 2.0)) / Track.BIN_SIZE)
 	var px := actor.pos.x
 	var pz := actor.pos.z
 	for bin in range(start_bin, end_bin + 1):
-		for b in track.around(float(bin) * 8.0):
+		for b in track.around(float(bin) * Track.BIN_SIZE):
 			if not b.has("id"):
 				continue
 			var bid := int(b.id)
@@ -1401,7 +1399,7 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		_hint_wait = 5.0
 		var hint := "Steer back onto the path"
 		var ahead := a.flat()+direction*0.95
-		for b in track.around(ahead.y):
+		for b in track.blocks_at(ahead.x, ahead.y):
 			if _inside(ahead.x,ahead.y,b):
 				hint = "Space to jump or steer around" if b.h <= 2 else "Turn or sidestep around the wall"
 		cue.emit("notice",hint,a)
@@ -1421,7 +1419,7 @@ func _can_enter(a: Runner,x: float,z: float) -> bool:
 		return false
 	if a.away_from_ground > 0 and a.pos.y < floor_y - 0.2:
 		return false
-	for b in track.around(z):
+	for b in track.blocks_at(x, z):
 		if b.has("id") and smashed_blocks.has(int(b.id)):
 			continue
 		if a.pos.y < b.y + b.h - 0.02 and _inside(x,z,b):
@@ -1431,7 +1429,7 @@ func _can_enter(a: Runner,x: float,z: float) -> bool:
 func _land(a: Runner,dt: float) -> void:
 	var floor_y := track.height_at(a.pos.x,a.pos.z)
 	var top := floor_y
-	for b in track.around(a.pos.z):
+	for b in track.blocks_at(a.pos.x, a.pos.z):
 		if b.has("id") and smashed_blocks.has(int(b.id)):
 			continue
 		if _inside(a.pos.x,a.pos.z,b) and a.pos.y >= b.y + b.h - 0.02:
@@ -1498,7 +1496,7 @@ func _use_pads(a: Runner) -> void:
 func _approaching_hurdle(a: Runner, direction: Vector2, ahead: float) -> bool:
 	for distance in [ahead, maxf(0.7, ahead-2.0), 0.7]:
 		var point: Vector2 = a.flat()+direction*distance
-		for b in track.around(point.y):
+		for b in track.blocks_at(point.x, point.y):
 			if b.has("id") and smashed_blocks.has(int(b.id)):
 				continue
 			if b.h <= 2 and a.pos.y < b.y + b.h and _inside(point.x,point.y,b):
@@ -1550,10 +1548,10 @@ func _segment_hits_box(p0: Vector2, p1: Vector2, min_x: float, max_x: float, min
 	return true
 
 func _has_los(from: Vector2, to: Vector2) -> bool:
-	var start_bin := floori(minf(from.y, to.y) / 8.0)
-	var end_bin := floori(maxf(from.y, to.y) / 8.0)
+	var start_bin := floori(minf(from.y, to.y) / Track.BIN_SIZE)
+	var end_bin := floori(maxf(from.y, to.y) / Track.BIN_SIZE)
 	for bin in range(start_bin, end_bin + 1):
-		for b in track.around(float(bin) * 8.0):
+		for b in track.around(float(bin) * Track.BIN_SIZE):
 			if float(b.h) < 2.2:
 				continue
 			var hx := float(b.w) * 0.5
@@ -1637,7 +1635,7 @@ func _update_bolts(dt: float) -> void:
 		var pos: Vector3 = b.pos
 		var next_pos := pos + Vector3(vel.x * dt, 0.0, vel.y * dt)
 		var blocked := false
-		for blk in track.around(next_pos.z):
+		for blk in track.blocks_at(next_pos.x, next_pos.z):
 			if float(blk.h) < 1.5:
 				continue
 			if absf(next_pos.x - float(blk.x)) < float(blk.w) * 0.5 + 0.15 and absf(next_pos.z - float(blk.z)) < float(blk.d) * 0.5 + 0.15:

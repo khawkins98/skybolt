@@ -26,6 +26,7 @@ func _init() -> void:
 	_race()
 	_encounters_and_revives()
 	_adventure()
+	_spatial_queries()
 	_physics()
 	_support()
 	if "--full" in OS.get_cmdline_user_args():
@@ -1117,6 +1118,26 @@ func _adventure() -> void:
 	for hit in range(4):
 		m.encounter_correct()
 	check(m.done and m.defeated_bosses.has("dragon"), "Defeating Ender Dragon completes Adventure Mode")
+
+# Cross cell boundaries on the starting plaza. The tiny block sits fully
+# beyond both axes, but a runner's body still overlaps it from this side.
+func _spatial_queries() -> void:
+	var t := Track.new("adventure", 1248)
+	t._block(-0.3, -16.3, 0.2, 0.2, 1.0, "crate")
+	var crate := t.blocks.back() as Dictionary
+	t._oil_puddle(5.0, -16.3)
+	t._chest(7.0, -18.55, 10, "gold")
+	var m := Match.new(t)
+	m.player.reset_to(t.ground(0.05, -15.95))
+	check(not m._can_enter(m.player, 0.05, -15.95), "Nearby block collides across both cell edges")
+	check(crate not in t.blocks_at(32.0, -15.95), "A distant runner does not scan the whole row")
+	m.smashed_blocks[crate.id] = true
+	check(m._can_enter(m.player, 0.05, -15.95), "Shared block index respects per-match smashes")
+	m.player.reset_to(t.ground(5.0, -15.9))
+	check(m._oil_spot_at(m.player) == t.oil_puddles.back(), "Oil reaches across a row boundary")
+	m.player.reset_to(t.ground(7.0, -15.9))
+	m._collect_chests()
+	check(m.chests.back().opened and not t.chests.back().opened, "Chest collection reaches 2.65 m across rows without sharing state")
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)
