@@ -57,6 +57,9 @@ func _draw():
 			slab(Rect2(410,341,620,128),NAVY,28)
 			txt("Building world "+str(data.route)+"...",410,352,620,54,38,GOLD)
 			txt(g.track.zones[0].name,420,411,600,39,26,WHITE,BODY)
+	if g.calm > 0.0 and g.state in ["encounter", "stall", "classroom"]:
+		# The screen brightens once it is ready for a click.
+		draw_rect(Rect2(-margin, size), Color(0.02, 0.08, 0.22, 0.62 * minf(1.0, g.calm / 0.35)))
 	if g.danger_flash > 0.0:
 		var a: float = clampf(g.danger_flash, 0.0, 1.0)
 		draw_rect(Rect2(-margin, size), Color(0.92, 0.06, 0.14, a * 0.24))
@@ -201,7 +204,7 @@ func stall_panel() -> void:
 		txt("Upgrade gear with Gold or solve 1 puzzle for a Free Forge!", 496, 186, 688, 44, 20, PALE, BODY, 0)
 		var bs_defs: Array[Dictionary] = [
 			{"id": "armor", "title": "Armor", "tier": clampi(int(p.armor_tier), 0, 4), "names": armor_names, "color": Color("ff9f43"), "desc": "Blocks zombie hits & grabs"},
-			{"id": "sword", "title": "Sword", "tier": clampi(int(p.sword_tier), 0, 4), "names": tool_names, "color": CYAN, "desc": "Stronger slash knockback"},
+			{"id": "sword", "title": "Sword", "tier": clampi(int(p.sword_tier), 0, 4), "names": tool_names, "color": CYAN, "desc": "Hits harder and reaches further"},
 			{"id": "pickaxe", "title": "Pickaxe", "tier": clampi(int(p.pickaxe_tier), 0, 4), "names": tool_names, "color": GOLD, "desc": "Faster cracked wall breaks"},
 		]
 		for i in bs_defs.size():
@@ -250,7 +253,7 @@ func stall_panel() -> void:
 		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, Color("d86bff"), 3)
 		txt("Slippery Oil (+2)", cx0 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt("%d / 5 carried" % oil_n, cx0 + 14, cy + 56, 268, 30, 20, Color("e6a6ff"), BODY)
-		paragraph("Drop oil (R) to glide & trip zombies!", cx0 + 18, cy + 108, 260, 68, 19, PALE)
+		paragraph("Trips zombies. While you are oiled, small ones slide off.", cx0 + 18, cy + 108, 260, 68, 19, PALE)
 		if oil_n < 5:
 			var p_oil: int = int(g.sim.trader_price("oil"))
 			btn("buy_tr_oil", "Oil +2 • %d Gold" % p_oil, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= p_oil else "dark", 20)
@@ -399,6 +402,9 @@ func quiz():
 	var prize_label: String = "Team "+j.POWERS[j.power]+"    +%ds" % j.SECONDS[j.power]
 	if g.quiz_context.kind == "boss":
 		prize_label = "Strike Boss"
+		var jailed: Array[String] = g.sim.jailed_names()
+		if not jailed.is_empty():
+			prize_label = "Strike + free %s" % (jailed[0] if jailed.size() < 3 else "all")
 	elif g.quiz_context.kind == "barrier":
 		prize_label = "Unlock Gate"
 	elif g.quiz_context.kind == "rescue":
@@ -559,12 +565,12 @@ func earned():
 		btn_y += 46
 	if show_adv_tip:
 		var tips: Array[String] = [
-			"+1 Heart restored! Tip: Drop Oil (R) to shake pursuers.",
-			"+1 Heart restored! Tip: Visit stalls in every safe village camp.",
-			"+1 Heart restored! Tip: Treasure Trails hide extra chests & Run Gold.",
+			"Tip: Drop Oil (R) and small zombies slide off you.",
+			"Tip: Visit stalls in every safe village camp.",
+			"Tip: Treasure Trails hide extra chests & Run Gold.",
 		]
 		slab(Rect2(357,strip_y,726,40),Color("0f4438"),14,GREEN,2)
-		txt(tips[int(data.solved) % tips.size()],369,strip_y,702,40,19,GREEN,BODY)
+		txt(("+1 Heart restored! " if g.healed else "") + tips[int(data.solved) % tips.size()],369,strip_y,702,40,19,GREEN,BODY)
 		btn_y += 46
 	btn("another","One more",380,btn_y,295,60)
 	btn("close",g.return_label(),697,btn_y,365,60,"gold")
@@ -876,7 +882,7 @@ func results():
 				line = "You beat the Deep Warden and Ender Dragon! All sky islands are safe!"
 			else:
 				line = "Pip high-fives you at the line. All 18 districts cleared!"
-			stats = "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
+			stats = "Both bosses beaten!" if m.boss_rush else "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
 	txt(stats,349,240,742,60,37,GOLD)
 	paragraph(line,373,306,694,83,27)
 	var gain_line := "+%s     •     %s" % [counted(g.reward,"coin"),counted(g.practice_count,"puzzle")]

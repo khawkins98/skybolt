@@ -33,6 +33,7 @@ func _init() -> void:
 	_race()
 	_encounters_and_revives()
 	_adventure()
+	_duels(Track.new("adventure", 1248))
 	_physics()
 	_support()
 	if "--full" in OS.get_cmdline_user_args():
@@ -997,6 +998,8 @@ func _adventure() -> void:
 	m.player.hp = 3
 	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
 	m.tick(STEP, IDLE, false, false)
+	check(m.player.hp == 3 and m.runners[4].windup > 0.3, "A zombie rears up before it strikes")
+	_let_strike(m)
 	check(m.player.hp == 2 and m.player.slow_timer > 0.0, "Un-oiled zombie hit costs 1 heart and slows player")
 	m.runners[1].reset_to(m.player.pos + Vector3(1.8, 0.0, 0.0))
 	m.runners[1].knocked_out = false
@@ -1015,7 +1018,7 @@ func _adventure() -> void:
 	m.player.safe = 0.0
 	m.player.armor_plates = 0
 	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
-	m.tick(STEP, IDLE, false, false)
+	_let_strike(m)
 	check(m.active_encounter.get("kind", "") == "checkpoint_rally" and "checkpoint_rally" in events, "Last heart in Adventure triggers checkpoint_rally")
 	m.encounter_correct()
 	check(not m.player.knocked_out and m.player.hp == 3 and m.player.pos.z > -420.0 and m.player.pos.z <= -370.0, "Checkpoint rally restores full hearts and falls back ~100 m")
@@ -1072,6 +1075,105 @@ func _adventure() -> void:
 	for hit in range(4):
 		m.encounter_correct()
 	check(m.done and m.defeated_bosses.has("dragon"), "Defeating Ender Dragon completes Adventure Mode")
+
+## Runs until a wound-up blow lands or a second passes.
+func _let_strike(m: Match, move := IDLE) -> void:
+	var hearts := m.player.hp
+	for i in 60:
+		m.tick(STEP, move, false, false)
+		if m.player.hp < hearts:
+			return
+
+## An Adventure match with one zombie beside the player and nobody else near.
+func _duel_match(t: Track, foe: int, gap: float) -> Match:
+	var m := Match.new(t, true)
+	m.cue.connect(_on_cue)
+	m.teleport(0.0, -300.0)
+	m.player.safe = 0.0
+	for i in range(1, m.runners.size()):
+		if i < 4:
+			m.runners[i].knocked_out = true
+		elif i != foe:
+			m.runners[i].reset_to(m.player.pos + Vector3(0.0, 0.0, -70.0))
+			m.runners[i].stun = 60.0
+	m.runners[foe].reset_to(m.player.pos + Vector3(gap, 0.0, 0.0))
+	events.clear()
+	return m
+
+func _duels(t: Track) -> void:
+	# Every blow is announced and can be answered.
+	var m := _duel_match(t, 4, 2.2)
+	m.tick(STEP * 6.0, IDLE, false, false)
+	check(m.runners[4].windup > 0.0, "A zombie in reach winds up")
+	m.tick(STEP, IDLE, false, false, true, false, Vector2.RIGHT)
+	_let_strike(m)
+	check(m.runners[4].windup < Match.WINDUP and "hit_mob" in events, "A slash reaches a zombie that is winding up")
+	m = _duel_match(t, 4, 2.2)
+	m.tick(STEP * 6.0, IDLE, false, false)
+	m.tick(STEP * 40.0, Vector2.LEFT, false, false)
+	check(m.player.hp == 3, "Walking away from a wind-up avoids the blow")
+	m = _duel_match(t, 4, 2.2)
+	m.player.oiled = 5.0
+	_let_strike(m)
+	check(m.player.hp == 3 and m.runners[4].slip_timer > 0.0, "A small zombie slides off an oiled player")
+	m = _duel_match(t, 8, 2.6)
+	m.player.oiled = 5.0
+	_let_strike(m)
+	check(m.player.hp == 2, "Oil does not stop a giant")
+	# Teammates help, but the player gets the fight.
+	m = _duel_match(t, 4, 2.2)
+	m.runners[4].stun = 60.0
+	m.runners[1].knocked_out = false
+	m.runners[1].reset_to(m.runners[4].pos + Vector3(2.0, 0.0, 0.0))
+	var gold := m.run_gold
+	m.tick(STEP * 30.0, IDLE, false, false)
+	check(m.runners[4].hp == 1 and m.runners[4].flung <= 0.0 and m.run_gold == gold, "A teammate weakens a zombie without instantly clearing it")
+	var mate := m.runners[1]
+	for blow in Match.MATE_HEARTS:
+		check(not mate.knocked_out, "A teammate is still standing before blow %d" % (blow + 1))
+		m._land_blow(m.runners[4], mate)
+	check(mate.knocked_out and "jailed" in events, "The third blow sends a teammate to Sky Jail")
+	# Three friends beside a giant can take half its health and no more.
+	m = _duel_match(t, 8, 3.0)
+	var brute := m.runners[8]
+	for second in 12:
+		brute.stun = 9.0
+		for i in range(1, 4):
+			m.runners[i].knocked_out = false
+			m.runners[i].safe = 9.0
+			m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
+		m.player.safe = 9.0
+		m.tick(STEP * 60.0, IDLE, false, false)
+	check(brute.hp == brute.max_hp / 2, "Teammates leave half of a giant's health to the player")
+	brute.hp = 1
+	for i in range(1, 4):
+		m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
+	m.tick(STEP * 30.0, IDLE, false, false)
+	check(brute.hp == 1, "A teammate's swing never heals a giant")
+	# A giant is shoved away from the blow, a little at a time.
+	m = _duel_match(t, 8, 0.0)
+	var giant := m.runners[8]
+	giant.reset_to(m.player.pos + Vector3(0.0, 0.0, -3.0))
+	var last := giant.pos
+	var leap := 0.0
+	m.blast_zombies(m.player.pos, 7.0)
+	for i in 30:
+		leap = maxf(leap, giant.pos.distance_to(last))
+		last = giant.pos
+		m.tick(STEP, IDLE, false, false)
+	check(leap < 1.0 and giant.pos.z < m.player.pos.z - 5.0, "A blasted giant slides away in front instead of jumping past the player")
+	giant.hp = 1
+	giant.reset_to(m.player.pos + Vector3(0.0, 0.0, -3.0))
+	m.player.swing = 0.0
+	m.tick(STEP, IDLE, false, false, true, false, NORTH)
+	check("ko_rival" in events and giant.flung > 10.0, "A beaten giant flies off and stays away")
+	m.tick(STEP * 300.0, IDLE, false, false)
+	check(giant.flung > 0.0, "A beaten giant rests before returning")
+	# Near the finish there is no road ahead for returning monsters.
+	m.teleport(0.0, -1748.0)
+	var mob := m.runners[4]
+	m._return_to_trail(mob, 28.0)
+	check(mob.pos.distance_to(m.player.pos) >= 20.0, "A returning zombie never appears on top of the player")
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)

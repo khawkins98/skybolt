@@ -284,6 +284,7 @@ func exercise():
 	check(app.sim != null and app.sim.boss_rush and app.mode == "run","Boss Battle launches near Deep Warden")
 	check(app.sim.player.armor_tier == 3 and app.sim.player.armor_plates == 3,"Boss Battle starts in Diamond Armor")
 	app.started = true
+	check(app.sim.player.pos.z > -2965.0,"Boss Battle leaves room to see Deep Warden first")
 	app.sim.teleport(0, -2992.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("boss", "") == "warden","Deep Warden triggers encounter UI")
@@ -302,6 +303,20 @@ func exercise():
 			app.action("check_word")
 	check(app.state == "play" and app.sim.defeated_bosses.has("warden"),"Defeating Warden resumes play toward Dragon")
 	check(app.prefs.coins >= pre_boss_coins + 40,"Boss defeat banks puzzle and Warden bonus coins")
+	check(app.sim.player.pos.z > -3560.0 and app.announcement.contains("Deep Warden defeated"),"The Warden win is announced on the way to the Dragon")
+	app._process(0.05)
+	app.event("pad", "Pip found a Sky Key! +5 coins!", app.sim.runners[1])
+	check(app.announcement.contains("Deep Warden defeated"),"Routine news waits until the Warden win has been read")
+	for frame in 40:
+		app._process(0.05)
+	app.event("pad", "Pip found a Sky Key! +5 coins!", app.sim.runners[1])
+	check(app.state != "play" or app.announcement.contains("Sky Key"),"Routine news returns afterwards")
+	app.sim.teleport(0, -3590.0)
+	app._process(0.05)
+	check(app.state == "encounter" and app.encounter_banner.contains("Deep Warden is beaten"),"The Dragon screen confirms the Warden win")
+	var race_records: Dictionary = app.prefs.records.duplicate()
+	app.finish()
+	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
 	# Zombie Run barrier gate pauses play into encounter and unlocks after 1 puzzle.
 	app.action("home")
 	app.action("run")
@@ -315,12 +330,13 @@ func exercise():
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
 	# Regular Classroom solve frees a jailed teammate for +5 bonus coins and upgrades armor.
 	app.sim.runners[1].knocked_out = true
+	app.sim.runners[3].knocked_out = true
 	var pre_free_coins: int = app.prefs.coins
 	var pre_armor_tier: int = app.sim.player.armor_tier
 	key(KEY_E)
 	app.action("speed")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	check(app.state == "success" and app.freed_mate_name == app.sim.runners[1].name and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees jailed teammate for +5 bonus coins")
+	check(app.state == "success" and app.freed_mate_name == "Pip, Jet" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees every jailed teammate it names for +5 bonus coins")
 	check(app.sim.player.armor_tier == pre_armor_tier + 1 and app.forged_armor_name != "","Classroom puzzle upgrades armor tier")
 	key(KEY_ESCAPE)
 	check(app.state == "play" and app.sim.jailed_names().is_empty(),"Closing Classroom returns freed teammate to road")
@@ -467,6 +483,10 @@ func exercise():
 	check(app.arena.style_id() == "dungeons","Adventure Mode uses dungeons world style")
 	check(app.party._npc_nodes.size() == 9 and app.party._chest_nodes.size() >= 12,"Adventure renders 9 NPCs and >=12 chests")
 	check(app.camera.fov < 45.0 and app.camera.position.y > app.sim.player.pos.y + 12.0,"Adventure uses elevated 3/4 isometric camera")
+	var ahead: Vector2 = app.camera.unproject_position(app.sim.player.pos + Vector3(0, 0, -6)) - app.camera.unproject_position(app.sim.player.pos)
+	check(ahead.x > 1.0 and ahead.y < -1.0 and app.screen_heading() < -0.4,"The Adventure road runs up and to the right of the screen")
+	var map_right: Vector3 = app.map_camera.global_basis.x
+	check(absf(map_right.dot(app.camera.global_basis.x)) > 0.99,"The overview turns with the isometric view")
 	check(app.rear_view == null and app.map_view != null and app.map_camera != null,"Adventure drops rear-view mirror and enables dungeon minimap")
 	# J-01: Classroom forge_armor in Adventure Mode uses Run Gold and reports shortfalls.
 	app.sim.run_gold = 5
@@ -504,9 +524,30 @@ func exercise():
 	app.sim.player.armor_plates = 0
 	app.sim.player.safe = 0.0
 	app.sim.boosts.shield = 0.0
+	app.danger_flash = 0.0
+	app.event("jailed", "Pip caught", app.sim.runners[1])
+	check(app.danger_flash == 0.0,"A caught teammate does not flash the hurt warning")
 	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0.0, 0.4))
-	app._process(0.05)
+	for wait_i in 30:
+		if app.state == "play":
+			app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "checkpoint_rally","Losing last heart opens Checkpoint Rally encounter")
+	# Sword clicks still in flight must not choose a subject or an answer.
+	await process_frame
+	await process_frame
+	var swing := InputEventMouseButton.new()
+	swing.button_index = MOUSE_BUTTON_LEFT
+	swing.pressed = true
+	swing.position = Vector2(428, 451) + app.ui.margin
+	for click_i in 4:
+		app._input(swing)
+		app._process(0.3)
+	check(app.state == "encounter","Sword clicks do not answer a screen that opened mid-fight")
+	app._process(0.5)
+	app._input(swing)
+	check(app.state == "question","A fresh click works after a short pause")
+	app.back()
+	check(app.state == "encounter","Leaving the puzzle returns to the rally")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	if j.is_tiles():

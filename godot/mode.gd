@@ -60,7 +60,7 @@ const SPECS := {
 	"adventure": {
 		"id": "adventure",
 		"title": "Adventure Mode",
-		"subtitle": "3/4 dungeon crawler • Villages & loot",
+		"subtitle": "Villages, monsters & loot",
 		"map_caption": "3-stage dungeon adventure",
 		"controls_goal": "Explore 3 stages in 3/4 isometric view! Move 360° with WASD, aim your Sword & Pickaxe with the mouse (Left-click or F), dodge-roll with Shift, drop Slippery Oil (R or Right-click), smash crates & cracked walls for chests, and visit village stalls between dungeon stages.",
 		"controls_pairs": [
