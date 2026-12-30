@@ -49,6 +49,17 @@ func frame(label: String):
 		var image = root.get_texture().get_image()
 		check(image.save_jpg(folder.path_join(label+".jpg"),0.94)==OK,"Save "+label)
 
+## Nothing on the page may overlap, apart from the speaker inside each answer.
+func page_is_clear(id: String) -> void:
+	var targets: Dictionary = app.ui.targets
+	var extras := targets.keys().filter(func(t): return not t.contains("answer"))
+	check(extras.size() <= 5,"%s keeps to five controls besides the answers: %s" % [id, extras])
+	var names := targets.keys()
+	for i in names.size():
+		for k in range(i+1,names.size()):
+			if names[i] != "hear_"+names[k]:
+				check(not targets[names[i]].intersects(targets[names[k]]),"%s: %s clear of %s" % [id,names[i],names[k]])
+
 func narration_controls() -> void:
 	# In-memory aliases of existing announcer clips exercise every branch
 	# even when a test build ships with no optional recordings.
@@ -58,7 +69,7 @@ func narration_controls() -> void:
 	j.question = j.bank.filter(func(item): return item.id == "e4-spell-1")[0].duplicate()
 	j.question.id = "another-title"
 	j.task = {"order":[0,1,2],"missed":[],"show":""}
-	check(j.target_word()=="running" and j.reading_parts().size()==1,"Spelling reader follows authored target")
+	check(j.target_word()=="running" and not j.can_read_answer(0),"Spelling reader follows authored target")
 	var q: Dictionary = j.bank.filter(func(item): return item.id == "e3-tile-1")[0].duplicate()
 	q.id = "test-audio"
 	q.target = "chip"
@@ -83,11 +94,13 @@ func narration_controls() -> void:
 	await process_frame
 	await process_frame
 	var targets: Dictionary = app.ui.targets
-	check(targets.has("hear_question") and targets.has("sound_out"),"Both narration controls visible")
-	for key_name in ["hear_question","sound_out"]:
-		for other in targets:
-			if key_name!=other and targets.has(key_name):
-				check(not targets[key_name].intersects(targets[other]),key_name+" clear of "+other)
+	check(targets.has("hear_question") and targets.has("sound_out"),"The question and picture can both be heard")
+	mouse(targets.hear_question.get_center(),true)
+	check(voice.speaker.stream==prompt and voice.following_word=="chip","Clicking the question reads it again")
+	mouse(targets.sound_out.get_center(),true)
+	check(voice.speaker.stream==blend,"Clicking the picture sounds out the word")
+	key(KEY_B)
+	check(voice.speaker.stream==blend,"B matches the picture")
 	app.action("hear_question")
 	check(voice.speaker.stream==prompt,"Question replay")
 	app.action("sound_out")
@@ -100,13 +113,18 @@ func narration_controls() -> void:
 	app.action("topics")
 	check(not voice.speaker.playing and voice.following_word.is_empty(),"Topic picker stops the prompt")
 	app.back()
-	app.action("Hint")
-	app.action("Listen")
+	await frame("help-ready")
+	mouse(targets.help.get_center(),true)
+	check(j.task.show=="Hint" and voice.reading==j.speech(q.hint) and not voice.speaker.playing,"Hint shows and reads the hint")
 	app.action("hear_question")
-	check(voice.speaker.stream==prompt,"Reading cards can replay the recording")
-	key(KEY_RIGHT)
-	check(not voice.speaker.playing and j.narration(1).contains(q.hint) and not j.narration(1).contains(q.prompt),"Clue card has only the current clue")
-	app.back()
+	check(voice.reading=="" and voice.speaker.stream==prompt,"The question interrupts the hint")
+	await frame("help-hint")
+	mouse(targets.hear_clue.get_center(),true)
+	check(voice.reading==j.speech(q.hint),"Clicking the hint reads it again")
+	mouse(targets.help.get_center(),true)
+	check(j.task.show=="Example" and voice.reading==j.speech(q.example),"The same button then reads the example")
+	app.action("help")
+	check(j.task.show=="Hint" and j.task.support=="Example","Help goes back to the hint")
 	for pref in ["voice","muted"]:
 		app.action("hear_question")
 		app.action(pref)
@@ -114,13 +132,47 @@ func narration_controls() -> void:
 		app.action("hear_question")
 		await process_frame
 		await process_frame
-		check(not voice.speaker.playing and voice.following_word.is_empty(),pref+" silences scheduled and requested audio")
-		check(not targets.has("hear_question") and not targets.has("sound_out") and targets.has("Listen"),pref+" keeps the reading cards")
+		app.action("Hint")
+		check(not voice.speaker.playing and voice.following_word.is_empty() and voice.reading=="",pref+" silences scheduled and requested audio")
+		check(not targets.has("hear_question") and not targets.has("sound_out") and not targets.has("hear_clue") and targets.has("help"),pref+" keeps the printed help")
 		app.action(pref)
 	app.action("hear_question")
 	app.back()
 	check(not voice.speaker.playing and voice.following_word.is_empty(),"Leaving the puzzle ends narration")
 	voice.prompt_texts.erase(q.id)
+	# Answers can be heard before choosing, and a miss reads its hint.
+	j.question = j.bank.filter(func(item): return item.id == "m4-link-1")[0]
+	j.task = {"order":[0,1,2],"missed":[],"support":"Solo","preview":-1,"step":0,"show":""}
+	app.open_puzzle()
+	await frame("answers-heard")
+	var wrong := (int(j.question.correct)+1)%3
+	mouse(targets["hear_answer"+str(wrong)].get_center(),true)
+	check(voice.reading==j.speech(j.answer_text(wrong)) and j.task.missed.is_empty(),"An answer's speaker reads without answering")
+	app.action("answer"+str(wrong))
+	check(j.task.missed==[wrong] and voice.reading=="" and voice.speaker.playing,"A miss starts with encouragement")
+	voice.speaker.finished.emit()
+	check(voice.reading==j.speech(j.question.hint),"The hint follows the encouragement")
+	await frame("answers-missed")
+	check(not targets.has("hear_answer"+str(wrong)),"A missed answer goes quiet")
+	app.back()
+	check(voice.reading=="","Leaving the puzzle ends the hint")
+
+func voices() -> void:
+	var pick := func(entries: Array) -> String:
+		return app.audio.pick_voice(entries.map(func(e): return {"name":e[0],"id":e[1],"language":e[2]}))
+	var joke := ["Bubbles","com.apple.speech.synthesis.voice.Bubbles","en-US"]
+	var robot := ["Eddy","com.apple.eloquence.en-GB.Eddy","en-GB"]
+	var daniel := ["Daniel","com.apple.voice.compact.en-GB.Daniel","en-GB"]
+	var samantha := ["Samantha","com.apple.voice.compact.en-US.Samantha","en-US"]
+	check(pick.call([joke,robot,daniel,samantha])==samantha[1],"Prefer the announcer's voice")
+	check(pick.call([joke,robot,daniel])==daniel[1],"Prefer a natural voice")
+	check(pick.call([joke,robot])==robot[1],"Accept a plain voice")
+	check(pick.call([joke,["Thomas","com.apple.voice.compact.fr-FR.Thomas","fr-FR"]])=="","Never use a joke or another language")
+	var enhanced := ["Samantha","com.apple.voice.enhanced.en-US.Samantha","en-US"]
+	var premium := ["Serena","com.apple.voice.premium.en-GB.Serena","en-GB"]
+	check(pick.call([samantha,enhanced])==enhanced[1],"Prefer a downloaded copy of the same voice")
+	check(pick.call([daniel,premium])==premium[1],"Prefer a downloaded high-quality voice")
+	check(pick.call([["Microsoft Hazel Desktop - English (Great Britain)","HAZEL","en-GB"],["Microsoft David Desktop","DAVID","en-US"]])=="HAZEL","Choose a clear Windows voice")
 
 func exercise():
 	app = load("res://main.tscn").instantiate()
@@ -157,8 +209,8 @@ func exercise():
 						check(app.audio.speaker.stream==prompt and app.audio.speaker.playing,q.id+" prompt plays on open")
 					await frame(q.id)
 					check(app.ui.targets.has("answer2"),"Three choices for "+q.id)
+					page_is_clear(q.id)
 					if q.id.begins_with("m4-link-"):
-						check(not j.narration().contains("/"),q.id+" speak the fractions")
 						check(q.choices[int(q.correct)]==["1/2","1/3","3/4"][k],q.id+" equivalent fraction")
 					check(app.ui.targets.has("hear_question")==recorded,q.id+" prompt availability")
 					var blend_path := "res://assets/blends/%s.mp3" % j.target_word()
@@ -171,7 +223,7 @@ func exercise():
 						app.action("hear_word")
 						var clip = app.audio.speaker.stream
 						check(clip.resource_path.ends_with("/"+j.target_word()+".wav"),q.id+" target recording")
-						check(j.reading_parts().size()==1,q.id+" do not speak fragments or misspellings")
+						check(range(3).all(func(i): return not j.can_read_answer(i)),q.id+" do not speak fragments or misspellings")
 						words[j.target_word()] = true
 					if j.is_tiles():
 						check(j.word_for(correct)==q.target,q.id+" letters match")
@@ -190,7 +242,6 @@ func exercise():
 						await frame(q.id+"-try")
 						check(j.task.preview==wrong,q.id+" click previews")
 						app.action("hear_word")
-						app.action("hear_mine")
 						key(KEY_ENTER)
 						check(j.task.missed==[wrong] and j.task.preview==-1 and j.data.solved==count,q.id+" confirm retry")
 						await frame(q.id+"-retry")
@@ -229,6 +280,7 @@ func exercise():
 	j.begin("speed")
 	check(not j.question.get("bonus",false),"Bonus stays optional after regular practice")
 	check(prompts==app.audio.prompt_texts.size(),"All prompt recordings reachable")
+	voices()
 	await narration_controls()
 	app.action("muted")
 	for sound in app.audio.mixer:

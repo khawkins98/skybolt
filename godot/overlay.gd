@@ -2,7 +2,7 @@ extends "res://interface.gd"
 const HUD = preload("hud.gd")
 const AdventureMap = preload("adventure_map.gd")
 
-const BOARD := Rect2(94,202,620,350)
+const BOARD := Rect2(94,150,620,350)
 const Tiles = preload("lessons/tiles.gd")
 const MODELS = {
 	"Maths":preload("lessons/maths.gd"),
@@ -45,7 +45,6 @@ func _draw():
 		"stall": stall_panel()
 		"encounter": encounter_panel()
 		"question": quiz()
-		"read": read_together()
 		"topics": topic_list()
 		"success": earned()
 		"settings": options()
@@ -383,14 +382,46 @@ func drop_zone() -> Rect2:
 	box.position += BOARD.position
 	return box
 
+## What solving this puzzle does, in a few words.
+func quiz_prize() -> String:
+	match g.quiz_context.kind:
+		"boss":
+			var jailed: Array[String] = g.sim.jailed_names()
+			if jailed.is_empty():
+				return "Strike Boss"
+			return "Strike + free %s" % (jailed[0] if jailed.size() < 3 else "all")
+		"barrier": return "Unlock Gate"
+		"rescue": return "Free Squad!"
+		"jailbreak": return "Break Free!"
+		"checkpoint_rally": return "Rally!"
+		"blacksmith": return "Free Forge!"
+		"trader": return "Free Oil!"
+		"scout_riddle": return "+25 Gold!"
+	return "%s  +%ds" % [journal.POWERS[journal.power], journal.SECONDS[journal.power]]
+
+## One button offers the hint first and then the worked example.
+func next_help() -> String:
+	return "Example" if journal.task.show == "Hint" else "Hint"
+
+## Clicking the picture sounds out a tile word or moves a model on a step.
+func picture_action() -> String:
+	if journal.is_tiles():
+		return "sound_out" if g.audio.blend_clip else "hear_word"
+	return "model"
+
 func quiz():
 	var j = journal
 	var q = j.question
 	var task = j.task
 	var tiles: bool = j.is_tiles()
-	panel(q.subject+"   /   Year "+str(data.year),1340,762)
-	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and g.sim and not g.sim.active_encounter.is_empty():
-		var enc: Dictionary = g.sim.active_encounter
+	var audible: bool = not data.muted and data.voice
+	var enc: Dictionary = {}
+	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and g.sim:
+		enc = g.sim.active_encounter
+	panel(q.subject if enc.is_empty() else quiz_prize(),1340,762)
+	if enc.is_empty():
+		txt(quiz_prize(),1000,40,296,56,28,POWER_COLORS[j.power],TITLE,2)
+	else:
 		slab(Rect2(86, 40, 268, 56), NAVY, 16, Color("ff3af2") if enc.kind == "boss" else CYAN, 2)
 		if enc.kind == "boss":
 			txt("%s   %d/%d" % [enc.name, int(enc.hp), int(enc.max_hp)], 96, 40, 248, 30, 18, Color("ff9df8"), TITLE)
@@ -401,129 +432,121 @@ func quiz():
 		for m_i in mini(4, g.sim.runners.size()):
 			var mate = g.sim.runners[m_i]
 			runner_avatar(1069.0 + m_i * 65.0, 67.0, 46.0, m_i, mate.knocked_out)
-	var label = "Auto    •    " if j.focus.get(j.topic_key(),"")=="" else "Topic    •    "
-	btn("topics",label+q.topic+"    >",94,134,454,51,"dark",24)
-	if not data.muted and data.voice:
-		if g.audio.prompt_clip:
-			btn("hear_question","Hear question",566,134,251,51,"blue",24)
-		if g.audio.blend_clip:
-			btn("sound_out","Sound it out",835,134,227,51,"teal",24)
-		elif not tiles and not j.target_word().is_empty():
-			btn("hear_word","Hear the word",835,134,227,51,"teal",24)
-	var prize_label: String = "Team "+j.POWERS[j.power]+"    +%ds" % j.SECONDS[j.power]
-	if g.quiz_context.kind == "boss":
-		prize_label = "Strike Boss"
-		var jailed: Array[String] = g.sim.jailed_names()
-		if not jailed.is_empty():
-			prize_label = "Strike + free %s" % (jailed[0] if jailed.size() < 3 else "all")
-	elif g.quiz_context.kind == "barrier":
-		prize_label = "Unlock Gate"
-	elif g.quiz_context.kind == "rescue":
-		prize_label = "Free Squad!"
-	elif g.quiz_context.kind == "jailbreak":
-		prize_label = "Break Free!"
-	elif g.quiz_context.kind == "checkpoint_rally":
-		prize_label = "Rally!"
-	elif g.quiz_context.kind == "blacksmith":
-		prize_label = "Free Forge!"
-	elif g.quiz_context.kind == "trader":
-		prize_label = "Free Oil!"
-	elif g.quiz_context.kind == "scout_riddle":
-		prize_label = "+25 Gold!"
-	txt(prize_label,1080,134,265,51,28,POWER_COLORS[j.power],TITLE,2)
-	var model = MODELS[q.subject]
-	slab(BOARD,Color("fffefa"),22)
-	draw_set_transform(margin+BOARD.position)
+	_question(audible)
 	if tiles:
-		Tiles.render(self,j)
+		_tile_answers()
 	else:
-		model.render(self,q,task.step)
-	draw_set_transform(margin)
-	if tiles:
-		word_controls()
-	else:
-		btn("model",model.action_label(q,task.step),94,565,620,53,"teal",25)
-		paragraph(q.prompt,751,191,592,149,30)
-		for i in 3:
-			var id = "answer"+str(i)
-			var y = 349+i*89
-			var r = Rect2(752,y,594,76)
-			var missed = i in task.missed
-			var c = Color("708cb2") if missed else Color("fff094") if interact(id,r) else Color("edf7ff")
-			slab(r,c,16,NAVY,3)
-			slab(Rect2(768,y+15,47,45),OCEAN if missed else BLUE,10)
-			txt(i+1,768,y+14,47,45,24)
-			txt(q.choices[task.order[i]],833,y,494,76,28,NAVY,BODY,0,false)
-	if task.show!="":
-		var lead = "Try this example. " if task.show=="Example" else "Hint. "
-		slab(Rect2(94,628,1252,65),NAVY,14)
-		paragraph(lead+q[task.show.to_lower()],109,629,1222,63,23,Color("fff3a7"))
-	elif tiles:
-		var tip = "Click or drag a tile to the yellow box. You can try all three."
-		if task.preview>=0:
-			tip = "Try another tile or press Enter to check your word."
-		txt(tip,94,629,1252,62,24,PALE,BODY)
-	else:
-		txt("Explore the picture or choose an answer. Take your time.",94,629,1252,62,23,PALE,BODY)
-	var back_label := "Back to fight" if g.quiz_context.kind == "boss" else ("Back to stall" if g.quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] else "Subjects")
-	btn("subjects", back_label, 94, 704, 277, 53, "dark", 24)
-	btn("Listen","Read together",389,704,325,53,"dark",24)
-	btn("Example","Example",752,704,284,53,"blue",24)
-	btn("Hint","Hint",1053,704,293,53,"gold",24)
+		_answers(audible)
+	_picture(audible)
+	_help(audible)
+	if g.quiz_context.kind == "boost":
+		btn("topics","Topics",86,42,132,48,"dark",22)
 	if g.drag_slot>=0 and g.drag_at.distance_to(g.drag_from)>8:
 		var r = Rect2(g.drag_at-Vector2(62,45),Vector2(124,80))
 		slab(r,GOLD,14,NAVY,4)
 		txt(q.choices[task.order[g.drag_slot]],r.position.x,r.position.y,124,80,40,NAVY,BODY,1,false)
 
-func word_controls():
-	var q = journal.question
-	var task = journal.task
-	var audible: bool = not data.muted and data.voice
-	if audible:
-		btn("hear_word","Hear the target",94,565,302,53,"teal",24)
-		if task.preview>=0:
-			btn("hear_mine","Hear my word",412,565,302,53,"teal",24)
-		else:
-			txt("Pick a tile to hear it",412,565,302,53,22,PALE,BODY)
+## Text beside a speaker that reads itself aloud when clicked.
+func _spoken(id: String, text: String, r: Rect2, fs: int, c: Color, fill := Color.TRANSPARENT) -> void:
+	var hot: bool = interact(id,r)
+	if hot or fill.a > 0.0:
+		slab(r,OCEAN if hot else fill,18)
+	speaker(r.position.x+38,r.get_center().y,WHITE if hot else CYAN)
+	paragraph(text,r.position.x+72,r.position.y+5,r.size.x-90,r.size.y-10,fs,c)
+
+func speaker(x: float, y: float, c: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([Vector2(x-13,y-5),Vector2(x-7,y-5),Vector2(x+1,y-12),
+			Vector2(x+1,y+12),Vector2(x-7,y+5),Vector2(x-13,y+5)]),c)
+	for radius in [7.0,13.0]:
+		draw_arc(Vector2(x+2,y),radius,-0.85,0.85,12,c,3.0,true)
+
+func _question(audible: bool) -> void:
+	var r := Rect2(752,150,594,150)
+	if audible and g.audio.prompt_clip:
+		_spoken("hear_question",journal.question.prompt,r,32,WHITE)
 	else:
-		txt("Sound off    •    Use the picture clue",94,565,620,53,23,PALE,BODY)
-	paragraph(q.prompt,754,197,588,117,32)
+		paragraph(journal.question.prompt,r.position.x,r.position.y,r.size.x,r.size.y,32)
+
+func _answers(audible: bool) -> void:
 	for i in 3:
-		var r := Rect2(757+i*200,340,180,126)
-		var missed = i in task.missed
-		var hot = not missed and interact("answer"+str(i),r)
+		var id := "answer"+str(i)
+		var r := Rect2(752,322+i*92,594,78)
+		var missed: bool = i in journal.task.missed
+		var can_hear: bool = audible and journal.can_read_answer(i)
+		var ear := Rect2(r.end.x-66,r.position.y+8,58,62)
+		# Listed first, so a click on the speaker reads instead of answering.
+		var listening: bool = can_hear and interact("hear_"+id,ear)
+		var hot: bool = not missed and interact(id,r) and not listening
+		slab(r,Color("708cb2") if missed else Color("fff094") if hot else Color("edf7ff"),16,NAVY,3)
+		slab(Rect2(768,r.position.y+16,47,45),OCEAN if missed else BLUE,10)
+		txt(i+1,768,r.position.y+15,47,45,24)
+		txt(journal.answer_text(i),833,r.position.y,440 if can_hear else 494,78,28,NAVY,BODY,0,false)
+		if can_hear:
+			if listening:
+				slab(ear,BLUE,14)
+			speaker(ear.get_center().x-1,ear.get_center().y,WHITE if listening else Color("6d8fc4"))
+
+func _tile_answers() -> void:
+	var task = journal.task
+	for i in 3:
+		var r := Rect2(757+i*200,330,180,126)
+		var missed: bool = i in task.missed
+		var hot: bool = not missed and interact("answer"+str(i),r)
 		var fill := Color("708cb2") if missed else GOLD if hot else Color("b0f4e3") if i==task.preview else Color("edf7ff")
 		slab(Rect2(r.position+Vector2(0,7),r.size),NAVY,22)
 		slab(r,fill,22,WHITE if hot else NAVY,4)
 		slab(Rect2(r.position+Vector2(11,10),Vector2(30,28)),OCEAN if missed else BLUE,9)
 		txt(i+1,r.position.x+11,r.position.y+9,30,28,19)
-		txt(q.choices[task.order[i]],r.position.x+15,r.position.y+6,150,115,55,NAVY,BODY,1,false)
+		txt(journal.answer_text(i),r.position.x+15,r.position.y+6,150,115,55,NAVY,BODY,1,false)
 	if task.preview>=0:
-		btn("check_word","Check word",813,522,466,76,"gold",31)
+		btn("check_word","Check word",813,500,466,76,"gold",31)
 	else:
-		txt("Try a tile    •    1, 2 or 3",755,515,584,80,29,CYAN)
+		txt("Try a tile in the yellow box",755,500,584,76,28,PALE,BODY)
 
-func read_together() -> void:
-	panel("Read together",990,630)
-	if data.muted or not data.voice:
-		var reason := "Sound is muted in Settings." if data.muted else "Reading aloud is off in Settings."
-		txt(reason,278,194,884,52,24,PALE,BODY)
-	elif g.reading_index == 0 and g.audio.prompt_clip:
-		btn("hear_question","Hear question",565,193,310,51,"blue",24)
-	elif g.missing_reader:
-		txt("No English reading voice on this device.",278,194,884,52,24,PALE,BODY)
+func _picture(audible: bool) -> void:
+	var q = journal.question
+	var tiles: bool = journal.is_tiles()
+	var id := picture_action()
+	var works: bool = audible or not tiles
+	var hot: bool = works and interact(id,BOARD.grow_side(SIDE_BOTTOM,30))
+	if hot:
+		slab(BOARD.grow(5),CYAN,27)
+	slab(BOARD,Color("fffefa"),22)
+	draw_set_transform(margin+BOARD.position)
+	if tiles:
+		Tiles.render(self,journal)
 	else:
-		btn("read_part","Read with device voice",548,193,344,51,"dark",24)
-	var part: Dictionary = g.reading_parts[g.reading_index]
-	var total: int = g.reading_parts.size()
-	slab(Rect2(282,259,876,272),NAVY,22)
-	txt("%s     •     %d of %d" % [part.label,g.reading_index+1,total],310,275,820,48,30,GOLD)
-	paragraph(part.text,311,331,818,174,38)
-	txt("Use the arrow keys to read one part at a time.",270,545,900,40,22,PALE,BODY)
-	btn("close","Back to puzzle",294,605,259,63,"dark")
-	if g.reading_index > 0:
-		btn("prev_part","Previous",574,605,216,63)
-	btn("next_part","Next part" if g.reading_index+1<total else "Try the puzzle",811,605,335,63,"gold")
+		MODELS[q.subject].render(self,q,journal.task.step)
+	draw_set_transform(margin)
+	if not works:
+		return
+	# A tab on the picture's edge names what clicking it does.
+	var label: String = {"sound_out":"Sound it out","hear_word":"Hear the word"}.get(id,"")
+	if label == "":
+		label = MODELS[q.subject].action_label(q,journal.task.step)
+	var w := TITLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+76.0
+	var tab := Rect2(BOARD.get_center().x-w*0.5,BOARD.end.y-13,w,43)
+	slab(tab,CYAN if hot else Color("077875"),21,NAVY,3)
+	var ink := NAVY if hot else WHITE
+	if tiles:
+		speaker(tab.position.x+30,tab.get_center().y,ink)
+	else:
+		draw_colored_polygon(PackedVector2Array([tab.position+Vector2(22,12),tab.position+Vector2(22,31),tab.position+Vector2(38,21.5)]),ink)
+	txt(label,tab.position.x+48,tab.position.y,w-62,41,22,ink,TITLE,1,not hot)
+
+func _help(audible: bool) -> void:
+	var clue: String = journal.clue()
+	btn("help",next_help(),94,640,226,76,"gold",32)
+	if clue == "":
+		return
+	# An example uses other words or numbers, so say which one this is.
+	clue = journal.task.show + ": " + clue
+	var r := Rect2(346,622,1000,112)
+	if audible:
+		_spoken("hear_clue",clue,r,28,Color("fff3a7"),NAVY)
+	else:
+		slab(r,NAVY,18)
+		paragraph(clue,r.position.x+18,r.position.y+5,r.size.x-36,r.size.y-10,28,Color("fff3a7"))
 
 func topic_list():
 	panel("Choose a topic",856,705)
@@ -544,7 +567,8 @@ func topic_list():
 	var note := "Auto revisits questions that needed help."
 	if data.year==4 and journal.power=="speed":
 		note = "Percentages are a bonus. Auto skips them."
-	txt(note,336,658,768,50,22,PALE,BODY)
+	txt(note,336,654,768,36,22,PALE,BODY)
+	btn("subjects","Change subject",585,697,270,46,"dark",22)
 
 func earned():
 	var j = journal

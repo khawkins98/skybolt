@@ -40,7 +40,7 @@ func setup(root):
 
 func reset():
 	targets.clear()
-	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","read":"next_part","confirm_quit":"close","quit":"close"}.get(g.state,"")
+	selected = {"classroom":"speed","encounter":"enc_speed","pause":"resume","confirm_quit":"close","quit":"close"}.get(g.state,"")
 	pointed = ""
 	queue_redraw()
 

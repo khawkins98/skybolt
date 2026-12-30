@@ -68,9 +68,6 @@ var reward := 0
 var record := false
 var frozen_round := false
 var return_page := "lobby"
-var reading_parts: Array[Dictionary] = []
-var reading_index := 0
-var missing_reader := false
 var last_click_page := ""
 var seed_input := ""
 var practice_count := 0
@@ -687,7 +684,7 @@ func back() -> void:
 			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
 			_reset_quiz_context()
 			change("encounter" if in_encounter else ("stall" if in_stall else return_page))
-		"topics","read":
+		"topics":
 			audio.stop()
 			change("question")
 		"quit":
@@ -759,7 +756,7 @@ func submit(slot: int):
 		journal.task.preview = -1
 		ui.selected = ""
 		audio.fx("retry")
-		audio.encourage(word, journal.task.missed.size() >= 2)
+		audio.encourage(word, journal.task.missed.size() >= 2, journal.speech(journal.clue()))
 		var on_wrong: Callable = quiz_context.on_wrong
 		if on_wrong.is_valid():
 			on_wrong.call(journal.question, journal.task.missed.size())
@@ -1058,34 +1055,16 @@ func action(id: String):
 			audio.sound_out()
 		"hear_word":
 			audio.pronounce(journal.target_word())
-		"hear_mine":
-			if journal.task.preview >= 0:
-				audio.pronounce(journal.word_for(journal.task.preview))
 		"check_word":
 			submit(journal.task.preview)
+		"help":
+			action(ui.next_help())
 		"Hint","Example":
 			journal.help(id)
 			audio.stop()
-		"Listen":
-			audio.stop()
-			reading_parts = journal.reading_parts()
-			reading_index = 0
-			missing_reader = false
-			change("read")
-		"read_part":
-			if not audio.read(journal.narration(reading_index)):
-				missing_reader = true
-				ui.selected = "next_part"
-		"prev_part":
-			audio.stop()
-			reading_index = maxi(0,reading_index-1)
-			ui.selected = "next_part"
-		"next_part":
-			audio.stop()
-			if reading_index + 1 == reading_parts.size():
-				back()
-			else:
-				reading_index += 1
+			audio.read(journal.speech(journal.clue()))
+		"hear_clue":
+			audio.read(journal.speech(journal.clue()))
 		"subjects":
 			audio.stop()
 			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
@@ -1093,7 +1072,11 @@ func action(id: String):
 			_reset_quiz_context()
 			change("encounter" if in_enc else ("stall" if in_stall else "classroom"))
 		_:
-			if id.begins_with("answer"):
+			if id.begins_with("hear_answer"):
+				var heard := int(id[-1])
+				if journal.can_read_answer(heard):
+					audio.read(journal.speech(journal.answer_text(heard)))
+			elif id.begins_with("answer"):
 				var slot = int(id[-1])
 				if journal.task.missed.has(slot):
 					return
@@ -1295,14 +1278,12 @@ func _input(e):
 					elif mode in ["flag", "run", "adventure"]:
 						fire = true
 				_: keys[key] = true
-		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
-			action("prev_part" if key==KEY_LEFT else "next_part")
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
 		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
 			action("check_word")
 		elif state=="question" and key==KEY_B:
-			action("hear_word" if journal.is_tiles() else "model")
+			action(ui.picture_action())
 		elif state=="worlds" and ((key>=KEY_0 and key<=KEY_9) or (key>=KEY_KP_0 and key<=KEY_KP_9)):
 			if seed_input.length()<6:
 				var digit: int = key - KEY_0 if key <= KEY_9 else key - KEY_KP_0
@@ -1378,8 +1359,6 @@ func _input(e):
 				drag_slot = int(ui.pointed[-1])
 				drag_from = e.position-ui.margin
 				drag_at = drag_from
-			elif state=="question" and ui.BOARD.has_point(e.position-ui.margin):
-				action("hear_word" if journal.is_tiles() else "model")
 			elif state=="store" and STORE_PREVIEW_RECT.has_point(e.position-ui.margin) and not (ui.pointed in ["spin_left", "spin_right"]):
 				store_dragging = true
 				store_drag_x = e.position.x

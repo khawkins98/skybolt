@@ -2,6 +2,8 @@ extends Node
 
 const PROMPT_MANIFEST := "res://assets/questions/manifest.json"
 const POOL3D_SIZE := 16
+## Voices to read clues with, best first.
+const READERS := ["Samantha", "Daniel", "Karen", "Sonia", "Hazel", "Zira"]
 
 var settings: Dictionary
 var music := AudioStreamPlayer.new()
@@ -15,6 +17,8 @@ var _last_hover_ms := -100
 var effects := {}
 var clips := {}
 var reader := ""
+## The last clue or answer handed to the computer's voice.
+var reading := ""
 var prompt_texts: Dictionary = {}
 var prompt_clip: AudioStream
 var blend_clip: AudioStream
@@ -287,6 +291,7 @@ func sync(dim: bool):
 
 func stop():
 	_queue.clear()
+	reading = ""
 	speaker.stop()
 	if reader != "":
 		DisplayServer.tts_stop()
@@ -335,6 +340,9 @@ func _advance_queue() -> void:
 		var item: Dictionary = _queue.pop_front()
 		var kind: String = item.get("kind", "clip")
 		var key: String = item.get("key", "")
+		if kind == "speech":
+			_speak(key)
+			return
 		var stream: AudioStream = _load_word(key) if kind == "word" else clips.get(key)
 		if stream:
 			speaker.stream = stream
@@ -360,13 +368,15 @@ func cheer(word := "", then_clip := "") -> void:
 		_queue.append({"kind": "clip", "key": then_clip})
 	_advance_queue()
 
-func encourage(word := "", second_miss := false) -> void:
+func encourage(word := "", second_miss := false, clue := "") -> void:
 	if settings.muted or not settings.voice:
 		return
 	stop()
 	if not word.is_empty():
 		_queue.append({"kind": "word", "key": word})
 	_queue.append({"kind": "clip", "key": "try_again" if second_miss else "retry"})
+	if not clue.is_empty():
+		_queue.append({"kind": "speech", "key": clue})
 	_advance_queue()
 
 func hear_question(target: String) -> void:
@@ -389,18 +399,44 @@ func pronounce(word: String) -> void:
 		return
 	_play(_load_word(word))
 
-func read(text: String):
+## Read a clue or answer with the computer's own voice. Only the questions and
+## spelling words have recordings. Returns false when nothing can speak.
+func read(text: String) -> bool:
 	if settings.muted or not settings.voice:
 		return false
 	stop()
+	return _speak(text)
+
+func _speak(text: String) -> bool:
+	reading = text
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return false
-	var voices = DisplayServer.tts_get_voices_for_language("en")
-	if voices.is_empty():
+	if reader == "":
+		reader = pick_voice(DisplayServer.tts_get_voices())
+	if reader == "":
 		return false
-	reader = voices[0]
 	DisplayServer.tts_speak(text,reader,96,1.0,0.91)
 	return true
+
+## The clearest English voice installed. Macs list joke voices such as Bubbles
+## and Zarvox alongside the real ones, so never settle for the first.
+static func pick_voice(voices: Array) -> String:
+	var best := ""
+	var best_score := -1
+	for voice in voices:
+		var id := str(voice.id)
+		if not str(voice.language).begins_with("en") or id.contains("speech.synthesis.voice"):
+			continue
+		var score := 0 if id.contains("eloquence") else 1
+		var rank := READERS.find(str(voice.name).trim_prefix("Microsoft ").get_slice(" ", 0))
+		if rank >= 0:
+			score = 10 - rank
+		if id.contains("premium") or id.contains("enhanced"):
+			score += 10
+		if score > best_score:
+			best = id
+			best_score = score
+	return best
 
 func _make_wav(rate: int, mix: PackedFloat32Array) -> AudioStreamWAV:
 	var count := mix.size()

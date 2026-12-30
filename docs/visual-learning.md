@@ -10,7 +10,7 @@ The review counted a visual when it showed information the player could reason w
 
 ## Try a short session
 
-Press **E**, choose the year and subject, then use the topic button above the picture. One puzzle between missions is enough. Let the player investigate, explain one change and return to the game. The clock stops for both teams and the full reward survives a retry.
+Press **E**, choose the year and subject, then select **Topics** at the top left. One puzzle between missions is enough. Let the player investigate, explain one change and return to the game. The clock stops for both teams and the full reward survives a retry.
 
 | Activity | Try this | Ask together |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Press **E**, choose the year and subject, then use the topic button above the pi
 
 **Sounds and spelling.** [Reading Rockets describes sound boxes](https://www.readingrockets.org/classroom/classroom-strategies/elkonin-boxes) with one space for each phoneme. Our adaptation keeps **sh** in one space in *ship* and **igh** in one space in *light*. Say the sounds together and then blend them. The picture establishes meaning, and the spoken target and printed letters supply the sound and spelling evidence. This is supplementary practice alongside the school's phonics sequence. See the [Department for Education reading framework](https://assets.publishing.service.gov.uk/media/664f600c05e5fe28788fc437/The_reading_framework_.pdf#page=40).
 
-The player can click, drag or press a number to try a real word without committing. **Check word** or Enter confirms it. Use **Hear my word** and **Hear the target** to compare recordings. **Sound it out** always plays the target. Listen to the three sounds, pointing to one box at a time, then join in with the whole word. The game does not assess pronunciation or generate arbitrary nonwords. Spelling patterns such as *run → running* have a separate activity showing the spelling change. Doubling a letter does not insert a new consonant sound. See the [English spelling appendix](https://assets.publishing.service.gov.uk/media/5a7ccc06ed915d63cc65ce61/English_Appendix_1_-_Spelling.pdf#page=11).
+The player can click, drag or press a number to try a real word without committing. **Check word** or Enter confirms it. Select the tile again to repeat its word, and click the picture to compare. **Sound it out** on the picture always plays the target. Listen to the three sounds, pointing to one box at a time, then join in with the whole word. The game does not assess pronunciation or generate arbitrary nonwords. Spelling patterns such as *run → running* have a separate activity showing the spelling change. Doubling a letter does not insert a new consonant sound. See the [English spelling appendix](https://assets.publishing.service.gov.uk/media/5a7ccc06ed915d63cc65ce61/English_Appendix_1_-_Spelling.pdf#page=11).
 
 **Number and quantity.** The [NCETM guide to equal groups](https://www.ncetm.org.uk/classroom-resources/primm-202-structures-multiplication-representing-equal-groups/) links arrangement, repeated addition and multiplication. The game places the count beside each row, then lets the learner change the grouping while preserving the total. For division, distinguish the number of groups from the number in each group. Sharing 12 between two players asks for the size of one share. Packing 12 in groups of three asks how many groups can be made. [NCETM covers both division structures](https://www.ncetm.org.uk/classroom-resources/primm-206-structures-quotitive-and-partitive-division/).
 
@@ -42,4 +42,4 @@ Review led to changes including a regrouping label that now follows columns, a c
 
 The exported Linux game also ran on a private display. Choosing *chip* with the keyboard, dragging **sh** into the gap and pressing Enter earned Shield on the first attempt. Using the model to match 2/4 with 1/2 earned Speed. Restarting preserved both boosts, 10 coins, 40 XP and both support records. The Windows and universal Mac archives passed package inspection. They have not been tested on those operating systems.
 
-These are software checks and simulated reviews. No child took part. On a later visit, try a fresh example before showing the second step. Listen for whether Lucian can explain what changed and what stayed fixed. If he can show the idea but struggles to read the prompt, try the reader before increasing difficulty.
+These are software checks and simulated reviews. No child took part. On a later visit, try a fresh example before showing the second step. Listen for whether Lucian can explain what changed and what stayed fixed. If he can show the idea but struggles to read the prompt, click the question to hear it before increasing difficulty.

@@ -36,7 +36,7 @@ In the library, choose Year 3 and Sound tiles. For `e3-tile-1`, select **Hear ta
 
 ### English · Reading for evidence
 
-In `e3-feel-2`, Nova bites her lip before a jump and asks what will happen if she misses. Draw a sequence with the jump still ahead. Leave her expression open to interpretation. Model “She’s thinking about what might go wrong. That makes *nervous* the best fit.” Ask which words helped. If reading is the hurdle, select **Hear question** and ask for the clue again.
+In `e3-feel-2`, Nova bites her lip before a jump and asks what will happen if she misses. Draw a sequence with the jump still ahead. Leave her expression open to interpretation. Model “She’s thinking about what might go wrong. That makes *nervous* the best fit.” Ask which words helped. If reading is the hurdle, play the question again (click it in the desktop game, or select **Hear question** in the library) and ask for the clue again.
 
 Later, use `e4-infer-2`. Rex says he knows the route. Which action casts doubt on that claim? **Checking the map at every turn** suggests uncertainty, although it cannot prove it. [EEF guidance on reading comprehension](https://educationendowmentfoundation.org.uk/education-evidence/teaching-learning-toolkit/reading-comprehension-strategies) describes modelling and gradually handing responsibility to readers. [England’s English curriculum](https://www.gov.uk/government/publications/national-curriculum-in-england-english-programmes-of-study/national-curriculum-in-england-english-programmes-of-study) explicitly links inference with evidence.
 
