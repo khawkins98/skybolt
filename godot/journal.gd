@@ -117,19 +117,17 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 	write()
 	return true
 
-func reading_parts() -> Array[Dictionary]:
-	# Preserve the shuffled answer numbers and skip choices already ruled out.
-	var parts: Array[Dictionary] = [{"label":"Question","text":question.prompt}]
-	if task.show != "":
-		parts.append({"label":task.show,"text":question[task.show.to_lower()]})
-	# Only pronounce real words. Tile fragments and erroneous spellings
-	# can mislead readers if passed to system speech.
-	if target_word() != "":
-		return parts
-	for slot in task.order.size():
-		if not task.missed.has(slot):
-			parts.append({"label":"Choice %d" % (slot+1),"text":question.choices[task.order[slot]]})
-	return parts
+## The clue on screen, if any.
+func clue() -> String:
+	return "" if task.show == "" else str(question[task.show.to_lower()])
+
+## Tile fragments and wrong spellings can mislead a reader when spoken, so
+## only the target word of a spelling puzzle is ever heard.
+func can_read_answer(slot: int) -> bool:
+	return target_word() == "" and not task.missed.has(slot)
+
+func answer_text(slot: int) -> String:
+	return question.choices[task.order[slot]]
 
 # Speech engines can interpret a slash as a date. Expand mathematical
 # fractions only for narration, preserving the notation on the board.
@@ -144,6 +142,10 @@ const ORDINAL_DENOMINATORS := {
 	7:"seventh", 8:"eighth", 9:"ninth", 10:"tenth", 12:"twelfth",
 	100:"hundredth"
 }
+const SYMBOLS := {
+	"___":" blank ", "×":" times ", "÷":" divided by ", "−":" minus ",
+	"+":" plus ", "=":" equals ", "→":", then "
+}
 static var _fraction_re: RegEx
 
 static func _speak_fraction(num: int, den: int) -> String:
@@ -154,14 +156,9 @@ static func _speak_fraction(num: int, den: int) -> String:
 		word = "halves" if den == 2 else word + "s"
 	return "%d %s" % [num, word]
 
-func narration(index := -1) -> String:
-	var result := ""
-	var parts := reading_parts()
-	for i in parts.size():
-		if index >= 0 and index != i:
-			continue
-		var part := parts[i]
-		result += part.label + ". " + part.text + ". "
+## Spell out symbols that a speech engine skips or misreads.
+static func speech(text: String) -> String:
+	var result := text
 	for fraction in READ_FRACTIONS:
 		result = result.replace(fraction,READ_FRACTIONS[fraction])
 	if _fraction_re == null:
@@ -172,4 +169,6 @@ func narration(index := -1) -> String:
 		var m := matches[i]
 		var spoken := _speak_fraction(int(m.get_string(1)), int(m.get_string(2)))
 		result = result.left(m.get_start()) + spoken + result.substr(m.get_end())
-	return result.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")
+	for symbol in SYMBOLS:
+		result = result.replace(symbol, SYMBOLS[symbol])
+	return result

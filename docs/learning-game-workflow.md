@@ -28,7 +28,7 @@ Start with one thing a learner should be able to show on a fresh example. Give i
 
 ![Earlier build with a voice warning where the worked example had been](playtests/listen-before.jpg)
 
-**Diagnosis and change.** The host lacked a system speech component. The game used the example area for its warning. The revised Read together screen lets the player move through the prompt, open help and remaining choices at their own pace.
+**Diagnosis and change.** The host lacked a system speech component. The game used the example area for its warning. A new Read together screen let the player move through the prompt, open help and remaining choices at their own pace. Later feedback found the page had too many buttons, so clicking the question, hint or answer now reads it in place.
 
 ![Read together displaying the location example with a way back to the puzzle](playtests/read-together.jpg)
 
