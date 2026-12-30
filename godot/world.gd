@@ -6,6 +6,7 @@ const Mode = preload("mode.gd")
 const Pal = preload("res://world/biome_palette.gd")
 const Bld = preload("res://world/builder.gd")
 const Props = preload("res://world/props.gd")
+const Harvest = preload("res://world/harvest.gd")
 const ArcadeStyle = preload("res://world/style_arcade.gd")
 const DungeonsStyle = preload("res://world/style_dungeons.gd")
 
@@ -18,12 +19,11 @@ var _track: RefCounted
 var _mode_spec: Dictionary = {}
 var _style: RefCounted
 var _builder := Bld.new()
+var _harvest: Harvest
 var _spin: Array[Node3D] = []
 var _hover: Array[Node3D] = []
 var _water: Array[Node3D] = []
 var _ceilings: Array[Dictionary] = []
-var _breakable_nodes: Dictionary = {}
-var _smashed_ids: Dictionary = {}
 var _chunks: Array[Dictionary] = []
 var _active: Dictionary = {}
 var _work: Array[Callable] = []
@@ -61,7 +61,8 @@ func build(track: RefCounted) -> void:
 	var layers: Array = _style.layer_specs()
 	if track.mode == "adventure":
 		_canopy = _style.canopy()
-	_builder.configure(layers, _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
+		_harvest = Harvest.new(self)
+	_builder.configure(layers, _spin, _hover, _water, _ceilings)
 	var samples := Node3D.new()
 	samples.visible = false
 	add_child(samples)
@@ -87,9 +88,10 @@ func build(track: RefCounted) -> void:
 
 func focus_on(point: Vector3) -> void:
 	_focus_z = point.z
-	if _canopy and point != _last_runner:
+	if point != _last_runner:
 		_last_runner = point
-		_canopy.set_shader_parameter("runner", point + Vector3.UP)
+		if _canopy:
+			_canopy.set_shader_parameter("runner", point + Vector3.UP)
 	if absf(point.z - _last_focus) < 9.0:
 		return
 	# The downward Adventure camera sees a much shorter stretch than a
@@ -116,10 +118,7 @@ func focus_on(point: Vector3) -> void:
 					for i in range(list.size() - 1, -1, -1):
 						if list[i].get_parent() == previous:
 							list.remove_at(i)
-				for bid in _breakable_nodes.keys():
-					var node: Node3D = _breakable_nodes[bid]
-					if not is_instance_valid(node) or node.get_parent() == previous:
-						_breakable_nodes.erase(bid)
+				_builder.release_blocks(chunk.blocks)
 				previous.queue_free()
 				_active.erase(cz)
 		elif distance <= 396.0:
@@ -181,26 +180,30 @@ func _render_block(b: Dictionary) -> void:
 		return  # Collision for a decorative landmark drawn by the landscape.
 	var breakable: bool = b.has("id") and (
 		(_track.mode == "run" and bk in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0)
-		or (_track.mode == "adventure" and (bk == "cracked_wall" or (bk in ["crate", "hedge"] and absf(x) <= 34.0)))
+		or b.has("resource")
 	)
-	var bid: int = int(b.get("id", -1))
-	if breakable and not _builder.begin_breakable(bid):
-		return
+	if breakable:
+		_builder.begin_breakable(b.id)
 	var slope: float = _builder.slope_at(z)
 	var drop := absf(slope) * d * 0.5 + 0.25 if absf(slope) > 0.001 else 0.0
-	_style.render_solid(_builder, b, drop)
+	if b.get("resource", "") in ["copper", "iron"]:
+		Harvest.deposit(_builder, b, drop)
+	else:
+		_style.render_solid(_builder, b, drop)
 	if breakable:
 		_builder.end_breakable()
 
 func sync_smashed(smashed: Dictionary) -> void:
 	for bid in smashed:
-		var id := int(bid)
-		_smashed_ids[id] = true
-		if _breakable_nodes.has(id):
-			var node: Node3D = _breakable_nodes[id]
-			if is_instance_valid(node):
-				node.queue_free()
-			_breakable_nodes.erase(id)
+		_builder.remove_block(int(bid))
+
+func focus_harvest(block: Dictionary) -> void:
+	if _harvest:
+		_harvest.focus(block, _track)
+
+func hit_harvest(block: Dictionary) -> void:
+	if _harvest:
+		_harvest.hit(block, _last_runner)
 
 func camera_limit(x: float, z: float) -> float:
 	var limit := INF
@@ -211,6 +214,8 @@ func camera_limit(x: float, z: float) -> float:
 	return limit
 
 func _process(delta: float) -> void:
+	if _harvest:
+		_harvest.update(delta)
 	if not _work.is_empty():
 		_drain(Time.get_ticks_usec() + 2400)
 	_time += delta

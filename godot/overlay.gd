@@ -1,5 +1,6 @@
 extends "res://interface.gd"
 const HUD = preload("hud.gd")
+const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
 
 const BOARD := Rect2(94,150,620,350)
@@ -43,6 +44,7 @@ func _draw():
 		"finish": results()
 		"classroom": classroom()
 		"stall": stall_panel()
+		"craft": Workbench.render(self)
 		"encounter": encounter_panel()
 		"question": quiz()
 		"topics": topic_list()
@@ -134,7 +136,12 @@ func guide():
 	elif g.exploring:
 		goal = "Explore the islands alone. Find star coins and visit every district. Return to any discovered place on the map."
 	paragraph(goal,314,525,812,92,24)
-	txt("Gold strips boost speed. Green pads launch you. A book opens the classroom.",294,623,852,35,20,PALE,BODY)
+	var hint := "Gold strips boost speed. Green pads launch you. A book opens the classroom."
+	if g.mode == "adventure":
+		hint = "Hold left-click or F near trees, rocks or houses to mine. Press C to craft."
+	elif g.mode == "flag":
+		hint = "Press B to place cover. Gold strips boost speed and green pads launch you."
+	txt(hint,294,623,852,35,20,PALE,BODY)
 	btn("close","Got it",588,674,264,50,"gold",25)
 
 func classroom():
@@ -242,7 +249,8 @@ func stall_panel() -> void:
 		if g.encounter_banner != "":
 			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
 			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
-		btn("close_stall", "Back to village", 546, 648, 348, 56, "dark", 24)
+		btn("craft", "Craft with blocks", 389, 648, 320, 56, "teal", 24)
+		btn("close_stall", "Back to village", 731, 648, 320, 56, "dark", 24)
 	elif kind == "trader":
 		panel(str(stall.get("name", "Arrow Trader")), 1020, 650, "close_stall")
 		var arrows: int = p.arrows

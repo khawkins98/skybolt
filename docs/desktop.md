@@ -21,7 +21,8 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | Left-click or F | Fire the Bolt Blaster in Capture the Flag, or swing a Sword you have found when a rival is close. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. With a blaze rod in Zombie Run, throw fire. |
 | Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click shoots your bow. |
 | R | Shoot an arrow. Hold it to keep shooting. In Capture the Flag, find a bow first. |
-| C | Hold to sneak and hide (Capture the Flag) |
+| C | Open or close crafting in Adventure Mode. In Capture the Flag, hold to sneak. |
+| B | Place a cover block in Capture the Flag. |
 | M | Pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Open the classroom and pause everyone |
 | 1, 2, 3 or click | Pick an answer |
@@ -44,6 +45,12 @@ Four blue runners face four red runners across a compact three-island arena (520
 - Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
 - **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving.
 - Three lives: Each zap, tackle, tag or Blast Wave costs you one life. Eat apples, bread or roast chicken to get lives back. If you lose all three, you start again at your castle with three new lives, but without the gear you collected. The score stays the same. Computer players have three hearts and heal at their own castle.
+
+#### Build cover
+
+Face an open spot and press **B**. A blue block appears about five metres ahead. Hide behind it to stop a bolt, arrow or sword swing, or press **Space** to jump on top. Rivals can jump it too. Blast Waves still reach you. Leave the flags, starting areas, pads and gear clear.
+
+You have three blocks. Each flashes orange just before it disappears and returns to your supply after 24 seconds of play. A classroom break pauses the countdown.
 
 #### Climb the little mountains
 
@@ -100,6 +107,20 @@ At the first crossroads, try turning west into **Willow Woods** or east to **Hon
 The valley is 256 metres wide and 1.8 km long. Each of the nine districts has four places to find. Collecting a place’s star for the first time on a trip earns 10 Run Gold, or 5 coins in Free roam. At Willow Woods and Honey Lane, follow the loose coins between the trees or cottages to find a bigger one. You can explore with your squad during a regular adventure or switch on Free roam in the lobby for a quiet solo trip.
 
 The blue arrow points to your pin. Without a pin, it leads to the next gate, village or boss. If you pass a boss through the woods, follow the arrow back to the gate to start the challenge. The Village Scout offers a riddle worth 25 Run Gold once per village. Some routes reach Oakhearth Village by day and others after dark. A route keeps the same time of day whenever you replay it.
+
+#### Craft your first sword
+
+1. Walk close to the small tree by the starting path. Aim at the trunk and **hold left-click or F** until the bar fills. You get two wood blocks and open a way through.
+2. Mine the grey rock across the road for two stone blocks. You can mine with a sword or even empty hands. A stronger pickaxe takes fewer swings. If a monster gets close, fight it off and finish the cut afterwards.
+3. Press **C** and choose **Craft** under Gold Sword. Your new sword is equipped right away. You can also make a pickaxe, armor or arrows. These recipes use blocks and leave your coins and Run Gold alone.
+
+**C** pauses the game and shows what you have. Craft in a village, at the Blacksmith, or within 12 metres of a checkpoint along the road every 100 metres. Between stops you can still check recipes in your backpack. In Free roam you can craft anywhere.
+
+Each tree, rock, ruin or cottage you clear earns 1 Craft XP. Making something earns 2 more. At **6 XP**, look for orange copper in rocks beyond the first village. At **14 XP**, use iron from rocks with blue seams around Emberwatch and beyond. The first copper is about 224 metres down the road and iron starts around 624 metres. Travel off the road to find more.
+
+Your materials, gear, Craft XP and cleared paths last until you leave the run. A knockout keeps them all. The Outfit Store still uses your saved currency.
+
+#### Travel with your squad
 
 - **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Arrow Trader sells Arrows, Hearts and a 35-second shield. You can earn Arrows with a puzzle too.
 - **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead.

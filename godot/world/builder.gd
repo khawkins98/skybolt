@@ -33,11 +33,31 @@ var zone: Node3D
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 
+## One block can contribute to several materials and cells. Remember only
+## its contiguous slice of each batch, keeping an entire forest instanced.
+class Part:
+	var id: int
+	var first: int
+	var count := 0
+	var mesh: MultiMesh
+
+	func _init(block_id: int, start: int) -> void:
+		id = block_id
+		first = start
+
+	func hide(block: Dictionary) -> void:
+		# Keep the tiny hidden voxels below their own cell, so removing one
+		# never stretches its culling box back to the world origin.
+		var buried := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(block.x, block.y - 2.0, block.z))
+		for i in range(first, first + count):
+			mesh.set_instance_transform(i, buried)
+
 class Batch:
 	var root: Node3D
 	var transforms: Array[Transform3D] = []
 	var colors := PackedColorArray()
 	var custom := PackedColorArray()
+	var parts: Array[Part] = []
 
 	func _init(parent: Node3D) -> void:
 		root = parent
@@ -50,8 +70,9 @@ var _spin: Array[Node3D] = []
 var _hover: Array[Node3D] = []
 var _water: Array[Node3D] = []
 var _ceilings: Array[Dictionary] = []
-var _breakable_nodes: Dictionary = {}
-var _smashed_ids: Dictionary = {}
+var _block_id := -1
+var _parts: Dictionary[int, Array] = {}
+var _smashed_ids: Dictionary[int, bool] = {}
 var _zone_lights: int = 0
 var _group_stack: Array[Node3D] = []
 var _frame := Transform3D.IDENTITY
@@ -59,15 +80,13 @@ var _framed := false
 var _frame_stack: Array[Transform3D] = []
 
 func configure(layers: Array, spin: Array[Node3D], hover: Array[Node3D], water: Array[Node3D],
-		ceilings: Array[Dictionary], breakable_nodes: Dictionary, smashed_ids: Dictionary) -> void:
+		ceilings: Array[Dictionary]) -> void:
 	_layers = layers
 	_colors.clear()
 	_spin = spin
 	_hover = hover
 	_water = water
 	_ceilings = ceilings
-	_breakable_nodes = breakable_nodes
-	_smashed_ids = smashed_ids
 
 func begin_zone(p_track: RefCounted, p_zone: Node3D, p_origin: float, p_kind: String,
 		p_mode_spec: Dictionary, p_zone_index: int, p_materials: Dictionary = {}) -> void:
@@ -216,6 +235,10 @@ func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int, custom: Col
 		# The arcade style was balanced around darkened pigments and keeps them.
 		_colors[rgb] = color(rgb) if bool(_layers[layer].custom) else color(rgb).srgb_to_linear()
 	var batch := _batches[key]
+	if _block_id >= 0:
+		if batch.parts.is_empty() or batch.parts[-1].id != _block_id:
+			batch.parts.append(Part.new(_block_id, batch.transforms.size()))
+		batch.parts[-1].count += 1
 	batch.transforms.append(tr)
 	batch.colors.append(_colors[rgb])
 	batch.custom.append(custom)
@@ -259,19 +282,22 @@ func end_group() -> void:
 	else:
 		root = _group_stack.pop_back()
 
-func begin_breakable(bid: int) -> bool:
-	if _smashed_ids.has(bid):
-		return false
-	_group_stack.append(root)
-	var holder := Node3D.new()
-	holder.name = "Obs_%d" % bid
-	zone.add_child(holder)
-	_breakable_nodes[bid] = holder
-	root = holder
-	return true
+func begin_breakable(bid: int) -> void:
+	_block_id = bid
 
 func end_breakable() -> void:
-	end_group()
+	_block_id = -1
+
+func remove_block(bid: int) -> void:
+	_smashed_ids[bid] = true
+	if _parts.has(bid):
+		for part: Part in _parts[bid]:
+			part.hide(track.blocks[bid])
+		_parts.erase(bid)
+
+func release_blocks(blocks: Array) -> void:
+	for block in blocks:
+		_parts.erase(block.id)
 
 func add_ceiling(min_x: float, max_x: float, min_z: float, max_z: float, y: float, relative: bool = false) -> void:
 	_ceilings.append({"origin": origin, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "y": y, "relative": relative})
@@ -295,7 +321,6 @@ func add_samples(parent: Node3D) -> void:
 		_upload(layer, sample)
 
 func _upload(layer: int, b: Batch) -> void:
-	# A wall can be broken between generating its geometry and uploading it.
 	if not is_instance_valid(b.root) or b.root.is_queued_for_deletion():
 		return
 	var spec: Dictionary = _layers[layer]
@@ -311,6 +336,16 @@ func _upload(layer: int, b: Batch) -> void:
 	if mesh.use_custom_data:
 		for i in mesh.instance_count:
 			mesh.set_instance_custom_data(i, b.custom[i])
+	# Consume the same random draws on every visit. Apply removals here so
+	# even a strike between building and uploading a district takes effect.
+	for part in b.parts:
+		part.mesh = mesh
+		if _smashed_ids.has(part.id):
+			part.hide(track.blocks[part.id])
+		else:
+			if not _parts.has(part.id):
+				_parts[part.id] = []
+			_parts[part.id].append(part)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mesh
 	if not bool(spec.shadow):

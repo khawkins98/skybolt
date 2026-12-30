@@ -3,6 +3,7 @@ extends RefCounted
 const Mode = preload("mode.gd")
 const Guide = preload("adventure_guide.gd")
 const AdventureMap = preload("adventure_map.gd")
+const Workbench = preload("workbench.gd")
 const INK := Color("061944ed")
 const HUD_BLUE := Color("1464d9")
 const AHEAD := Color("ffdd3d")
@@ -267,7 +268,7 @@ static func render(u):
 		if not game.started:
 			u.slab(Rect2(head.x - 34, head.y - 42, 68, 28), u.GOLD, 10, INK, 2)
 			u.txt("YOU", head.x - 34, head.y - 42, 68, 28, 17, u.NAVY)
-	if not game.exploring and game.mode == "adventure" and game.iso_aim_valid and game.camera:
+	if game.mode == "adventure" and game.iso_aim_valid and game.camera:
 		if not game.camera.is_position_behind(game.iso_aim_world):
 			var rp: Vector2 = game.camera.unproject_position(game.iso_aim_world) - u.margin
 			if rp.x > 40.0 and rp.x < 1400.0 and rp.y > 40.0 and rp.y < 760.0:
@@ -280,7 +281,7 @@ static func render(u):
 		u.txt(start_ctrl,412,636,616,40,23 if game.mode == "adventure" else 25)
 		var intro: String = spec.intro_hint
 		if game.mode == "adventure":
-			intro = "Hold Q for the road   •   Aim and click to swing"
+			intro = "Hold click on a nearby tree or rock   •   C to craft"
 			if game.marked_place >= 0:
 				intro = "Hold Q to follow your pin   •   WASD to steer away"
 		elif game.exploring:
@@ -405,6 +406,14 @@ static func render(u):
 		u.slab(chip, INK, 14, chips[i][1], 2)
 		u.txt(chips[i][0], chip.position.x + 6.0, chip.position.y, 131, 38, 19, chips[i][1])
 	var x := 0
+	if game.mode == "adventure":
+		_gathering(u, m, game.harvest_target)
+	elif game.mode == "flag":
+		var ready: int = m.cover.available()
+		u.slab(Rect2(266, 727, 238, 55), INK, 18)
+		u.keycap("B", 278, 740, 38)
+		var label := "Cover   %d / %d" % [ready, m.cover.CAPACITY] if ready > 0 else "Cover in %d s" % ceili(m.cover.blocks[0].left)
+		u.txt(label, 324, 727, 168, 55, 22, u.CYAN if ready > 0 else u.GOLD)
 	if game.mode == "flag" and not game.exploring:
 		var ctf_hints = [["Click/F","Blast",68],["Shift","Dash",56],["R","Bow",24],["C","Sneak",24],["Space","Jump",64],["M","Map",34]]
 		x = 666
@@ -460,6 +469,28 @@ static func render(u):
 			var hint_col: Color = (FIRE if has_fire else (u.CYAN if p.sword > 0.0 else u.GOLD)) if pair[0] == "Click/F" else (u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"))
 			u.txt(pair[1],x,733,60,44,21 if game.exploring else 19,hint_col,u.TITLE,0)
 			x+=56
+
+static func _gathering(u, m, target: Dictionary) -> void:
+	var shop = m.workshop
+	var available: bool = shop.can_craft(m)
+	u.slab(Rect2(265, 727, 371, 55), INK, 18, u.CYAN if available else u.NAVY, 2)
+	u.keycap("C", 276, 740, 36)
+	u.txt("Craft" if available else "Bag", 319, 727, 57, 55, 21, u.CYAN if available else u.PALE)
+	for i in Workbench.MATERIALS.size():
+		var mat: String = Workbench.MATERIALS[i]
+		var x := 396.0 + 61.0 * i
+		Workbench.block(u, mat, Vector2(x, 754), 28.0)
+		u.txt(shop.materials[mat], x + 14, 728, 32, 54, 19)
+	if target.is_empty():
+		return
+	var color: Color = shop.COLORS[target.resource]
+	var total: int = shop.strength(target)
+	var progress: int = shop.damage.get(target.id, 0)
+	var y := 591.0
+	u.slab(Rect2(588, y, 264, 62), INK, 16, color, 2)
+	Workbench.block(u, target.resource, Vector2(618, y + 31), 38.0)
+	u.txt(shop.label(target) + "   •   Hold click / F", 642, y + 4, 199, 32, 18)
+	u.progress(float(progress) / total, 648, y + 37, 187, 14, color)
 
 ## Who is winning, best first, with everyone's hearts.
 static func _standings(u, m) -> void:
@@ -699,7 +730,7 @@ static func loot_labels(u) -> void:
 			continue
 		var at: Vector2 = game.camera.unproject_position(f.pos) - u.margin
 		var age: float = 0.9 - f.left
-		u.txt(f.text, at.x - 60.0, at.y - 20.0 - age * 46.0, 120, 30, 23, Color(1.0, 0.84, 0.22, clampf(f.left * 3.0, 0.0, 1.0)))
+		u.txt(f.text, at.x - 112.0, at.y - 20.0 - age * 46.0, 224, 30, 23, Color(1.0, 0.84, 0.22, clampf(f.left * 3.0, 0.0, 1.0)))
 
 static func item_labels(u) -> void:
 	var game = u.g

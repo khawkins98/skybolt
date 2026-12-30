@@ -383,7 +383,7 @@ func render_solid(b: Bld, block: Dictionary, drop: float) -> void:
 			which = "warped"
 		elif b.kind == "village" and _in_camp(b) and absf(x) < 24.0 and z > b.origin:
 			which = "blossom"
-		Flora.tree(b, x, y, z, h, which)
+		Flora.tree(b, x, y, z, h, block.get("species", which))
 		return
 	if bk == "windmill":
 		# Spinning parts are placed in world metres, so the whole mill is too.
@@ -667,8 +667,8 @@ func _camp_square(b: Bld, pal: Dictionary) -> void:
 	for lamp in [[-5.4, 88.0, 0.0], [5.4, 56.0, PI], [-5.6, 36.0, 0.0], [9.2, -3.6, PI], [-9.2, 10.6, 0.0], [5.4, -32.0, PI], [-5.4, -44.0, 0.0], [5.6, -66.0, PI], [-5.6, -86.0, 0.0]]:
 		Build.lamp_post(b, float(lamp[0]), 0.0, o + float(lamp[1]), b.kind, 1.05, float(lamp[2]))
 
-## Gardens, market stalls, trees and flowers that only Oakhearth Village has. Track
-## gives the well, stalls and trees solid footprints at the same spots.
+## Gardens, market stalls and flowers that only Oakhearth Village has. Track
+## gives the well and stalls solid footprints at the same spots.
 func _village_life(b: Bld, pal: Dictionary) -> void:
 	var o := b.origin
 	for plot in [[-15.6, 45.6, 0.0], [15.4, -38.0, 0.0]]:
@@ -687,10 +687,6 @@ func _village_life(b: Bld, pal: Dictionary) -> void:
 	b.enter(-17.4, 0.0, o - 39.5, 0.5)
 	Build.training_yard(b)
 	b.leave()
-	Flora.tree(b, 20.6, 0.0, o + 40.0, 8.6, "blossom")
-	Flora.tree(b, -21.2, 0.0, o + 52.0, 8.2, "oak")
-	Flora.tree(b, 21.6, 0.0, o - 40.0, 8.4, "birch")
-	Flora.tree(b, -21.0, 0.0, o + 36.0, 6.8, "blossom")
 	for spot in [Vector3(-8.0, 30.0, 6), Vector3(9.4, 34.0, 6), Vector3(20.6, 8.0, 7), Vector3(-19.5, 21.0, 7), Vector3(-10.4, -20.0, 5), Vector3(7.6, -17.0, 6), Vector3(-9.0, 88.0, 6), Vector3(8.6, 90.0, 6), Vector3(12.0, -56.0, 6)]:
 		Flora.flower_patch(b, spot.x, 0.0, o + spot.y, int(spot.z), 1.5)
 	for spot in [Vector3(-8.6, -68.0, 1.15), Vector3(-9.8, -69.0, 0.85), Vector3(16.6, 57.0, 1.05), Vector3(17.8, 56.0, 0.8)]:

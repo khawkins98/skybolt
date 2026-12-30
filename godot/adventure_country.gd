@@ -37,7 +37,41 @@ func build(track: RefCounted) -> void:
 	for zone in track.zones.size():
 		for side: float in SIDES:
 			_hidden_stars(side, -zone * track.checkpoint_spacing)
+	_resources()
 	_track = null
+
+## Add the first finds after laying out trails and loot. The central road and
+## the crossroads stay clear, even with both newcomers standing side by side.
+func _resources() -> void:
+	_track._block(-7.2, -33.0, 1.5, 1.5, 5.2, "tree")
+	_track._block(7.2, -33.0, 2.5, 2.4, 1.4, "rubble")
+	_track._block(8.5, -50.0, 1.5, 1.5, 5.8, "tree")
+	_track._block(-8.5, -50.0, 2.5, 2.4, 1.3, "rubble")
+	for zone in range(1, _track.zones.size()):
+		# Keep the veins beyond the arch's silhouette in the overhead view
+		# and short of the crossroads. Additional finds lie out in the woods.
+		var z: float = -zone * _track.checkpoint_spacing - 24.0
+		_track._block(-8.2, z, 2.6, 2.4, 1.5, "rubble")
+		_track.blocks.back().resource = "copper"
+		if zone >= 3:
+			_track._block(8.2, z, 2.6, 2.4, 1.5, "rubble")
+			_track.blocks.back().resource = "iron"
+	for block: Dictionary in _track.blocks:
+		match block.kind:
+			"tree", "house", "crate", "hedge":
+				block.resource = "wood"
+			"pillar", "ruin", "cracked_wall":
+				block.resource = "stone"
+			"rubble":
+				if block.has("resource"):
+					continue
+				var zone: int = _track.zone_index(block.z)
+				var vein := _rng.randi_range(0, 4)
+				block.resource = "stone"
+				if zone >= 3 and vein <= 1:
+					block.resource = "iron"
+				elif zone >= 1 and vein <= 3:
+					block.resource = "copper"
 
 func _ground(edge: float, z: float, depth: float) -> void:
 	var width: float = _track.ROAM_HALF_WIDTH - edge

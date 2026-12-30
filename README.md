@@ -6,9 +6,9 @@ Skybolt is a local 3D game for Lucian, age nine. Play with a keyboard and mouse 
 
 Follow the [desktop play guide](docs/desktop.md) to start an extracted build, or open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press **F5**. The project includes its questions and assets. The Windows and Mac builds have no verified publisher identity. The play guide covers the platform details and controls.
 
-In **Adventure Mode**, take your squad into Willow Woods or wander down Honey Lane. Use **WASD** to roam, **V** to zoom and **M** to pick a star on the map. Hold **Q** to walk to your pin or follow the main road.
+In **Adventure Mode**, take your squad into Willow Woods or wander down Honey Lane. Use **WASD** to roam, **V** to zoom and **M** to pick a star on the map. Hold **Q** to walk to your pin or follow the main road. Try holding **left-click** on the tree and rock beside the starting path. Press **C** to craft your first upgrade.
 
-For a gentle first round of **Zombie Run**, open the world menu, switch on **Free roam** and choose **Zombie Run**. The full race against Pip, Nova and Jet covers 3.6 km through 18 districts. In **Capture the Flag**, two teams of four compete across three floating islands with 520 m between bases. Press **M** for the map and **E** for the classroom in any mode.
+For a gentle first round of **Zombie Run**, open the world menu, switch on **Free roam** and choose **Zombie Run**. The full race against Pip, Nova and Jet covers 3.6 km through 18 districts. In **Capture the Flag**, two teams of four compete across three floating islands with 520 m between bases. Press **B** to build cover. Press **M** for the map and **E** for the classroom in any mode.
 
 Each of the 198 [visual puzzles](docs/visual-learning.md) opens with a model and an offline AI recording. Try **Year 3 → English → Sound tiles**. Click the picture to **sound it out**, compare *chip* and *ship*, then check the word. In **Year 4 → Maths → Same amount**, compare two quarters with one half. The [grown-up’s guide](docs/learning.md) explains the topics, hints and answer keys.
 

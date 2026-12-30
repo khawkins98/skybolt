@@ -1,0 +1,168 @@
+extends RefCounted
+
+## Adventure materials belong to this trip. Never mutate the shared track,
+## the player's bank, or the costs of the Blacksmith's other offers.
+const Kit = preload("res://actors/kit.gd")
+const Track = preload("res://track.gd")
+const Runner = preload("res://runner.gd")
+const MAX_XP := 14
+const REACH := 4.6
+const XP_NEEDED := [0, 0, 0, 6, MAX_XP]
+const METAL := ["", "stone", "stone", "copper", "iron"]
+const COLORS := {"wood": Color("f9a456"), "stone": Color("d3def0"), "copper": Color("ff7b46"), "iron": Color("89edff")}
+const NAMES := {"tree": "Tree", "house": "Cottage", "ruin": "Ruins", "pillar": "Pillar", "hedge": "Hedge", "crate": "Crate", "cracked_wall": "Cracked wall"}
+
+var materials := {"wood": 0, "stone": 0, "copper": 0, "iron": 0}
+var xp := 0
+var damage := {}
+var last_hit: Dictionary = {}
+# Mouse selection may prefer the canopy over the ground under the cursor.
+# Range and line of sight are still checked at the instant of the swing.
+var pointed_id := -1
+
+func can_craft(m) -> bool:
+	if m.player.knocked_out or m.done or not m.active_encounter.is_empty():
+		return false
+	var z: float = m.player.pos.z
+	return m.explore or m.track.is_safe_camp(z) or distance_to_rest(z) <= 12
+
+# There is an Adventure rally point every 100 metres outside a village.
+func distance_to_rest(z: float) -> int:
+	return ceili(absf(z - roundf(z / 100.0) * 100.0))
+
+func rest_hint(z: float) -> String:
+	var distance := ceili(100.0 - fposmod(-z, 100.0))
+	return "Follow the road %d m to the next checkpoint. Press C there to craft." % distance
+
+func recipes(m) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var p: Runner = m.player
+	for key: String in ["sword", "pickaxe", "armor"]:
+		var tier: int = p.get(key + "_tier")
+		var level := mini(tier + 1, 4)
+		var price := {"wood": 2 if key != "pickaxe" else 1}
+		price[METAL[level]] = 2 if level <= 2 else 3
+		if level > 2:
+			price["stone"] = 1
+		var benefit := "Hit harder + reach farther" if level != 3 else "Longer reach + strong bow"
+		if key == "pickaxe":
+			benefit = "Mine in fewer swings"
+		elif key == "armor":
+			benefit = "Block %d hit%s" % [level, "" if level == 1 else "s"]
+		list.append({"id": key, "tier": level, "name": "%s %s" % [Kit.ARMOR_TIERS[level].short, key.capitalize()],
+			"cost": price, "xp": XP_NEEDED[level], "maxed": tier >= 4, "detail": benefit})
+	var refill := mini(8, m.QUIVER - p.arrows)
+	var arrows := "1 Arrow" if refill == 1 else ("%d Arrows" % refill if refill > 0 else "Arrows")
+	list.append({"id": "arrows", "name": arrows,
+		"cost": {"wood": 1, "stone": 1}, "xp": 0, "maxed": refill <= 0, "detail": "Refill your quiver"})
+	return list
+
+func craft(m, key: String) -> Dictionary:
+	if not can_craft(m):
+		return {"ok": false, "msg": rest_hint(m.player.pos.z)}
+	for recipe in recipes(m):
+		if recipe.id != key:
+			continue
+		if recipe.maxed:
+			return {"ok": false, "msg": "Your quiver is full!" if key == "arrows" else "Already at the top tier!"}
+		if xp < recipe.xp:
+			return {"ok": false, "msg": "Gather blocks for %d more crafting XP." % (recipe.xp - xp)}
+		for mat in recipe.cost:
+			var shortfall: int = recipe.cost[mat] - materials[mat]
+			if shortfall > 0:
+				var tips := {"wood": "Chop a tree.", "stone": "Look for grey rocks.",
+					"copper": "Look for orange rocks past the first village.",
+					"iron": "Look for blue seams from Emberwatch onwards."}
+				return {"ok": false, "msg": "Collect %d more %s. %s" % [shortfall, mat, tips[mat]]}
+		# Use the same equipment and combat rules as the Blacksmith.
+		if key == "arrows":
+			m.player.arrows = mini(m.QUIVER, m.player.arrows + 8)
+			m.cue.emit("anvil_buy", "", m.player)
+		else:
+			var result: Dictionary = m.buy_blacksmith(key, true)
+			if not result.ok:
+				return result
+		for mat in recipe.cost:
+			materials[mat] -= recipe.cost[mat]
+		xp += 2
+		return {"ok": true, "msg": "Made %s!   +2 crafting XP" % recipe.name}
+	return {"ok": false, "msg": "Choose a recipe."}
+
+func strength(b: Dictionary) -> int:
+	match b.kind:
+		"house": return 5
+		"crate", "hedge", "cracked_wall": return 1
+		"ruin", "pillar": return 3
+	return 4 if b.resource == "iron" else (3 if b.resource == "copper" else 2)
+
+func label(b: Dictionary) -> String:
+	return NAMES.get(b.kind, str(b.resource).capitalize() + (" ore" if b.resource in ["iron", "copper"] else ""))
+
+func face(b: Dictionary, pos: Vector3) -> Vector3:
+	return Vector3(clampf(pos.x, b.x - b.w * 0.5, b.x + b.w * 0.5),
+		b.y + minf(b.h * 0.6, 1.25), clampf(pos.z, b.z - b.d * 0.5, b.z + b.d * 0.5))
+
+# Check the few cells within arm's reach. In the overhead view a tree top
+# projects onto ground several metres beyond its trunk, so also try the ray.
+func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO) -> Dictionary:
+	var p: Runner = m.player
+	if p.knocked_out or p.away_from_ground > 0.0:
+		return {}
+	var at := p.flat()
+	var best := INF
+	var chosen := {}
+	var mouse := not ray.is_zero_approx()
+	var bin := Track.BIN_SIZE
+	for col in range(floori((at.x - REACH) / bin), floori((at.x + REACH) / bin) + 1):
+		for row in range(floori((at.y - REACH) / bin), floori((at.y + REACH) / bin) + 1):
+			for b: Dictionary in m.track.blocks_at(col * bin, row * bin):
+				if not b.has("resource") or m.smashed_blocks.has(b.id) or b.y > p.pos.y + 2.2 or b.y + b.h < p.pos.y - 0.6:
+					continue
+				var hit := face(b, p.pos)
+				var offset := Vector2(hit.x, hit.z) - at
+				var gap := offset.length()
+				if gap > REACH:
+					continue
+				var dot := offset.normalized().dot(aim)
+				var score := gap + (1.0 - dot) * 3.0
+				if mouse:
+					var box := AABB(Vector3(b.x - b.w * 0.5, b.y, b.z - b.d * 0.5), Vector3(b.w, b.h, b.d))
+					if box.grow(0.35).intersects_ray(origin, ray) != null:
+						score = -10.0 + gap
+				elif b.id == pointed_id:
+					score = -10.0 + gap
+				if score >= best or (score >= 0.0 and dot < 0.45 and gap > 0.95):
+					continue
+				if not m._has_los(at, at + offset):
+					continue
+				best = score
+				chosen = b
+	return chosen
+
+func strike(m, b: Dictionary) -> void:
+	var p: Runner = m.player
+	var amount := maxi(1, p.pickaxe_tier)
+	damage[b.id] = int(damage.get(b.id, 0)) + amount
+	var hit := face(b, p.pos)
+	var aim := Vector2(hit.x, hit.z) - p.flat()
+	var tool := p.held_kind()
+	if p.pickaxe_tier > 1 or (b.resource != "wood" and (p.pickaxe_tier > 0 or p.pickaxe > 0.0)):
+		tool = "pickaxe"
+	p.begin_swing(tool, 0.34, aim)
+	last_hit = b
+	m.cue.emit("mine", "", p)
+	if damage[b.id] < strength(b):
+		return
+	m.smashed_blocks[b.id] = true
+	m.smashed_count += 1
+	m.recent_smashes.append(hit)
+	collect(m, b)
+
+# The existing walk-through pickaxe breaks use this same payout.
+func collect(m, b: Dictionary) -> void:
+	damage.erase(b.id)
+	var count := 4 if b.kind == "house" else (1 if b.kind in ["hedge", "crate"] else 2)
+	materials[b.resource] += count
+	xp += 1
+	last_hit = b
+	m.cue.emit("gather", "+%d %s   +1 XP" % [count, b.resource], m.player)
