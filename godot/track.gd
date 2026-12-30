@@ -10,6 +10,13 @@ const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
 const CHEST_LOOT := ["oil", "sword", "pickaxe", "forge", "heart", "gold"]
 const CAMP_ZONES := [0, 3, 6]
+const Country = preload("adventure_country.gd")
+const ROAM_HALF_WIDTH := 128.0
+const SITE_RADIUS := 4.0
+# Bridge distances from the start of each dungeon and the mirrored wing lane.
+const WING_ENTRY := 38.0
+const WING_EXIT := 162.0
+const WING_X := 26.5
 const OVERWORLD_THEMES := ["castle", "village", "maze", "canyon", "forest", "cave", "crystal", "snow"]
 const THEMES := {
 	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
@@ -41,6 +48,8 @@ var items: Array[Dictionary] = []
 var bushes: Array[Dictionary] = []
 var sky_blocks: Array[Dictionary] = []
 var chests: Array[Dictionary] = []
+var places: Array[Dictionary] = []
+var trails: Array[Dictionary] = []
 var npcs: Array[Dictionary] = []
 var oil_puddles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -159,22 +168,12 @@ func height_at(x: float, z: float) -> float:
 	var ax := absf(x)
 	match mode:
 		"adventure":
-			if z > 10.0 or z < -adventure_length - 15.0:
+			# The entire valley is walkable. Camps, treasure wings and the
+			# countryside meet at the same grade, including across districts.
+			if ax > ROAM_HALF_WIDTH or z > 10.0 or z < -adventure_length - 15.0:
 				return VOID
-			if z >= 0.0:
-				return 0.0 if ax <= 24.0 else VOID
-			if z <= -adventure_length:
-				return 0.0 if ax <= 18.0 else VOID
-			var zi := clampi(floori(-z / checkpoint_spacing), 0, 8)
-			if zi in CAMP_ZONES:
-				return 0.0 if ax <= 24.0 else VOID
-			var z_local := -z - float(zi) * checkpoint_spacing
-			var side := adventure_trail_side(zi)
-			var on_nave := ax <= 18.0
-			var on_wing := x * side >= 17.5 and x * side <= 36.5 and z_local >= 18.0 and z_local <= 182.0
-			var on_alcove := x * (-side) >= 17.5 and x * (-side) <= 27.5 and z_local >= 64.0 and z_local <= 136.0
-			if not on_nave and not on_wing and not on_alcove:
-				return VOID
+			if z >= 0.0 or z <= -adventure_length:
+				return 0.0
 			var section := floori(-z / 40.0)
 			return lerpf(_elevations[section], _elevations[section + 1], -z / 40.0 - section)
 		"run":
@@ -267,6 +266,15 @@ func sky_blocks_near(z: float) -> Array:
 func course_length() -> float:
 	return adventure_length if mode == "adventure" else race_length
 
+# The paved route and steering assistance use the same centreline.
+# Ease into the straight road at each gate so the turn is gradual.
+func adventure_road_x(z: float) -> float:
+	if z >= 0.0 or z <= -adventure_length or zone_index(z) in CAMP_ZONES:
+		return 0.0
+	var local := fposmod(-z, checkpoint_spacing)
+	var bend := smoothstep(0.0, 22.0, minf(local, checkpoint_spacing - local))
+	return sin(z * 0.042) * 2.8 * bend
+
 func adventure_trail_side(zi: int) -> float:
 	return 1.0 if (variant + zi) % 2 == 0 else -1.0
 
@@ -343,10 +351,12 @@ func _pad(x: float, z: float, kind: String) -> void:
 	pads.append(p)
 	_index(_pad_bins, z, PAD_RADIUS, p)
 
-func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15) -> void:
+func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15, place_id := -1) -> void:
 	var p := {"pos": ground(x,z) + Vector3.UP * lift, "bonus": bonus, "taken": false, "id": pickups.size()}
+	if place_id >= 0:
+		p["place_id"] = place_id
 	pickups.append(p)
-	_index(_star_bins, z, 2.0, p)
+	_index(_star_bins, z, SITE_RADIUS if place_id >= 0 else 2.0, p)
 
 func _build_islands() -> void:
 	var count: int = zones.size()
@@ -613,7 +623,7 @@ func _build_adventure() -> void:
 			_elevations.push_back(_rng.randi_range(-2, 3))
 			_elevations.push_back(0.0)
 	var scout_tips := [
-		"Explore the dungeon rooms! Smash crates & cracked walls with your Pickaxe for chests, and drop Slippery Oil (R) when surrounded!",
+		"Try Willow Woods or Honey Lane! Press M, pick a star and hold Q to walk there. You can also wander off the paths with WASD.",
 		"Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
 		"Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
 	]
@@ -634,7 +644,7 @@ func _build_adventure() -> void:
 			_pad(0.0, -start - 182.0, "speed")
 			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
 			_npc(12.0, camp_center_z - 12.0, "trader", "Oil Trader", ci, "Stock up on Slippery Oil (R), Hearts and Shields!")
-			_npc(0.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
+			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
 			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
 				_star(0.0, -start - z_local)
 			_star(-8.0, camp_center_z - 4.0)
@@ -643,8 +653,14 @@ func _build_adventure() -> void:
 			_star(0.0, -start - 162.0)
 			if ci == 0:
 				_item(6.0, -42.0, "oil_flask")
+			# These landmarks are drawn as part of the village hub. Give their
+			# stone and timber the same footprints when approached from behind.
+			_block(-8.5, camp_center_z + 3.5, 5.8, 5.8, 1.08, "fixture")
+			_block(-8.5, camp_center_z + 3.5, 1.42, 1.42, 4.38, "fixture")
+			for side_x: float in [-17.2, 17.2]:
+				_block(side_x, camp_center_z - 12.0, 6.6, 9.6, 5.0, "fixture")
 			# Village Camp structures, trees & cozy rustic block clusters framing the walkable square
-			# while keeping stalls (-17.2/+17.2, _origin-12), fountain (0, _origin+3.5), campfires & brook bridges clear.
+			# while keeping stalls (-17.2/+17.2, _origin-12), fountain (-8.5, _origin+3.5), campfires & brook bridges clear.
 			for side_x: float in [-19.5, 19.5]:
 				_block(side_x, -start - 26.0, 5.4, 5.4, 6.4, "house")
 				_block(side_x, -start - 154.0, 5.4, 5.4, 6.4, "house")
@@ -652,7 +668,7 @@ func _build_adventure() -> void:
 				_block(side_x, -start - 14.0, 1.6, 1.6, 8.0, "tree")
 				_block(side_x, -start - 134.0, 1.6, 1.6, 8.0, "tree")
 				_block(side_x, -start - 174.0, 1.6, 1.6, 8.0, "tree")
-			_block(-6.5, -start - 60.0, 2.4, 2.2, 1.25, "crate")
+			_block(-7.5, -start - 60.0, 2.4, 2.2, 1.25, "crate")
 			_block(7.5, -start - 58.0, 2.8, 1.8, 1.15, "hedge")
 			_block(-7.5, -start - 144.0, 2.8, 2.2, 1.15, "rubble")
 			_block(7.5, -start - 144.0, 2.4, 2.2, 1.25, "crate")
@@ -664,14 +680,6 @@ func _build_adventure() -> void:
 		var side := adventure_trail_side(zi)
 		for section in range(5):
 			_surface(0.0, -start - 20.0 - float(section) * 40.0, 36.0, 40.0, "dungeon")
-		_surface(side * 27.0, -start - 29.0, 19.0, 22.0, "trail")
-		_surface(side * 27.0, -start - 60.0, 19.0, 40.0, "trail")
-		_surface(side * 27.0, -start - 100.0, 19.0, 40.0, "trail")
-		_surface(side * 27.0, -start - 140.0, 19.0, 40.0, "trail")
-		_surface(side * 27.0, -start - 171.0, 19.0, 22.0, "trail")
-		_surface(-side * 22.5, -start - 72.0, 10.0, 16.0, "alcove")
-		_surface(-side * 22.5, -start - 100.0, 10.0, 40.0, "alcove")
-		_surface(-side * 22.5, -start - 128.0, 10.0, 16.0, "alcove")
 		_pad(-side * 8.0, -start - 100.0, "classroom")
 		_pad(-side * 6.0, -start - 18.0, "speed")
 		_pad(-side * 6.0, -start - 178.0, "jump")
@@ -682,11 +690,12 @@ func _build_adventure() -> void:
 		_block(side * 14.2, -start - 152.0, 2.6, 2.6, 4.6, "pillar")
 		_block(-side * 14.2, -start - 68.0, 2.6, 2.6, 4.6, "pillar")
 		_block(-side * 14.2, -start - 132.0, 2.6, 2.6, 4.6, "pillar")
-		# Weathered dungeon ruins right inside the playable clearing (safe margin outside [-10,-5,0,5,10]).
+		# Keep the middle ten metres open, including the bends in the Safe Road.
+		# Border ruins and low rubble are solid even when a player has a pickaxe.
 		_block(side * 7.5, -start - 44.0, 3.0, 3.0, 3.8, "ruin")
 		_block(side * 7.5, -start - 96.0, 3.0, 3.0, 4.0, "ruin")
 		_block(-side * 7.5, -start - 148.0, 3.0, 3.0, 3.6, "ruin")
-		_block(-side * 2.5, -start - 118.0, 2.6, 2.6, 3.4, "ruin")
+		_block(-side * 7.5, -start - 118.0, 2.6, 2.6, 3.4, "ruin")
 		# Blocky biome trees inside and framing the play area.
 		for tz_local: float in [70.0, 166.0]:
 			_block(side * 7.5, -start - tz_local, 1.6, 1.6, 7.8, "tree")
@@ -697,8 +706,8 @@ func _build_adventure() -> void:
 		_block(side * 15.5, -start - 172.0, 1.6, 1.6, 8.2, "tree")
 		# Low climbable & smashable dungeon block clusters (rubble, hedges & crates).
 		var rubble_spots := [
-			Vector2(-side * 2.5, 58.0), Vector2(side * 2.5, 114.0),
-			Vector2(-side * 12.2, 128.0), Vector2(side * 22.8, 162.0),
+			Vector2(-side * 7.5, 58.0), Vector2(side * 7.5, 114.0),
+			Vector2(-side * 12.2, 128.0), Vector2(side * 32.0, WING_EXIT + 7.0),
 		]
 		for rs in rubble_spots:
 			_block(rs.x, -start - rs.y, 2.8, 2.2, 1.15, "rubble")
@@ -713,7 +722,7 @@ func _build_adventure() -> void:
 			Vector2(-side * 14.5, 84.0), Vector2(-side * 14.5, 118.0),
 			Vector2(side * 13.8, 158.0), Vector2(-side * 22.0, 74.0),
 			Vector2(-side * 22.0, 126.0), Vector2(side * 23.0, 34.0),
-			Vector2(side * 3.0, 62.0), Vector2(-side * 3.0, 152.0),
+			Vector2(side * 7.5, 62.0), Vector2(-side * 7.5, 152.0),
 		]
 		for cs in crate_spots:
 			_block(cs.x, -start - cs.y, 2.4, 2.2, 1.25, "crate")
@@ -725,7 +734,7 @@ func _build_adventure() -> void:
 		# Two breakable cracked-wall doorways squarely across each Treasure Wing.
 		for dz in [74.0, 126.0]:
 			_block(side * 20.9, -start - dz, 3.6, 2.6, 4.6, "wall")
-			_block(side * 26.5, -start - dz, 8.0, 2.2, 3.2, "cracked_wall")
+			_block(side * WING_X, -start - dz, 8.0, 2.2, 3.2, "cracked_wall")
 			_block(side * 33.4, -start - dz, 5.6, 2.6, 4.6, "wall")
 		# 3 treasure chests per dungeon zone: 2 in the Treasure Wing, 1 in the opposite Lookout Alcove.
 		var chest_spots := [Vector2(side * 27.5, 52.0), Vector2(-side * 22.5, 100.0), Vector2(side * 27.5, 148.0)]
@@ -735,18 +744,19 @@ func _build_adventure() -> void:
 			_chest(cpos.x, -start - cpos.y, gold, loot)
 		_oil_puddle(side * 5.0, -start - 84.0, 3.6)
 		_oil_puddle(side * 26.0, -start - 40.0, 3.6)
-		_oil_puddle(side * 26.5, -start - 106.0, 3.6)
+		_oil_puddle(side * WING_X, -start - 106.0, 3.6)
 		_item(-side * 6.0, -start - 46.0, safe_item_a[d_idx])
 		_item(0.0, -start - 140.0, safe_item_b[d_idx])
 		_item(side * 25.0, -start - 28.0, trail_item_a[d_idx])
-		_item(side * 26.5, -start - 96.0, trail_item_b[d_idx])
+		_item(side * WING_X, -start - 96.0, trail_item_b[d_idx])
 		var trail_stars := [
-			Vector2(side * 21.0, 32.0), Vector2(side * 26.0, 46.0), Vector2(side * 26.5, 64.0),
-			Vector2(side * 26.5, 86.0), Vector2(side * 28.5, 96.0), Vector2(side * 25.5, 112.0),
-			Vector2(side * 26.5, 136.0), Vector2(side * 23.0, 158.0),
+			Vector2(side * 21.0, 32.0), Vector2(side * 26.0, 46.0), Vector2(side * WING_X, 64.0),
+			Vector2(side * WING_X, 86.0), Vector2(side * 28.5, 96.0), Vector2(side * 25.5, 112.0),
+			Vector2(side * WING_X, 136.0), Vector2(side * 23.0, 158.0),
 			Vector2(-side * 22.5, 84.0), Vector2(-side * 22.5, 116.0),
 		]
 		for ts in trail_stars:
 			_star(ts.x, -start - ts.y, ts.y == 96.0 or ts.y == 136.0)
 		d_idx += 1
 	_surface(0.0, -adventure_length - 7.5, 36.0, 15.0, "dungeon")
+	Country.new().build(self)

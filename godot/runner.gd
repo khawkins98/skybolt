@@ -63,6 +63,9 @@ var reveal_timer := 0.0
 var sword := 0.0
 var pickaxe := 0.0
 var swing := 0.0
+var swing_kind := ""
+var swing_heading := 0.0
+var _swing_duration := 0.0
 var armor_tier := 0
 var armor_plates := 0
 var armor_clad := 0.0
@@ -107,7 +110,7 @@ func reset_to(spot: Vector3) -> void:
 	alert = 0.0
 	search_timer = 0.0
 	reveal_timer = 0.0
-	swing = 0.0
+	_end_swing()
 	zapped = 0.0
 	blast_vel = Vector2.ZERO
 	blast_time = 0.0
@@ -132,7 +135,7 @@ func revive() -> void:
 	reveal_timer = 0.0
 	sword = 0.0
 	pickaxe = 0.0
-	swing = 0.0
+	_end_swing()
 	armor_clad = 0.0
 	creeper_fuse = 0.0
 	oiled = 0.0
@@ -147,6 +150,33 @@ func revive() -> void:
 
 func flat() -> Vector2:
 	return Vector2(pos.x, pos.z)
+
+# Locomotion can turn every tick. A strike keeps the facing and tool it
+# started with, including automatic mining while both tools are equipped.
+func begin_swing(kind: String, duration: float, aim := Vector2.ZERO) -> void:
+	swing_kind = kind
+	swing_heading = atan2(aim.x, -aim.y) if aim.length_squared() > 0.001 else heading
+	_swing_duration = duration
+	swing = duration
+
+func _end_swing() -> void:
+	swing = 0.0
+	swing_kind = ""
+	_swing_duration = 0.0
+
+func swing_progress() -> float:
+	return 1.0 - swing / _swing_duration if _swing_duration > 0.0 else 1.0
+
+func held_kind() -> String:
+	if swing > 0.0 and not swing_kind.is_empty():
+		return swing_kind
+	if sword_tier > 0 or sword > 0.0:
+		return "sword"
+	return "pickaxe" if pickaxe_tier > 0 or pickaxe > 0.0 else ""
+
+func tool_tier(kind: String) -> int:
+	var tier := sword_tier if kind == "sword" else pickaxe_tier
+	return clampi(tier if tier > 0 else armor_tier, 0, 4)
 
 func advance_timers(dt: float) -> void:
 	stun = maxf(0.0, stun - dt)
@@ -171,7 +201,10 @@ func advance_timers(dt: float) -> void:
 	reveal_timer = maxf(0.0, reveal_timer - dt)
 	sword = maxf(0.0, sword - dt)
 	pickaxe = maxf(0.0, pickaxe - dt)
-	swing = maxf(0.0, swing - dt)
+	if swing > 0.0:
+		swing -= dt
+		if swing <= 0.00001 or knocked_out:
+			_end_swing()
 	armor_clad = maxf(0.0, armor_clad - dt)
 	oiled = maxf(0.0, oiled - dt)
 	slow_timer = maxf(0.0, slow_timer - dt)

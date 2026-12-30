@@ -19,6 +19,7 @@ var _hands: Node3D
 var _fists: Array[Node3D] = []
 var _fp_tool: MeshInstance3D
 var _fp_tool_key := ""
+var _fp_motion := Rig.ToolMotion.new()
 var _fp_tool_cache: Dictionary = {}
 var _fp_armor_tier := 0
 var _coins: MultiMesh
@@ -165,19 +166,9 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		_gauntlets.set_shader_parameter("armor_mix", 0.0 if a_tier == 0 else (0.94 if a_tier == 4 else 0.86))
 		_gauntlets.set_shader_parameter("armor_metal", float(t_spec.metal))
 	if _fp_tool:
-		var tool_kind := ""
-		var tool_tier := a_tier
-		if _sim.mode == "adventure":
-			var s_tier: int = clampi(int(p.sword_tier), 0, 4)
-			var pk_tier: int = clampi(int(p.pickaxe_tier), 0, 4)
-			if s_tier > 0:
-				tool_kind = "sword"
-				tool_tier = s_tier
-			elif pk_tier > 0:
-				tool_kind = "pickaxe"
-				tool_tier = pk_tier
-		else:
-			tool_kind = "sword" if p.sword > 0.0 else ("pickaxe" if p.pickaxe > 0.0 else "")
+		var tool_kind: String = p.held_kind()
+		var tool_tier: int = p.tool_tier(tool_kind)
+		_fp_motion.sample(tool_kind, p.swing_progress())
 		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 		if tool_key != _fp_tool_key:
 			_fp_tool_key = tool_key
@@ -233,14 +224,22 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		var carry: bool = p.carry and k == 1
 		var pulse: float = stride*s if not carry else .08*stride*s
 		var recoil: float = maxf(0.0, (float(p.fire_cd) - 0.35) * 0.42) if k == 1 else 0.0
-		var sw := sin(clampf(float(p.swing) / 0.32, 0.0, 1.0) * PI) if k == 1 else 0.0
 		var fist := _fists[k]
 		var clad_lift := 0.08 * sin(clampf(float(p.armor_clad) / 0.65, 0.0, 1.0) * PI) if p.armor_clad > 0.0 else 0.0
 		var reach := .242 if carry else .267
-		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14 + sw * 0.12 + clad_lift
-		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18 - sw * 0.12)
-		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75-sw*0.95,s*.24-sw*0.35,s*.31)
+		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14 + clad_lift
+		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18)
+		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75,s*.24,s*.31)
 		fist.scale = Vector3.ONE * scale_factor
+		if k == 1 and _fp_tool.visible:
+			var wind := _fp_motion.wind
+			var follow := _fp_motion.follow
+			if _fp_motion.pick:
+				fist.position += Vector3(-0.06 * follow, height * (0.26 * wind - 0.02 * follow), -0.16 * follow)
+				fist.rotation.x += 0.64 * wind - 1.18 * follow
+			else:
+				fist.position += Vector3(aspect * height * (0.05 * wind - 0.34 * follow), height * 0.13 * wind, -0.13 * follow)
+				fist.rotation += Vector3(0.18 * wind - 0.72 * follow, -0.4 * wind + 0.83 * follow, 0.38 * follow)
 
 
 func _build_flag(side: int) -> void:
@@ -635,11 +634,11 @@ func slash_arc(actor) -> void:
 	if actor == null or _sparks.is_empty():
 		return
 	var is_adv: bool = _sim != null and _sim.mode == "adventure"
-	var tier_idx: int = clampi(int(actor.sword_tier if is_adv else actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
+	var tier_idx: int = actor.tool_tier("sword")
 	var col: Color = Kit.ARMOR_TIERS[tier_idx].blade_glow
-	var forward := Vector3(sin(float(actor.heading)), 0.0, -cos(float(actor.heading)))
-	var right := Vector3(cos(float(actor.heading)), 0.0, sin(float(actor.heading)))
-	var spark_count := 24 if is_adv else 16
+	var forward := Vector3(sin(float(actor.swing_heading)), 0.0, -cos(float(actor.swing_heading)))
+	var right := Vector3(cos(float(actor.swing_heading)), 0.0, sin(float(actor.swing_heading)))
+	var spark_count := 14 if is_adv else 10
 	var half_span := 1.30 if is_adv else 1.05
 	for i in spark_count:
 		var u := float(i) / float(spark_count - 1)
@@ -647,7 +646,7 @@ func slash_arc(actor) -> void:
 		var arc_dir := forward * cos(angle) + right * sin(angle)
 		var rad := (2.9 + 0.7 * float(i % 2)) if is_adv else 2.25
 		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * rad
-		_spawn(pos, arc_dir * (8.0 if is_adv else 6.5) + Vector3.UP * 1.4, 0.28 if is_adv else 0.24, 0.16 if is_adv else 0.13, Kit.GOLD if i % 4 == 0 else col, 4.0)
+		_spawn(pos, arc_dir * (8.0 if is_adv else 6.5) + Vector3.UP * 1.4, 0.28 if is_adv else 0.24, 0.12 if is_adv else 0.10, Kit.GOLD if i % 4 == 0 else col, 4.0)
 
 
 func clad_burst(actor) -> void:
@@ -834,10 +833,6 @@ func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> vo
 				audio.play_wing(rig.runner)
 	if _boost_tick <= 0.0:
 		_boost_tick = .029
-	if not _sim.recent_smashes.is_empty():
-		for smash_pos in _sim.recent_smashes:
-			burst_at(smash_pos, 26, Color("ff9e38"))
-		_sim.recent_smashes.clear()
 	_position_hands(dt,camera,first_person)
 	_update_flags(camera,first_person)
 	_update_coins(camera)
