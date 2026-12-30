@@ -343,6 +343,10 @@ func _update_flags(camera: Camera3D, first: bool) -> void:
 				flag.visible = false
 
 
+# Labels need only items close enough for their models to be visible.
+func nearby_item_ids() -> PackedInt32Array:
+	return _near_items
+
 func _update_items(camera: Camera3D) -> void:
 	var lens := camera.global_position
 	# Item positions never move. Refresh the candidate list once per 40 m
