@@ -4,7 +4,7 @@ Use the repository root for these commands. The Godot 4.8 desktop game uses a re
 
 ## Start from a clean checkout
 
-Install Node.js 22.18 or later with npm, Bash, the Godot 4.8 stable editor and [stable Rust](https://rustup.rs/) (1.94 or later). Use a native toolchain with a linker. On Windows use Git Bash and the MSVC Rust toolchain with Visual Studio C++ Build Tools, on Linux x86-64 install build-essential and on macOS install Xcode Command Line Tools. Set `GODOT` to an absolute executable path if `godot` is missing from PATH. For example, on macOS you can use `export GODOT="/Applications/Godot.app/Contents/MacOS/Godot"`.
+Install Node.js 22.18 or later with npm, Bash, the Godot 4.8 stable editor and [stable Rust](https://rustup.rs/) (1.94 or later). Use a native toolchain with a linker. Check that `cargo --version` works in the terminal you use for npm. In Bash you can run `source "$HOME/.cargo/env"` after installing rustup. On Windows use Git Bash and the MSVC Rust toolchain with Visual Studio C++ Build Tools, on Linux x86-64 install build-essential and on macOS install Xcode Command Line Tools. Set `GODOT` to an absolute executable path if `godot` is missing from PATH. For example, on macOS you can use `export GODOT="/Applications/Godot.app/Contents/MacOS/Godot"`.
 
 ```sh
 npm ci
@@ -90,9 +90,11 @@ The desktop game separates rules from presentation at a [Godot Rust extension](h
 
 #### Share the world between rules and rendering
 
-[Track](../godot/track.gd) builds the seeded layout and supplies elevation samples to [Rust terrain](../native/core/src/terrain.rs) once. All runners and scenery use the same height function. A match builds its own [collision index](../native/core/src/spatial.rs). Insert solids through `Track._block()` so both the map and live matches receive them. Keep `smashed_blocks` as one dictionary and mutate it in place. Temporary cover sends updates only when placed or expired. [The spatial tests](../godot/tests/spatial_native_test.gd) check that mining and cover stay local to a match even when two games share a track.
+[Track](../godot/track.gd) builds the seeded layout and supplies elevation samples to [Rust terrain](../native/core/src/terrain.rs) once. All runners and scenery use the same height function. Replays share the decoded [collision index](../native/core/src/spatial.rs) until a permanent geometry edit. Place sky platforms before starting a match. Insert solids through `Track._block()` so both the map and live matches receive them. Keep `smashed_blocks` as one dictionary and mutate it in place. Temporary cover sends updates only when placed or expired. [The spatial tests](../godot/tests/spatial_native_test.gd) check that mining and cover stay local to a match even when two games share a track.
 
 Pass hot data in batches. [Crowd movement](../native/core/src/crowd.rs) receives the whole squad in one call per step. Roster order determines which runner moves first in a tight space. Match Godot's single-precision vectors and double-precision scalars at each calculation boundary, then rerun the replay and [terrain fixtures](../godot/tests/terrain_native_test.gd).
+
+To add an Adventure district, insert its entry in `ADVENTURE_ZONES` in the [mode catalogue](../godot/mode.gd). Give it four landmark names and four supplies. A camp has a scout tip in place of supplies. The three camps mark the start of the three stages. Terrain, monster strength and rally positions follow these entries. Adding a fourth stage also needs new enemies, camp dialogue and HUD support.
 
 Use [Track](../godot/track.gd) for gate numbers, trigger distances and positions. For example, `track.gate_z(track.warden_gate())` locates the Warden on courses of different lengths. Keep the [route tests](../godot/tests/route_test.gd) in sync with any intentional changes to these boundaries.
 
@@ -132,10 +134,10 @@ Open `build/Question-library.html` offline. To try the handoff, unzip `build/Que
 
 Install the export templates matching the 4.8 stable editor and make Python 3 available as `python3`. Use `./tools/build-native.sh --host` for a single local platform. For a universal Mac export install both standard libraries with `rustup target add x86_64-apple-darwin aarch64-apple-darwin`.
 
-To cross-build all three archives from Linux x86-64, install `gcc-mingw-w64-x86-64-posix` and `python3-venv` on Ubuntu. The [manual desktop workflow](../.github/workflows/desktop.yml) includes the same setup.
+To cross-build all three archives from Linux x86-64, install `python3-venv` on Ubuntu and add the `bin` directory of [LLVM-MinGW 20261215](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) (UCRT, Linux x86-64) to PATH. Use the `gnullvm` target. A GNU/MSVCRT cross-build passed archive checks but failed to initialise on Windows with error 1114. The [manual desktop workflow](../.github/workflows/desktop.yml) includes the same setup.
 
 ```sh
-rustup target add x86_64-pc-windows-gnu x86_64-apple-darwin aarch64-apple-darwin
+rustup target add x86_64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin
 python3 -m venv build/cross
 source build/cross/bin/activate
 python3 -m pip install cargo-zigbuild==0.25.1 ziglang==0.15.2
@@ -144,4 +146,8 @@ python3 -m pip install cargo-zigbuild==0.25.1 ziglang==0.15.2
 
 The [build script](../tools/build-native.sh) syncs assets, verifies speech coverage, exports the selected targets and runs [package checks](../tools/check-packages.py). It replaces the corresponding archives in `build/`. Check `import.log` and each target log there if export fails.
 
-Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Keep the Windows DLL and Linux shared object beside their executables. The universal Mac bundle includes both CPU architectures. Package checks cover executable and library architectures, the extension entry point, embedded resources and the presence of Mac signature data. Launch on each available platform with a disposable profile and report which systems were actually played. For the separate WebGL build follow [browser development](browser.md#develop).
+Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Keep the Windows DLL and Linux shared object beside their executables. The universal Mac bundle includes both CPU architectures. Package checks cover executable and library architectures, the extension entry point, embedded resources and the presence of Mac signature data.
+
+Run `python3 tools/test-package.py` on each target system with its ZIP in `build/`, or pass a ZIP path. The [smoke test](../tools/test-package.py) extracts the archive into a temporary directory and launches the shipped executable headlessly with a disposable profile. Windows and Linux advance all four modes. macOS checks the unmodified app bundle through lobby startup. Report which platforms you tested and use the [frame benchmark](#check-frame-pacing) for rendering performance.
+
+For the separate WebGL build follow [browser development](browser.md#develop).
