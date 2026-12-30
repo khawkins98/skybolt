@@ -1,6 +1,6 @@
 # Skybolt audio
 
-The files in `public/audio/` were made for this game. The first twelve announcer calls come from one OpenAI Sound studio-style read; the last three feedback clips were rendered locally on macOS. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
+The files in `public/audio/` were made for this game. The first twelve announcer calls come from one OpenAI Sound studio-style read; the nine marked Chatterbox were made later with an open speech model, matched to the same announcer. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
 
 | File | Seconds | Spoken line |
 |---|---:|---|
@@ -16,15 +16,15 @@ The files in `public/audio/` were made for this game. The first twelve announcer
 | shield.mp3 | 0.96 | Shields up! |
 | jump.mp3 | 2.33 | Super jump! Reach for the clouds! |
 | victory.mp3 | 2.01 | Great finish, Blue Team! |
-| good_job.mp3 | 1.26 | Good job! You got it! *(macOS Samantha)* |
-| awesome.mp3 | 1.56 | Awesome work! Keep going! *(macOS Samantha)* |
-| try_again.mp3 | 1.93 | Nice try! Give it another go! *(macOS Samantha)* |
-| iron_armor.mp3 | 0.62 | Iron armor! *(macOS Samantha)* |
-| gold_armor.mp3 | 0.60 | Gold armor! *(macOS Samantha)* |
-| diamond_armor.mp3 | 0.72 | Diamond armor! *(macOS Samantha)* |
-| netherite_armor.mp3 | 0.87 | Netherite armor! *(macOS Samantha)* |
-| sword.mp3 | 0.69 | Sword ready! *(macOS Samantha)* |
-| pickaxe.mp3 | 0.82 | Pickaxe ready! *(macOS Samantha)* |
+| good_job.mp3 | 1.43 | Good job! You got it! *(Chatterbox)* |
+| awesome.mp3 | 1.86 | Awesome work! Keep going! *(Chatterbox)* |
+| try_again.mp3 | 1.86 | Nice try! Give it another go! *(Chatterbox)* |
+| iron_armor.mp3 | 0.98 | Iron armor! *(Chatterbox)* |
+| gold_armor.mp3 | 1.03 | Gold armor! *(Chatterbox)* |
+| diamond_armor.mp3 | 0.89 | Diamond armor! *(Chatterbox)* |
+| netherite_armor.mp3 | 1.21 | Netherite armor! *(Chatterbox)* |
+| sword.mp3 | 0.74 | Sword ready! *(Chatterbox)* |
+| pickaxe.mp3 | 0.83 | Pickaxe ready! *(Chatterbox)* |
 
 The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
 
@@ -34,26 +34,45 @@ All files decode at 48 kHz. A reference mix with speech gain at 0.95 and music a
 
 The desktop game and both portable viewers include 198 offline prompt recordings, about 21 minutes in all. The earlier browser game embeds the 180 prompts it uses. OpenAI Sound generated the voices from timed scripts. The narrator varies across takes. We wrote out fractions, times and units for the spoken version and used “blank” for a missing word. We listened to the takes, split them in silent gaps and levelled and faded each clip. The question files are 32 kHz mono MP3s at 80 kbps.
 
-With voice enabled, each game plays the question once when it opens. The desktop **Hear question** and browser **Question** buttons replay it. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
+With voice enabled, each game plays the question once when it opens. On the desktop, click the question to replay it. The browser game has a **Question** button. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
 
-The desktop **Read together** cards include any open clue and the remaining choices. On these extra cards **Read with device voice** requests an English system voice. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
+Desktop hints, examples and answers have no recordings. The game reads them with an English system voice: **Hint** and **Example** speak as they open, a missed answer reads its hint after the encouragement clip, and each speaker repeats its own text. `pick_voice` in [sound.gd](../godot/sound.gd) prefers a clear or downloaded high-quality voice and skips the joke voices that Macs list. Without an English voice the text stays in print. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
 
 ## Spelling
 
 The 21 mono WAVs in [godot/assets/words](../godot/assets/words/) were generated with OpenAI Sound. Each utterance was split in silence, levelled, faded and checked by ear. The six Sound tiles puzzles each offer three real words. A new selection interrupts the previous playback so the audio matches the letters in the boxes. The other three recordings are the correct spellings of *running*, *stopped* and *admitted*.
 
-The six **Sound it out** MP3s in [godot/assets/blends](../godot/assets/blends/) model *ship*, *hat*, *bug*, *boat*, *light* and *shop*. Each plays three separated sounds followed by the natural word. We edited sounds from a dedicated AI phonics take and from the recorded words, including the short vowel of *ship*. The cues are fixed recordings for these words. They are supplementary practice, and have not been evaluated by a phonics teacher or a child. They are 32 kHz mono at 96 kbps.
+The six **Sound it out** MP3s, played by clicking the picture on the desktop, are in [godot/assets/blends](../godot/assets/blends/). They model *ship*, *hat*, *bug*, *boat*, *light* and *shop*. Each plays three separated sounds followed by the natural word. We edited sounds from a dedicated AI phonics take and from the recorded words, including the short vowel of *ship*. The cues are fixed recordings for these words. They are supplementary practice, and have not been evaluated by a phonics teacher or a child. They are 32 kHz mono at 96 kbps.
 
-## Making voices & SFX in a Gemini session
+## Making voices and SFX
 
-The original twelve announcer calls and 198 question recordings were made with OpenAI Sound (and vary slightly across takes). Later feedback lines (`good_job.mp3`, `awesome.mp3`, `try_again.mp3`) were produced locally on macOS so every future Gemini session can add supportive lines offline with zero external API keys:
+The original twelve announcer calls and 198 question recordings were made with OpenAI Sound (and vary slightly across takes). The praise, retry and gear lines come from [Chatterbox](https://github.com/resemble-ai/chatterbox), an open speech model with an MIT licence. It runs offline after its first download and needs no API key. Given the announcer's own calls as a reference, it keeps one voice when a gear call follows straight after praise. Chatterbox adds an inaudible watermark that marks the audio as generated.
 
-1. **Audition voices:** list installed voices with `say -v '?' | grep -iE 'en_GB|en_US'`. On this machine `Samantha` (`en_US`) sounded warmest and least robotic at `-r 185`; always render a test line across 2 to 3 voices and listen by ear before committing.
-2. **Render & master to match existing clips** (48 kHz mono MP3, 128 kbps, ~−16 LUFS, trimmed silence, gentle fade-in):
+1. **Render several takes** in a throwaway folder outside the repository, with Python 3.12 and about 8 GB of free disk space. Only use the game's announcer as the reference, never a recording of a real person.
    ```sh
-   say -v "Samantha" -r 185 -o raw.aiff "Good job! You got it!"
-   ffmpeg -y -i raw.aiff -ar 48000 -ac 1 \
-     -af "highpass=f=85,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,acompressor=threshold=-18dB:ratio=2.5:attack=10:release=80,loudnorm=I=-16:TP=-1.5:LRA=9,afade=t=in:st=0:d=0.015" \
+   uv venv --python 3.12 tts && uv pip install --python tts/bin/python chatterbox-tts "setuptools<81" soundfile
+   A=/path/to/skybolt/public/audio
+   ffmpeg -y -i $A/score.mp3 -i $A/speed.mp3 -i $A/jump.mp3 -i $A/victory.mp3 -i $A/grab.mp3 -i $A/welcome.mp3 \
+     -filter_complex "concat=n=6:v=0:a=1,aresample=24000" -ac 1 announcer.wav
+   ```
+   ```python
+   import torch, soundfile as sf
+   from chatterbox.tts import ChatterboxTTS
+
+   model = ChatterboxTTS.from_pretrained(device="mps")  # "cuda" or "cpu" elsewhere
+   model.prepare_conditionals("announcer.wav", exaggeration=0.7)
+   for take, energy in enumerate([0.7, 0.6, 0.85]):
+       torch.manual_seed(100 + take)
+       audio = model.generate("Good job! You got it!", exaggeration=energy, cfg_weight=0.4, temperature=0.7)
+       audio = audio.squeeze(0).cpu().numpy()
+       # Loud takes pass full scale, so leave headroom before saving.
+       sf.write(f"good_job_{take}.wav", audio * 0.89 / abs(audio).max(), model.sr, subtype="PCM_24")
+   ```
+   Short lines sometimes come out wrong ("Fine armor" for "Iron armor"), so check the words of every take.
+2. **Master the best take** to match existing clips (48 kHz mono MP3, 128 kbps, ~−16 LUFS, trimmed silence, gentle fades):
+   ```sh
+   ffmpeg -y -i good_job_2.wav -ar 48000 -ac 1 \
+     -af "highpass=f=85,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,afade=t=in:st=0:d=0.03,areverse,acompressor=threshold=-18dB:ratio=2.5:attack=10:release=80,loudnorm=I=-16:TP=-1.5:LRA=9,afade=t=in:st=0:d=0.015" \
      -b:a 128k public/audio/good_job.mp3
    ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/good_job.mp3
    ```
