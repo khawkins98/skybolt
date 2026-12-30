@@ -18,7 +18,16 @@ var zone: Node3D
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 
-var _batches: Dictionary = {}
+class Batch:
+	var root: Node3D
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+
+	func _init(parent: Node3D) -> void:
+		root = parent
+
+var _batches: Dictionary[Vector3i, Batch] = {}
+var _colors: Dictionary[int, Color] = {}
 var _meshes: Array = []
 var _spin: Array[Node3D] = []
 var _hover: Array[Node3D] = []
@@ -74,17 +83,25 @@ func box_yaw(x: float, y: float, z: float, w: float, h: float, d: float, rgb: in
 	_push_instance(z, layer, tr, rgb)
 
 func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int) -> void:
-	var segment: int = floori((z + 32.0) / 64.0) if root == zone else 0
-	# Split the 256 m Adventure districts laterally too. Otherwise a single
-	# visible tree submits the full width of forest to both camera passes.
-	if root == zone and mode == "adventure":
-		segment = segment * 16 + floori((tr.origin.x + 32.0) / 64.0)
+	var segment := 0
+	if root == zone:
+		if mode == "adventure":
+			# The canopy material and shadow settings are identical for both.
+			# Share them and use finer cells for dense forest and buildings.
+			if layer == Layer.LEAVES:
+				layer = Layer.SOLID
+			var width := 46.0 if layer == Layer.SOLID else 64.0
+			segment = floori(z / width + 0.5) * 16 + floori(tr.origin.x / width + 0.5)
+		else:
+			segment = floori((z + 32.0) / 64.0)
 	var key := Vector3i(segment, layer, root.get_instance_id())
 	if not _batches.has(key):
-		_batches[key] = {"root": root, "transforms": [], "colors": []}
-	var batch: Dictionary = _batches[key]
+		_batches[key] = Batch.new(root)
+	if not _colors.has(rgb):
+		_colors[rgb] = color(rgb).srgb_to_linear()
+	var batch := _batches[key]
 	batch.transforms.append(tr)
-	batch.colors.append(color(rgb).srgb_to_linear())
+	batch.colors.append(_colors[rgb])
 
 func shade(x: float, y: float, z: float, w: float, d: float, slope: float = 0.0) -> void:
 	box(x, y - 0.43, z, w, 1.0, d, NAVY, Layer.CONTACT, 0.0, slope)
@@ -142,24 +159,32 @@ func end_breakable() -> void:
 func add_ceiling(min_x: float, max_x: float, min_z: float, max_z: float, y: float, relative: bool = false) -> void:
 	_ceilings.append({"origin": origin, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "y": y, "relative": relative})
 
-func flush() -> void:
-	for key in _batches:
-		var b: Dictionary = _batches[key]
-		var mesh := MultiMesh.new()
-		mesh.transform_format = MultiMesh.TRANSFORM_3D
-		mesh.use_colors = true
-		mesh.mesh = _meshes[key.y]
-		mesh.instance_count = b.transforms.size()
-		for i in mesh.instance_count:
-			mesh.set_instance_transform(i, b.transforms[i])
-			mesh.set_instance_color(i, b.colors[i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mesh
-		if key.y not in [Layer.SOLID, Layer.LEAVES]:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 340.0 if key.y == Layer.FAR else 224.0
-		b.root.add_child(node)
+func queue_uploads(work: Array[Callable]) -> void:
+	# World pops jobs from the back, so preserve the original draw order.
+	var keys := _batches.keys()
+	keys.reverse()
+	for key in keys:
+		work.append(_upload.bind(key.y, _batches[key]))
 	_batches.clear()
+
+func _upload(layer: int, b: Batch) -> void:
+	# A wall can be broken between generating its geometry and uploading it.
+	if not is_instance_valid(b.root) or b.root.is_queued_for_deletion():
+		return
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.use_colors = true
+	mesh.mesh = _meshes[layer]
+	mesh.instance_count = b.transforms.size()
+	for i in mesh.instance_count:
+		mesh.set_instance_transform(i, b.transforms[i])
+		mesh.set_instance_color(i, b.colors[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mesh
+	if layer not in [Layer.SOLID, Layer.LEAVES]:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = 340.0 if layer == Layer.FAR else 224.0
+	b.root.add_child(node)
 
 func clear_batches() -> void:
 	_batches.clear()

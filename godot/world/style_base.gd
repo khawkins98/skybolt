@@ -16,10 +16,9 @@ func render_ground_details(_b: Bld, _s: Dictionary, _count: int) -> void:
 func render_solid(_b: Bld, _block: Dictionary, _drop: float) -> void:
 	pass
 
-func render_zone_features(_b: Bld, _chunk: Dictionary) -> void:
-	pass
-
-func render_landmarks(_b: Bld, _chunk: Dictionary) -> void:
+# Append jobs in generation order. Keep random draws inside the jobs, so
+# a district built over multiple frames matches one built at spawn.
+func queue_features(_b: Bld, _chunk: Dictionary, _work: Array[Callable]) -> void:
 	pass
 
 func render_sky_block(_b: Bld, _sb: Dictionary) -> void:

@@ -2,6 +2,9 @@ extends Node3D
 
 ## A runner's pose is derived from the distance travelled and the physics
 ## state. Waiting, jumping, landing, turning and carrying all blend together.
+const Runner = preload("res://runner.gd")
+const Match = preload("res://match.gd")
+const Track = preload("res://track.gd")
 const ToolMotion = preload("tool_motion.gd")
 const Kit = preload("kit.gd")
 const PAINT = preload("paint.gdshader")
@@ -9,11 +12,26 @@ const CLOTH = preload("cloth.gdshader")
 const SHADOW = preload("shadow.gdshader")
 const BUBBLE = preload("bubble.gdshader")
 
-var runner
+class Limb:
+	var sign: int
+	var arm: MeshInstance3D
+	var glove: MeshInstance3D
+	var thigh: MeshInstance3D
+	var boot: MeshInstance3D
+
+	func _init(side: int, upper: MeshInstance3D, hand: MeshInstance3D, leg: MeshInstance3D, foot: MeshInstance3D) -> void:
+		sign = side
+		arm = upper
+		glove = hand
+		thigh = leg
+		boot = foot
+
+
+var runner: Runner
 var torso: MeshInstance3D
 var helmet: MeshInstance3D
 var eyes: MeshInstance3D
-var limbs := []
+var limbs: Array[Limb] = []
 var shadow: MeshInstance3D
 var shield: MeshInstance3D
 var grip: Node3D
@@ -47,7 +65,7 @@ var _creeper_legs: Array[MeshInstance3D] = []
 var _piglin_root: Node3D
 var _piglin_torso: MeshInstance3D
 var _piglin_head: MeshInstance3D
-var _piglin_limbs: Array = []
+var _piglin_limbs: Array[Limb] = []
 var _dragon_root: Node3D
 var _dragon_wings: Array[Node3D] = []
 var _creeper_base_scale := Vector3.ONE
@@ -67,7 +85,7 @@ static var _cape_cache: Dictionary = {}
 static var _clasp_cache: Dictionary = {}
 
 
-func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
+func build(actor: Runner, kit: Kit, gear: Dictionary = {}) -> void:
 	runner = actor
 	scale = kit.body_scale
 	_creeper_base_scale = kit.body_scale
@@ -92,7 +110,7 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 			var glove := kit.make(shoulder, &"glove", Vector3(0,-.289,0), armour, hand)
 			var thigh := kit.make(torso, &"thigh", Vector3(.191*hand,-.285,0), armour)
 			var boot := kit.make(thigh, &"boot", Vector3(0,-.282,0), armour, hand)
-			limbs.append({"arm": shoulder, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+			limbs.append(Limb.new(hand, shoulder, glove, thigh, boot))
 			if hand == 1:
 				grip = Node3D.new()
 				glove.add_child(grip)
@@ -329,7 +347,7 @@ func _build_giant_forms() -> void:
 		boot.material_override = armour
 		boot.position = Vector3(0, -0.28, 0)
 		thigh.add_child(boot)
-		_piglin_limbs.append({"arm": arm, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+		_piglin_limbs.append(Limb.new(hand, arm, glove, thigh, boot))
 	_dragon_root = Node3D.new()
 	_dragon_root.visible = false
 	_dragon_root.position = Vector3(0, 1.65, 0)
@@ -350,7 +368,7 @@ func _build_giant_forms() -> void:
 		_dragon_wings.append(wp)
 
 
-func _contact(track: RefCounted, p: Vector3) -> void:
+func _contact(track: Track, p: Vector3) -> void:
 	var y: float = track.height_at(p.x,p.z)
 	shadow.visible = y > -80 and p.y >= y-.15
 	if not shadow.visible:
@@ -362,7 +380,7 @@ func _contact(track: RefCounted, p: Vector3) -> void:
 	shadow.global_transform = Transform3D(Basis(Vector3.RIGHT,slope).scaled(Vector3.ONE*radius), Vector3(p.x,y+.056,p.z))
 
 
-func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -> void:
+func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> void:
 	var p: Vector3 = runner.pos
 	var lens := camera.global_position
 	var previous := visible
@@ -597,12 +615,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var jump_leg := 1.35 if s == 1 else -.56
 		if slipping:
 			var flail := sin(t * 22.0 + float(who) * 1.3) * float(s)
-			pair.thigh.rotation.x = 0.85 * flail - 0.15
-			pair.thigh.rotation.z = 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0))
+			pair.thigh.rotation = Vector3(0.85 * flail - 0.15, 0.0, 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0)))
 			pair.boot.rotation.x = -0.35 - maxf(0.0, -flail) * 0.85
 		else:
-			pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
-			pair.thigh.rotation.z = .04*s*(leap+running)
+			var thigh_pitch := lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
+			pair.thigh.rotation = Vector3(thigh_pitch, 0.0, .04*s*(leap+running))
 			pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
 		var arm_y := .03*s

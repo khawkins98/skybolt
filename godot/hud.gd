@@ -126,6 +126,9 @@ static func render(u):
 		if not game.exploring:
 			u.draw_circle(Vector2(720, 165), 17, INK)
 			_pointer(u, Vector2(720, 165), heading, AHEAD)
+	if game.show_fps:
+		u.slab(Rect2(984, 26, 152, 40), INK, 14)
+		u.txt("%d fps" % Engine.get_frames_per_second(), 990, 26, 140, 40, 20, u.PALE)
 	if game.mode == "adventure":
 		_detour_panel(u, position)
 	u.slab(Rect2(25,23,292,64),INK,18)

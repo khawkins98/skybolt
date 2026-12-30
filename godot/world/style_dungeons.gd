@@ -135,33 +135,40 @@ func render_sky_block(b: Bld, sb: Dictionary) -> void:
 			int(pal.cliff_mid) if j == 0 else b.pick(pal.cliff_deep))
 	b.box(x, y - 4.15, z, w * 0.26, 0.65, d * 0.26, int(pal.accent_glow), Bld.Layer.GLOW)
 
-func render_zone_features(b: Bld, chunk: Dictionary) -> void:
+func queue_features(b: Bld, chunk: Dictionary, work: Array[Callable]) -> void:
 	var pal := Pal.of(b.kind)
-	if b.mode == "run":
-		Props.stage_gate(b, b.origin - 100.0, b.height_at(0.0, b.origin - 100.0), 14.5, pal, b.kind, true)
-		if b.origin == -3500.0:
-			_run_finish(b, b.origin - 100.0, pal)
-		return
-	var zi: int = b.zone_index
-	Country.render(b, pal)
-	_wayfinding(b, zi)
-	if zi in Track.CAMP_ZONES:
-		_village_hub(b, zi / 3, chunk.npcs, pal)
-	else:
-		Props.fork_signpost(b, zi, pal)
-		Props.stage_gate(b, b.origin - 100.0, b.height_at(0.0, b.origin - 100.0), 14.2, pal, b.kind, false)
-		_dungeon_dressing(b, zi, pal)
-		if zi == 8:
-			_adventure_finish(b, b.origin - 100.0, pal)
-
-func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
-	var pal := Pal.of(b.kind)
-	var y: float = b.height_at(0.0, b.origin)
+	var zi := b.zone_index
 	var is_run := b.mode == "run"
-	var zi: int = b.zone_index
 	var is_camp := not is_run and zi in Track.CAMP_ZONES
-	# Stepped multi-tiered Minecraft Dungeons cliff skirts right outside walkable boundaries.
-	_frame_zone_cliffs(b, pal, is_camp, is_run)
+	if is_run:
+		work.append(_run_gate.bind(b, pal))
+	else:
+		Country.queue_features(b, pal, work)
+		work.append(_wayfinding.bind(b, zi))
+		if is_camp:
+			work.append(_village_hub.bind(b, zi / 3, pal))
+			work.append(_village_shops.bind(b, pal))
+			work.append(_village_gate.bind(b, chunk.npcs, pal))
+		else:
+			work.append(Props.fork_signpost.bind(b, zi, pal))
+			var z := b.origin - 100.0
+			work.append(Props.stage_gate.bind(b, z, b.height_at(0.0, z), 14.2, pal, b.kind, false))
+			work.append(_dungeon_dressing.bind(b, zi, pal))
+			if zi == 8:
+				work.append(_adventure_finish.bind(b, z, pal))
+	_queue_cliffs(b, pal, is_camp, is_run, work)
+	work.append(_landmarks.bind(b, pal, is_run))
+	for side in SIDES:
+		work.append(_backdrop.bind(b, pal, side, is_run, is_camp))
+
+func _run_gate(b: Bld, pal: Dictionary) -> void:
+	var z := b.origin - 100.0
+	Props.stage_gate(b, z, b.height_at(0.0, z), 14.5, pal, b.kind, true)
+	if b.origin == -3500.0:
+		_run_finish(b, z, pal)
+
+func _landmarks(b: Bld, pal: Dictionary, is_run: bool) -> void:
+	var y := b.height_at(0.0, b.origin)
 	if b.kind == "cave":
 		if bool(b.mode_spec.get("open_ceilings", false)):
 			for s in SIDES:
@@ -185,20 +192,22 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 			Props.distant_backdrop_island(b, bx, by, -24.0, 14.0, 17.0, pal, b.kind)
 			Props.watchtower(b, bx, by, -24.0, 6.4, 15.2, pal, b.kind, 0.0, true)
 			Props.balloon(b, 36.0 * s, 15.0, -58.0, 1.4, Pal.RED if s > 0.0 else Pal.BLUE)
+
+func _backdrop(b: Bld, pal: Dictionary, s: float, is_run: bool, is_camp: bool) -> void:
+	var y := b.height_at(0.0, b.origin)
 	# Distant layered floating backdrop islands / islets / mesas framing the horizon.
 	var edge := 42.0 if is_run else Track.ROAM_HALF_WIDTH
-	for s in SIDES:
-		var count := 6 if b.kind == "end" else 5
-		for j in count:
-			var z := b.origin + float(j - 2) * 32.0 + b.randf_range(-7.0, 7.0)
-			var px := (edge + b.randf_range(24.0, 52.0)) * s
-			var py := y + b.randf_range(-12.0, 12.0)
-			Props.distant_backdrop_island(b, px, py, z, b.randf_range(12.0, 22.0), b.randf_range(11.0, 20.0), pal, b.kind)
-		if b.kind in ["village", "forest", "castle"] and not is_camp:
-			Props.balloon(b, s * (edge - 6.0), b.randf_range(22.0, 32.0), b.origin + b.randf_range(-48.0, 24.0), 1.7,
-				Pal.RED if s < 0.0 else Pal.BLUE)
+	var count := 6 if b.kind == "end" else 5
+	for j in count:
+		var z := b.origin + float(j - 2) * 32.0 + b.randf_range(-7.0, 7.0)
+		var px := (edge + b.randf_range(24.0, 52.0)) * s
+		var py := y + b.randf_range(-12.0, 12.0)
+		Props.distant_backdrop_island(b, px, py, z, b.randf_range(12.0, 22.0), b.randf_range(11.0, 20.0), pal, b.kind)
+	if b.kind in ["village", "forest", "castle"] and not is_camp:
+		Props.balloon(b, s * (edge - 6.0), b.randf_range(22.0, 32.0), b.origin + b.randf_range(-48.0, 24.0), 1.7,
+			Pal.RED if s < 0.0 else Pal.BLUE)
 
-func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) -> void:
+func _queue_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool, work: Array[Callable]) -> void:
 	var z_start := b.origin + 98.0
 	var z_end := b.origin - 98.0
 	var step := 32.0
@@ -211,8 +220,8 @@ func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) ->
 			var zm := (za + zb) * 0.5
 			var y := b.height_at(0.0, zm)
 			# West cliff carries the twin cascading waterfall feeding the brook!
-			Props.stepped_cliff_terrace(b, -Track.ROAM_HALF_WIDTH, -1.0, za, zb, y, pal, b.kind, i in [1, 3], true)
-			Props.stepped_cliff_terrace(b, Track.ROAM_HALF_WIDTH, 1.0, za, zb, y, pal, b.kind, i == 2 and b.kind == "nether", true)
+			work.append(Props.stepped_cliff_terrace.bind(b, -Track.ROAM_HALF_WIDTH, -1.0, za, zb, y, pal, b.kind, i in [1, 3], true))
+			work.append(Props.stepped_cliff_terrace.bind(b, Track.ROAM_HALF_WIDTH, 1.0, za, zb, y, pal, b.kind, i == 2 and b.kind == "nether", true))
 		return
 	for side in SIDES:
 		for i in n:
@@ -233,11 +242,10 @@ func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) ->
 			if b.kind == "end" and i % 2 == 1 and side > 0.0:
 				continue
 			var cascade := (i == 2) or (b.kind == "nether" and i in [1, 4])
-			Props.stepped_cliff_terrace(b, side * x_edge, side, za, zb, y, pal, b.kind, cascade, true)
+			work.append(Props.stepped_cliff_terrace.bind(b, side * x_edge, side, za, zb, y, pal, b.kind, cascade, true))
 
-func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> void:
+func _village_hub(b: Bld, camp_idx: int, pal: Dictionary) -> void:
 	var stone_col: int = int(pal.ruin_stones[1])
-	var accent: int = int(pal.flame_col)
 	var start_z := b.origin + 100.0
 	# --- 1. Spawn courtyard framing (z around start_z - 30 = _origin + 70) ---
 	Props.campfire_nook(b, -10.5, 0.0, start_z - 46.0, pal, true, true)
@@ -285,6 +293,10 @@ func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> v
 	for side in SIDES:
 		for lz in [-76.0, -44.0, -14.0, 8.0, 72.0]:
 			Props.dungeon_lamp(b, side * 22.0, 0.0, b.origin + lz, pal, b.kind, 0.95)
+
+func _village_shops(b: Bld, pal: Dictionary) -> void:
+	var stone_col: int = int(pal.ruin_stones[1])
+	var accent: int = int(pal.flame_col)
 	# --- 3. Blacksmith Smithy vignette (-17.2, _origin - 12, facing +X) ---
 	var sx := -17.2
 	var sz := b.origin - 12.0
@@ -334,6 +346,8 @@ func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> v
 	Props.barrel(b, tx - 3.8, 0.0, tz - 5.2, 1.0)
 	Props.dry_stone_wall(b, 15.2, 0.0, tz + 7.6, 5.8, 0.9, pal, b.kind)
 	b.add_light(Vector3(tx - 2.8, 2.8, tz), 0xd866ff, 1.9, 18.0)
+
+func _village_gate(b: Bld, camp_npcs: Array, pal: Dictionary) -> void:
 	# --- 5. Glowing NPC interaction rings ---
 	var ring_cols := {"blacksmith": 0xff9f15, "trader": 0xd84cff, "scout": 0x57faff}
 	for npc in camp_npcs:
