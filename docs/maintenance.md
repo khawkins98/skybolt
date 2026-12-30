@@ -15,7 +15,7 @@ npm run test:native
 
 - **bank:check** checks the authored bank, generated lesson files, shared asset copies and released speech coverage without changing files.
 - **test** runs Node tests for the adapters, answer keys, media checks, browser practice and match logic.
-- **test:native** imports the project and runs the profile, journey, classroom and simulation suites with Godot. It needs no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag and chase replays run `npm run test:native -- --full`.
+- **test:native** imports the project and runs the profile, journey, classroom, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
 
 Run the Godot test, board export and desktop release commands one at a time in a checkout. They share the local import cache. The [historical playtest log](overnight.md) includes machine-specific paths and results from older builds.
 
@@ -49,6 +49,10 @@ For a new bank-only topic, supply its own board files as described in the [bank 
 ### Add a game mode
 
 [Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [world.gd](../godot/world.gd) delegates rendering to the style named by `world_style` in [mode.gd](../godot/mode.gd) (currently `arcade_islands` in [style_arcade.gd](../godot/world/style_arcade.gd) for Capture the Flag, and `dungeons` in [style_dungeons.gd](../godot/world/style_dungeons.gd), shared by both Zombie Run's chase camera and Adventure Mode's isometric camera), built on [biome_palette.gd](../godot/world/biome_palette.gd), [builder.gd](../godot/world/builder.gd) and [props.gd](../godot/world/props.gd). [Actors](../godot/actors.gd), [bosses](../godot/bosses.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
+
+In Adventure, [the countryside generator](../godot/adventure_country.gd) adds surfaces, paths, places and solid footprints to Track. It has a separate random seed so adding trees leaves the main route’s loot unchanged. Keep playable geometry here so the [district map](../godot/adventure_map.gd) and [3D scenery](../godot/world/countryside.gd) agree. Place IDs link map pins to bonus stars. The match records collected places for the current trip.
+
+[Adventure steering](../godot/adventure_guide.gd) uses [a local path search](../godot/home_path.gd) when Q needs to reach a pin or rejoin the road. The controller passes that direction through ordinary movement and cancels assistance when the player steers. Keep the physics and rewards in the simulation.
 
 [mode.gd](../godot/mode.gd) defines each playable mode's spec and reports an error on unknown IDs. Before adding another mode, register it there and give it explicit spawn, route, AI, checkpoint or scoring, camera and finish branches. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
 

@@ -4,7 +4,9 @@ extends "res://world/style_base.gd"
 ## Used by BOTH Adventure Mode (isometric camera) AND Zombie Run (chase camera).
 
 const Pal = preload("res://world/biome_palette.gd")
+const Country = preload("res://world/countryside.gd")
 const Props = preload("res://world/props.gd")
+const Track = preload("res://track.gd")
 const SIDES: Array[float] = [-1.0, 1.0]
 
 func style_id() -> String:
@@ -20,6 +22,9 @@ func render_surface(b: Bld, s: Dictionary) -> void:
 	var pal := Pal.of(b.kind)
 	var sk := str(s.kind)
 	var is_run := b.mode == "run"
+	if sk == "country":
+		Country.surface(b, s, pal)
+		return
 	# Ground slab and stratified island belly beneath walkable terrain.
 	b.box(x, y - 1.0, z, w, 1.0, d, int(pal.ground_base), Bld.Layer.GROUND, 0.0, slope)
 	for j in 3:
@@ -29,20 +34,10 @@ func render_surface(b: Bld, s: Dictionary) -> void:
 	var is_wing := sk == "trail"
 	var is_run_hw := is_run and absf(x) < 1.0
 	Props.winding_dungeon_path(b, x, y, z, w, d, slope, pal, is_plaza, is_wing, is_run_hw)
-	# Kerbs, low borders, and biome-authentic lamps along exposed outer edges.
-	if is_plaza:
-		var border_z0 := z - d * 0.5
-		var border_z1 := z + d * 0.5
-		for side in SIDES:
-			var bx := side * (w * 0.5 - 0.5)
-			if b.kind == "nether":
-				Props.dry_stone_wall(b, bx, y, z, 0.9, d - 1.0, pal, b.kind)
-			elif b.kind == "end":
-				b.box(bx, y - 0.05, z, 0.9, 0.85, d - 0.6, int(pal.kerb_stone))
-			else:
-				Props.wooden_fence_run(b, bx, y, border_z0 + 1.0, border_z1 - 1.0, pal)
+	# Adventure plazas and dungeons now meet the open country at their edges.
+	if not is_run:
 		return
-	if sk == "dungeon" or sk == "alcove" or sk == "trail" or (is_run and absf(x) < 1.0):
+	if absf(x) < 1.0:
 		var curb_col: int = int(pal.kerb_stone)
 		for side in SIDES:
 			var edge_x := x + side * (w * 0.5 - 0.55)
@@ -76,7 +71,7 @@ func render_ground_details(b: Bld, s: Dictionary, count: int) -> void:
 	for j in count:
 		var dx := b.randf_range(-w * 0.5 + 0.8, w * 0.5 - 0.8)
 		var dz := b.randf_range(-d * 0.5 + 0.8, d * 0.5 - 0.8)
-		if absf(dx) <= clear_lane:
+		if sk != "country" and absf(dx) <= clear_lane:
 			continue
 		var py: float = y + slope * dz
 		var px: float = x + dx
@@ -98,8 +93,14 @@ func render_solid(b: Bld, block: Dictionary, drop: float) -> void:
 			Props.tree(b, x, y, z, w, h, pal, b.kind, false)
 		"tower":
 			Props.watchtower(b, x, y, z, w, h, pal, b.kind, drop, false)
+		"windmill":
+			b.box(x, y - drop, z, w, 1.12 + drop, d, pal.cliff_mid)
+			b.box(x, y + 1.12, z, w, 0.45, d, pal.cliff_top)
+			Props.windmill(b, x, y + 1.57, z, 0.82, Bld.Layer.SOLID)
 		"house":
 			Props.cottage(b, x, y, z, w, h, d, pal, b.kind, drop)
+			if b.mode == "adventure" and absf(x) > 36.0:
+				Country.garden(b, x, z, w, d, pal)
 		"wall":
 			_cliff_wall(b, x, y, z, w, h, d, pal, drop)
 		"pillar":
@@ -142,7 +143,9 @@ func render_zone_features(b: Bld, chunk: Dictionary) -> void:
 			_run_finish(b, b.origin - 100.0, pal)
 		return
 	var zi: int = b.zone_index
-	if zi in [0, 3, 6]:
+	Country.render(b, pal)
+	_wayfinding(b, zi)
+	if zi in Track.CAMP_ZONES:
 		_village_hub(b, zi / 3, chunk.npcs, pal)
 	else:
 		Props.fork_signpost(b, zi, pal)
@@ -156,7 +159,7 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 	var y: float = b.height_at(0.0, b.origin)
 	var is_run := b.mode == "run"
 	var zi: int = b.zone_index
-	var is_camp := (not is_run) and (zi in [0, 3, 6])
+	var is_camp := not is_run and zi in Track.CAMP_ZONES
 	# Stepped multi-tiered Minecraft Dungeons cliff skirts right outside walkable boundaries.
 	_frame_zone_cliffs(b, pal, is_camp, is_run)
 	if b.kind == "cave":
@@ -164,7 +167,7 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 			for s in SIDES:
 				for off: float in [-48.0, -16.0, 16.0, 48.0]:
 					var pz: float = b.origin + off
-					Props.gem(b, s * 40.0, b.height_at(0.0, pz), pz, b.randf_range(6.5, 13.0))
+					Props.gem(b, s * (Track.ROAM_HALF_WIDTH + 4.0), b.height_at(0.0, pz), pz, b.randf_range(6.5, 13.0))
 			b.add_light(Vector3(-17.5, y + 6.0, b.origin), 0x55ceff, 1.5, 26.0)
 			b.add_light(Vector3(17.5, y + 6.0, b.origin), 0xce6aff, 1.5, 26.0)
 		else:
@@ -183,7 +186,7 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 			Props.watchtower(b, bx, by, -24.0, 6.4, 15.2, pal, b.kind, 0.0, true)
 			Props.balloon(b, 36.0 * s, 15.0, -58.0, 1.4, Pal.RED if s > 0.0 else Pal.BLUE)
 	# Distant layered floating backdrop islands / islets / mesas framing the horizon.
-	var edge := 46.0 if is_camp else 42.0
+	var edge := 42.0 if is_run else Track.ROAM_HALF_WIDTH
 	for s in SIDES:
 		var count := 6 if b.kind == "end" else 5
 		for j in count:
@@ -192,7 +195,7 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 			var py := y + b.randf_range(-12.0, 12.0)
 			Props.distant_backdrop_island(b, px, py, z, b.randf_range(12.0, 22.0), b.randf_range(11.0, 20.0), pal, b.kind)
 		if b.kind in ["village", "forest", "castle"] and not is_camp:
-			Props.balloon(b, s * 36.0, b.randf_range(22.0, 32.0), b.origin + b.randf_range(-48.0, 24.0), 1.7,
+			Props.balloon(b, s * (edge - 6.0), b.randf_range(22.0, 32.0), b.origin + b.randf_range(-48.0, 24.0), 1.7,
 				Pal.RED if s < 0.0 else Pal.BLUE)
 
 func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) -> void:
@@ -208,8 +211,8 @@ func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) ->
 			var zm := (za + zb) * 0.5
 			var y := b.height_at(0.0, zm)
 			# West cliff carries the twin cascading waterfall feeding the brook!
-			Props.stepped_cliff_terrace(b, -24.0, -1.0, za, zb, y, pal, b.kind, i in [1, 3], true)
-			Props.stepped_cliff_terrace(b, 24.0, 1.0, za, zb, y, pal, b.kind, i == 2 and b.kind == "nether", true)
+			Props.stepped_cliff_terrace(b, -Track.ROAM_HALF_WIDTH, -1.0, za, zb, y, pal, b.kind, i in [1, 3], true)
+			Props.stepped_cliff_terrace(b, Track.ROAM_HALF_WIDTH, 1.0, za, zb, y, pal, b.kind, i == 2 and b.kind == "nether", true)
 		return
 	for side in SIDES:
 		for i in n:
@@ -217,13 +220,13 @@ func _frame_zone_cliffs(b: Bld, pal: Dictionary, is_camp: bool, is_run: bool) ->
 			var zb := za - step
 			var zm := (za + zb) * 0.5
 			var y := b.height_at(0.0, zm)
-			var x_edge := 18.0 if not is_run else 14.0
-			# Push cliffs outward past any side Treasure Wing, Lookout Alcove, or Run highway lane.
-			var probe := x_edge + 6.0
-			if not b.is_void(side * probe, zm):
-				x_edge = 36.5 if not is_run else 42.0
-			elif not b.is_void(side * 22.0, zm):
-				x_edge = 27.5
+			var x_edge := Track.ROAM_HALF_WIDTH
+			if is_run:
+				x_edge = 14.0
+				if not b.is_void(side * 20.0, zm):
+					x_edge = 42.0
+				elif not b.is_void(side * 22.0, zm):
+					x_edge = 27.5
 			if is_run and not b.sky_block_clear(side * (x_edge + 4.0), zm, 9.0):
 				continue
 			# Leave End slightly more open & floating over the starry cosmic nebula!
@@ -238,26 +241,34 @@ func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> v
 	var start_z := b.origin + 100.0
 	# --- 1. Spawn courtyard framing (z around start_z - 30 = _origin + 70) ---
 	Props.campfire_nook(b, -10.5, 0.0, start_z - 46.0, pal, true, true)
-	Props.hay_bales(b, 10.5, 0.0, start_z - 36.0)
+	Props.hay_bales(b, 11.5, 0.0, start_z - 31.0)
 	Props.wooden_cart(b, 13.8, 0.0, start_z - 48.0, -1.0)
-	Props.barrel(b, -13.8, 0.0, start_z - 34.0, 1.0)
-	Props.barrel(b, -12.6, 0.0, start_z - 35.0, 0.92)
+	Props.barrel(b, -13.8, 0.0, start_z - 32.0, 1.0)
+	Props.barrel(b, -12.6, 0.0, start_z - 33.0, 0.92)
 	Props.pumpkin(b, 14.0, 0.0, start_z - 28.0, 1.0)
 	Props.pumpkin(b, 15.1, 0.0, start_z - 28.6, 0.85)
 	if camp_idx == 0:
-		# Twin brook bridges spanning a shallow western stream channel outside playable center.
-		for bz in [start_z - 54.0, b.origin + 16.0]:
-			b.box(-20.4, -0.02, bz, 6.2, 0.08, 12.0, pal.water_col, Bld.Layer.GROUND)
-			Props.arched_side_bridge(b, -20.4, 0.04, bz, 6.4, 4.4, pal, b.kind)
-	# --- 2. Central Fountain & Circular Cobblestone Plaza ---
+		# Link the footbridges with a shallow brook along the western path.
+		b.box(-20.4, -0.05, b.origin + 38.0, 5.2, 0.15, 58.0, pal.water_col, Bld.Layer.GROUND)
+		for bz in [start_z - 38.0, b.origin + 16.0]:
+			Props.arched_side_bridge(b, -20.4, 0.10, bz, 6.4, 5.4, pal, b.kind)
+		for i in 12:
+			var pz := start_z - 44.0 - i * 3.0
+			var px := -20.4 + b.randf_range(-1.6, 1.6)
+			b.box(px, 0.10, pz, 0.9, 0.02, 0.18, pal.water_foam, Bld.Layer.GLOW)
+			if i % 3 == 0:
+				b.box(px, 0.10, pz + 1.0, 1.45, 0.06, 1.15, 0x328c58)
+				b.box(px, 0.16, pz + 1.0, 0.47, 0.24, 0.45, 0xff8ad1)
+	# --- 2. Fountain and cobblestone plaza ---
 	for j in range(3):
 		var sz := 15.6 - float(j) * 2.8
 		b.box(0.0, 0.042 + float(j) * 0.018, b.origin + 3.5, sz, 0.035, sz,
 			[int(pal.kerb_stone), int(pal.path_stones[1]), int(pal.trim_metal)][j], Bld.Layer.PAVE)
-	# Cross-paths radiating from the fountain to Blacksmith (west) & Oil Trader (east).
+	# Cross-paths from the plaza to Blacksmith (west) & Oil Trader (east).
 	b.box(-8.5, 0.044, b.origin - 6.0, 12.0, 0.03, 5.2, int(pal.path_stones[0]), Bld.Layer.PAVE)
 	b.box(8.5, 0.044, b.origin - 6.0, 12.0, 0.03, 5.2, int(pal.path_stones[0]), Bld.Layer.PAVE)
-	var fx := 0.0
+	# Keep the middle of the square open to runners heading through camp.
+	var fx := -8.5
 	var fz := b.origin + 3.5
 	b.box(fx, 0.0, fz, 5.8, 0.48, 5.8, stone_col)
 	b.box(fx, 0.48, fz, 4.9, 0.24, 4.9, pal.water_col, Bld.Layer.GLOW)
@@ -272,7 +283,7 @@ func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> v
 	Props.campfire_nook(b, 7.6, 0.0, b.origin - 30.0, pal, true, false)
 	# Warm hanging lanterns flanking the village square.
 	for side in SIDES:
-		for lz in [-76.0, -44.0, -14.0, 18.0, 50.0, 78.0]:
+		for lz in [-76.0, -44.0, -14.0, 8.0, 72.0]:
 			Props.dungeon_lamp(b, side * 22.0, 0.0, b.origin + lz, pal, b.kind, 0.95)
 	# --- 3. Blacksmith Smithy vignette (-17.2, _origin - 12, facing +X) ---
 	var sx := -17.2
@@ -340,7 +351,23 @@ func _village_hub(b: Bld, camp_idx: int, camp_npcs: Array, pal: Dictionary) -> v
 	# Framing blossom & oak trees inside corners of the village camp.
 	for sx_f in [-20.0, 20.0]:
 		Props.tree(b, sx_f, 0.0, b.origin - 68.0, 1.5, 8.8, pal, b.kind, false, "blossom" if b.kind == "village" else "")
-		Props.tree(b, sx_f, 0.0, b.origin + 68.0, 1.5, 9.2, pal, b.kind, false, "blossom" if (b.kind == "village" and sx_f < 0.0) else "")
+		Props.tree(b, sx_f, 0.0, b.origin + 68.0, 1.5, 7.6, pal, b.kind, false, "blossom" if (b.kind == "village" and sx_f < 0.0) else "")
+
+# Inlaid chevrons can be read from either isometric zoom. Teal continues
+# towards the next gate, gold turns off the road towards a chest.
+func _wayfinding(b: Bld, zi: int) -> void:
+	var start := b.origin + 100.0
+	for distance: float in [32.0, 76.0, 120.0, 170.0]:
+		var z := start - distance
+		Props.road_arrow(b, float(b.track.adventure_road_x(z)), z, Vector2.UP)
+	if zi in Track.CAMP_ZONES:
+		return
+	var side: float = b.track.adventure_trail_side(zi)
+	for x: float in [6.0, 11.6, 22.0]:
+		Props.road_arrow(b, side * x, start - Track.WING_ENTRY, Vector2.RIGHT * side, true)
+		Props.road_arrow(b, side * x, start - Track.WING_EXIT, Vector2.LEFT * side)
+	for x: float in [13.5, 17.8]:
+		Props.road_arrow(b, -side * x, start - 100.0, Vector2.LEFT * side, true)
 
 func _dungeon_dressing(b: Bld, zi: int, pal: Dictionary) -> void:
 	var side: float = float(b.track.adventure_trail_side(zi))
@@ -352,7 +379,8 @@ func _dungeon_dressing(b: Bld, zi: int, pal: Dictionary) -> void:
 		Props.campfire_nook(b, cf_x, cf_y, cf_z, pal, true, true)
 		Props.barrel(b, cf_x - side * 2.4, cf_y, cf_z - 1.8, 0.96)
 	# Arched side-stream / lava bridge visual connecting the main nave & Treasure Wing entrance.
-	for entry_z in [b.origin + 62.0, b.origin - 62.0]:
+	for distance: float in [Track.WING_ENTRY, Track.WING_EXIT]:
+		var entry_z := b.origin + 100.0 - distance
 		var by := b.height_at(side * 17.5, entry_z)
 		if by > float(b.track.VOID):
 			Props.arched_side_bridge(b, side * 17.5, by + 0.02, entry_z, 5.2, 8.8, pal, b.kind)
@@ -367,13 +395,13 @@ func _dungeon_dressing(b: Bld, zi: int, pal: Dictionary) -> void:
 				b.box(s * 12.6, ly + 0.06, lz, 2.0, 0.05, 14.2, pal.water_col, Bld.Layer.GLOW)
 				b.box(s * 12.6, ly + 0.08, lz, 1.0, 0.04, 6.0, pal.water_foam, Bld.Layer.GLOW)
 				Props.tree(b, s * 15.8, ly, lz + 9.0, 1.35, 7.6, pal, b.kind, false, "crimson" if s < 0.0 else "warped")
-		b.box(side * 37.8, b.height_at(0.0, b.origin) - 1.5, b.origin, 4.0, 0.4, 152.0, pal.water_col, Bld.Layer.GLOW)
 	elif b.kind == "end":
 		# End-Rod colonnade posts, Purpur balustrades & Chorus trees inside isometric view!
 		for rz: float in [-56.0, -28.0, 0.0, 28.0, 56.0]:
 			var py: float = b.height_at(0.0, b.origin + rz)
 			for s in SIDES:
-				Props.dungeon_lamp(b, s * 11.4, py, b.origin + rz, pal, b.kind, 1.05)
+				if rz != 0.0 or s == side:
+					Props.dungeon_lamp(b, s * 11.4, py, b.origin + rz, pal, b.kind, 1.05)
 				b.box(s * 13.6, py, b.origin + rz + 14.0, 1.1, 1.25, 11.0, 0x9461a6)
 				b.box(s * 13.6, py + 1.25, b.origin + rz + 14.0, 1.3, 0.25, 11.2, 0xc494d4)
 				if rz in [-28.0, 28.0]:

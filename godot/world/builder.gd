@@ -75,6 +75,10 @@ func box_yaw(x: float, y: float, z: float, w: float, h: float, d: float, rgb: in
 
 func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int) -> void:
 	var segment: int = floori((z + 32.0) / 64.0) if root == zone else 0
+	# Split the 256 m Adventure districts laterally too. Otherwise a single
+	# visible tree submits the full width of forest to both camera passes.
+	if root == zone and mode == "adventure":
+		segment = segment * 16 + floori((tr.origin.x + 32.0) / 64.0)
 	var key := Vector3i(segment, layer, root.get_instance_id())
 	if not _batches.has(key):
 		_batches[key] = {"root": root, "transforms": [], "colors": []}

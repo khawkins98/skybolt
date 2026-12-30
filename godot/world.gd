@@ -28,6 +28,7 @@ var _chunks: Array[Dictionary] = []
 var _active: Dictionary = {}
 var _work: Array[Callable] = []
 var _zone: Node3D
+var _canopy: ShaderMaterial
 var _sky_mat: ShaderMaterial
 var _env: Environment
 var _nether_mix: float = 0.0
@@ -71,6 +72,8 @@ func build(track: RefCounted) -> void:
 	focus_on(start_focus)
 
 func focus_on(point: Vector3) -> void:
+	if _canopy:
+		_canopy.set_shader_parameter("runner", point + Vector3.UP)
 	if absf(point.z - _last_focus) < 9.0:
 		return
 	var immediate := absf(point.z - _last_focus) > 28.0
@@ -123,6 +126,8 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 	for surface in chunk.surfaces:
 		_work.append(_style.render_surface.bind(_builder, surface))
 		var density := 0 if str(surface.kind) == "bridge" else int(float(surface.w) * float(surface.d) * 0.022)
+		if surface.kind == "country":
+			density = int(float(surface.w) * float(surface.d) * 0.007)
 		for j in range(0, density, 38):
 			_work.append(_style.render_ground_details.bind(_builder, surface, mini(38, density - j)))
 	for block in chunk.blocks:
@@ -149,6 +154,8 @@ func _render_block(b: Dictionary) -> void:
 	var z: float = float(b.z)
 	var d: float = float(b.d)
 	var bk: String = str(b.kind)
+	if bk == "fixture":
+		return  # Collision for a decorative landmark drawn by the landscape.
 	var breakable: bool = b.has("id") and (
 		(_track.mode == "run" and bk in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0)
 		or (_track.mode == "adventure" and (bk == "cracked_wall" or (bk in ["crate", "hedge"] and absf(x) <= 34.0)))
@@ -272,7 +279,12 @@ void fragment() {
 	road.shader = preload("res://world/paving.gdshader")
 	var cloth := ShaderMaterial.new()
 	cloth.shader = preload("res://world/pennant.gdshader")
-	for mat in [material, material, glow, flat, contact, flat, road, cloth]:
+	if _track.mode == "adventure":
+		_canopy = ShaderMaterial.new()
+		_canopy.shader = preload("res://world/canopy.gdshader")
+	var solid: Material = _canopy if _canopy else material
+	var leaves: Material = _canopy if _canopy else flat
+	for mat in [solid, material, glow, flat, contact, leaves, road, cloth]:
 		var cube := BoxMesh.new()
 		cube.material = mat
 		if mat == cloth:

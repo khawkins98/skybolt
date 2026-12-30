@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Mode = preload("mode.gd")
+const Guide = preload("adventure_guide.gd")
+const AdventureMap = preload("adventure_map.gd")
 const INK := Color("061944ed")
 const HUD_BLUE := Color("1464d9")
 const AHEAD := Color("ffdd3d")
@@ -20,6 +22,8 @@ static func render(u):
 		var next = mini(game.active_zone+1,track.zones.size()-1)
 		target = track.ground(0,track.zones[next].z)
 		goal = "Explore • "+str(game.travel_seen.size())+" of "+str(track.zones.size())+" discovered"
+		if game.mode == "adventure":
+			goal = "%d of %d districts found" % [game.travel_seen.size(), track.zones.size()]
 		if game.travel_seen.size() == track.zones.size():
 			goal = "All districts found!   Esc to finish"
 		u.slab(Rect2(551,24,338,59),INK,19)
@@ -93,40 +97,37 @@ static func render(u):
 				var adv_frac: float = clampf(-position.z / adv_len, 0.0, 1.0)
 				var stg: int = clampi(int(m.giant_era()) + 1, 1, 3)
 				var stg_names: Array[String] = ["", "Overworld", "Nether", "End"]
-				var stage_text: String = ("Camp %d" % (maxi(0, c_idx) + 1)) if in_camp else ("Stage %d • %s" % [stg, stg_names[stg]])
+				var stage_text: String = ("Safe village %d" % (maxi(0, c_idx) + 1)) if in_camp else ("Stage %d • %s" % [stg, stg_names[stg]])
 				var stage_col: Color = u.GREEN if in_camp else (Color("ff8c42") if stg == 2 else (Color("e07aff") if stg == 3 else u.CYAN))
 				var stage_border: Color = u.GREEN if in_camp else (Color("ff5c2b") if stg == 2 else (Color("d84cff") if stg == 3 else INK))
 				u.slab(Rect2(476, 22, 488, 62), INK, 20, stage_border, 2 if (in_camp or stg >= 2) else 0)
 				u.txt(stage_text, 492, 22, 194, 62, 21, stage_col, u.TITLE, 0)
 				u.progress(adv_frac, 694, 42, 188, 21, stage_col)
 				u.txt("%d%%" % roundi(adv_frac * 100.0), 890, 22, 62, 62, 20, u.WHITE)
-				if in_camp:
-					goal = "Visit stalls or enter Stage Gate"
-					target.z = -minf(adv_len, maxf(-position.z + 40.0, (m.checkpoint + 1) * track.checkpoint_spacing))
-				elif adv_frac >= 0.85 or (not m.defeated_bosses.has("dragon") and -position.z >= adv_len - 180.0):
-					goal = "Boss ahead!"
-					target.z = -adv_len
-				else:
-					goal = "Explore & raid chests"
-					target.z = -1600.0 if not m.defeated_bosses.has("warden") else -adv_len
 			_:
 				push_error("Unknown Skybolt mode: " + game.mode)
+	var pinned: bool = game.mode == "adventure" and game.marked_place >= 0
+	var show_route: bool = game.mode == "adventure" and (pinned or not game.exploring)
+	if show_route:
+		var step := Guide.objective(track, position, m.defeated_bosses, game.marked_place)
+		goal = step.name
+		target = step.target
 	var delta = target-position
 	var heading = atan2(delta.x,-delta.z)-game.view
 	var dist = roundi(Vector2(delta.x,delta.z).length())
-	var adv_camp: bool = not game.exploring and game.mode == "adventure" and track.is_safe_camp(position.z)
-	var adv_dungeon: bool = not game.exploring and game.mode == "adventure"
-	var title = goal if (game.exploring or adv_camp) else (goal+"    •    "+str(dist)+" m" if not adv_dungeon else (goal+"    •    Boss "+str(dist)+" m" if goal == "Explore & raid chests" else goal+"    •    "+str(dist)+" m"))
-	var obj_rect := Rect2(476, 97, 488, 46) if game.mode == "adventure" else Rect2(514, 97, 412, 46)
-	u.slab(obj_rect, INK, 22)
-	u.txt(title, obj_rect.position.x + 12, 98, obj_rect.size.x - 24, 43, 21 if game.mode == "adventure" else 23)
-	if not game.exploring:
-		var dot = Vector2(720,165)
-		u.draw_circle(dot,17,INK)
-		var points = PackedVector2Array()
-		for v in [Vector2(0,-12),Vector2(10,9),Vector2(0,5),Vector2(-10,9)]:
-			points.append(dot+v.rotated(heading))
-		u.draw_colored_polygon(points,AHEAD)
+	var title: String = goal if game.exploring and not pinned else "%s    •    %d m" % [goal, dist]
+	if show_route:
+		u.slab(Rect2(476, 97, 488, 46), INK, 22)
+		_pointer(u, Vector2(510, 120), Guide.screen_angle(game.camera, position, target), u.CYAN)
+		u.txt(title, 532, 98, 408, 43, 22)
+	else:
+		u.slab(Rect2(514, 97, 412, 46), INK, 22)
+		u.txt(title, 526, 98, 388, 43, 23)
+		if not game.exploring:
+			u.draw_circle(Vector2(720, 165), 17, INK)
+			_pointer(u, Vector2(720, 165), heading, AHEAD)
+	if game.mode == "adventure":
+		_detour_panel(u, position)
 	u.slab(Rect2(25,23,292,64),INK,18)
 	u.txt(area,38,27,267,36,26)
 	var amount := 0.0
@@ -142,7 +143,7 @@ static func render(u):
 	u.progress(amount,47,63,248,13,u.REGION_COLORS.get(track.zone_kind(position.z), u.CYAN))
 	u.slab(Rect2(26,99,292,47),INK,21)
 	u.sprite(3,27,98,48)
-	if game.mode == "adventure":
+	if game.mode == "adventure" and not game.exploring:
 		u.txt("Gold %d • Bank %d" % [int(m.run_gold), int(game.prefs.coins)],79,99,226,46,20)
 	else:
 		u.txt("Bank %d    •    Run +%d" % [game.prefs.coins,m.coins],79,99,226,46,21)
@@ -244,9 +245,17 @@ static func render(u):
 		flag_glow(u)
 	nameplates(u)
 	item_labels(u)
-	if game.prefs.first:
+	if game.prefs.first and not spec.isometric:
 		u.draw_circle(Vector2(720,405),4,INK)
 		u.draw_circle(Vector2(720,405),2.5,u.WHITE)
+	if spec.isometric and not p.knocked_out:
+		var head: Vector2 = game.camera.unproject_position(position + Vector3.UP * 2.8) - u.margin
+		var marker := PackedVector2Array([head + Vector2(-11, -14), head + Vector2(11, -14), head])
+		u.draw_colored_polygon(marker, u.GOLD)
+		u.draw_polyline(PackedVector2Array([marker[0], marker[1], head, marker[0]]), INK, 2.5, true)
+		if not game.started:
+			u.slab(Rect2(head.x - 34, head.y - 42, 68, 28), u.GOLD, 10, INK, 2)
+			u.txt("YOU", head.x - 34, head.y - 42, 68, 28, 17, u.NAVY)
 	if not game.exploring and game.mode == "adventure" and game.iso_aim_valid and game.camera:
 		if not game.camera.is_position_behind(game.iso_aim_world):
 			var rp: Vector2 = game.camera.unproject_position(game.iso_aim_world) - u.margin
@@ -256,9 +265,17 @@ static func render(u):
 				u.draw_circle(rp, 3.0, aim_col)
 	if not game.started:
 		u.slab(Rect2(400,629,640,87),INK,25)
-		var start_ctrl := "W A S D  Move 360°  •  Mouse  Aim Sword" if game.mode == "adventure" else "W A S D    Move to start     •     Mouse    Look"
+		var start_ctrl := "WASD to explore   •   M to pick a place" if game.mode == "adventure" else "W A S D    Move to start     •     Mouse    Look"
 		u.txt(start_ctrl,412,636,616,40,23 if game.mode == "adventure" else 25)
-		var intro: String = "Find every district. Use Esc to bank your coins." if game.exploring else ("Boss Battle! Run ahead to Deep Warden — solve 3 puzzles to strike!" if m.boss_rush else spec.intro_hint)
+		var intro: String = spec.intro_hint
+		if game.mode == "adventure":
+			intro = "Hold Q for the road   •   Aim and click to swing"
+			if game.marked_place >= 0:
+				intro = "Hold Q to follow your pin   •   WASD to steer away"
+		elif game.exploring:
+			intro = "Find every district. Use Esc to bank your coins."
+		elif m.boss_rush:
+			intro = "Boss Battle! Run ahead to Deep Warden — solve 3 puzzles to strike!"
 		u.txt(intro,418,674,604,30,18 if (m.boss_rush or game.mode == "adventure") else 19,u.PALE,u.BODY)
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
@@ -267,10 +284,6 @@ static func render(u):
 		u.slab(Rect2(453,202,534,48),INK,21,u.GOLD,2)
 		u.txt("Facing backward! Press Q to face forward",470,202,500,47,22,u.GOLD)
 	var center_y := 256.0 if game.announce_left > 0.0 else 202.0
-	if adv_camp and game.announce_left <= 0.0 and p.armor_clad <= 0.0:
-		u.slab(Rect2(420, center_y, 600, 44), Color("0d4a34eb"), 18, u.GREEN, 2)
-		u.txt("SAFE VILLAGE • Visit stalls or enter Stage Gate", 434, center_y, 572, 44, 20, u.GREEN)
-		center_y += 52.0
 	if not game.exploring and game.mode in ["run", "adventure"] and p.armor_clad > 0.0 and p.armor_tier > 0:
 		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
 		var clad_spec: Dictionary = u.Kit.ARMOR_TIERS[clad_tier]
@@ -352,6 +365,8 @@ static func render(u):
 	u.txt("Classroom",92,731,149,45,25)
 	var x := 270
 	for k in game.journal.POWERS:
+		if k == "shield" and game.started:
+			continue  # The shield gauge above already shows this timer.
 		if m.boosts[k]>0:
 			var warn_sh: bool = k == "shield" and float(m.boosts[k]) <= 5.0
 			u.slab(Rect2(x,732,155,44),INK,15,u.GOLD if warn_sh else u.NAVY,2 if warn_sh else 0)
@@ -389,17 +404,18 @@ static func render(u):
 			var ready: bool = (pair[1] != "Blast" or p.fire_cd <= 0.0) and (pair[1] != "Dash" or p.cooldown <= 0.0)
 			u.txt(pair[1],x,733,66,44,20,u.WHITE if ready else Color("829bc1"),u.TITLE,0)
 			x+=62
-	elif game.mode == "adventure" and not game.exploring:
+	elif game.mode == "adventure":
 		var adv_hints := [
-			["LMB/F", "Slash/Break", 60, 92],
+			["Hold Q", "Pin" if game.marked_place >= 0 else "Road", 60, 42],
+			["Click/F", "Swing", 66, 50],
 			["R/RMB", "Oil", 58, 30],
 			["Shift", "Dodge", 52, 50],
 			["Space", "Jump", 58, 46],
 			["V", "Zoom", 24, 46],
 			["M", "Map", 24, 38],
 		]
-		x = 716
-		u.slab(Rect2(x, 727, 700, 55), INK, 19)
+		x = 646
+		u.slab(Rect2(x, 727, 770, 55), INK, 19)
 		var hx := float(x + 10)
 		for pair in adv_hints:
 			var kw: float = float(pair[2])
@@ -407,7 +423,9 @@ static func render(u):
 			u.keycap(pair[0], hx, 740, kw)
 			hx += kw + 5.0
 			var hcol: Color = u.WHITE
-			if pair[1] == "Oil":
+			if pair[0] == "Hold Q":
+				hcol = u.CYAN
+			elif pair[1] == "Oil":
 				hcol = Color("e87bff") if int(p.oil_charges) > 0 else Color("829bc1")
 			elif pair[1] == "Dodge" and p.cooldown > 0.0:
 				hcol = Color("829bc1")
@@ -426,10 +444,84 @@ static func render(u):
 			u.txt(pair[1],x,733,60,44,21 if not has_tool else 19,hint_col,u.TITLE,0)
 			x+=56
 
+static func _pointer(u, center: Vector2, angle: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for v in [Vector2(0, -16), Vector2(14, -1), Vector2(5, -1), Vector2(5, 14),
+			Vector2(-5, 14), Vector2(-5, -1), Vector2(-14, -1)]:
+		points.append(center + v.rotated(angle))
+	u.draw_colored_polygon(points, color)
+
+static func _detour_panel(u, pos: Vector3) -> void:
+	var game = u.g
+	# Off the road, or in a village before reaching the shops, give
+	# priority to discoveries. An explicit map choice wins everywhere.
+	var zone: int = game.track.zone_index(pos.z)
+	var near_fork: bool = game.track.is_safe_camp(pos.z) and -pos.z - zone * game.track.checkpoint_spacing < 62.0
+	if game.marked_place >= 0 or game.exploring or near_fork or absf(pos.x) > 36.5:
+		_explore_panel(u, pos, zone)
+		return
+	var option := Guide.detour(game.sim)
+	if option.is_empty():
+		_explore_panel(u, pos, zone)
+		return
+	var camp := not option.has("opened")
+	var tint: Color = u.GREEN if camp else u.GOLD
+	u.slab(Rect2(1174, 268, 244, 76), INK, 16, tint, 2)
+	var caption: String = "Optional stop" if camp else "Chests   %d / %d" % [option.opened, option.total]
+	u.txt(caption, 1184, 272, 224, 29, 18, tint)
+	if option.has("target"):
+		var point: Vector3 = option.target
+		var distance := roundi(Vector2(point.x - pos.x, point.z - pos.z).length())
+		var text := "%s   %d m" % [option.name, distance]
+		_pointer(u, Vector2(1200, 319), Guide.screen_angle(game.camera, pos, point), tint)
+		u.txt(text, 1220, 299, 186, 38, 19)
+	else:
+		u.txt("All chests found!", 1184, 299, 224, 38, 19)
+
+static func _explore_panel(u, pos: Vector3, zone: int) -> void:
+	var game = u.g
+	if game.marked_place >= 0:
+		u.slab(Rect2(1174, 268, 244, 76), INK, 16, u.CYAN, 2)
+		u.txt("Hold Q to follow pin", 1184, 272, 224, 29, 19, u.CYAN)
+		u.txt("WASD to explore", 1184, 299, 224, 38, 19)
+		return
+	var choices: Array[Dictionary] = []
+	var found := 0
+	var total := 0
+	for place in game.track.places:
+		if place.zone != zone:
+			continue
+		total += 1
+		if game.sim.found_places.has(place.id):
+			found += 1
+			if place.has("stash") and not game.sim.stars[place.stash].taken and pos.distance_to(place.pos) < 19.0:
+				u.slab(Rect2(1174, 268, 244, 76), INK, 16, u.GOLD, 2)
+				u.txt("Follow the coins", 1184, 272, 224, 29, 19, u.GOLD)
+				var clue := "between the cottages!" if place.kind == "hamlet" else "through the trees!"
+				u.txt(clue, 1184, 299, 224, 38, 19)
+				return
+		else:
+			choices.append(place)
+	var tint: Color = u.GOLD
+	var caption := "Stars here   %d / %d" % [found, total]
+	choices.sort_custom(func(a, b): return pos.distance_squared_to(a.pos) < pos.distance_squared_to(b.pos))
+	var two := choices.size() >= 2
+	u.slab(Rect2(1174, 268, 244, 109 if two else 76), INK, 16, tint, 2)
+	u.txt(caption, 1184, 272, 224, 29, 18, tint)
+	if choices.is_empty():
+		u.txt("All stars found!", 1184, 299, 224, 38, 19, u.GREEN)
+	for i in mini(choices.size(), 2):
+		var place: Dictionary = choices[i]
+		var point: Vector3 = place.pos
+		var distance := roundi(Vector2(point.x - pos.x, point.z - pos.z).length())
+		var y := 319 + i * 33
+		_pointer(u, Vector2(1200, y), Guide.screen_angle(game.camera, pos, point), tint)
+		u.txt("%s   %d m" % [place.name, distance], 1220, y - 18, 186, 36, 19)
+
 static func _in_hud_zone(sp: Vector2, game) -> bool:
 	if Rect2(14.0, 14.0, 324.0, 348.0).has_point(sp):
 		return true
-	if Rect2(1148.0, 10.0, 286.0, 302.0).has_point(sp):
+	if Rect2(1148.0, 10.0, 286.0, 392.0 if game.mode == "adventure" else 302.0).has_point(sp):
 		return true
 	var top_h: float = 315.0 if game.announce_left > 0.0 else 210.0
 	if Rect2(396.0, 14.0, 648.0, top_h).has_point(sp):
@@ -442,7 +534,12 @@ static func nameplates(u):
 		if a.id==0 or a.knocked_out:
 			continue
 		if a.zombie:
-			if game.mode != "adventure" or a.flung > 0.0 or (not a.giant and a.hp >= a.max_hp):
+			if game.mode != "adventure" or a.flung > 0.0:
+				continue
+			var player = game.sim.player
+			var ready: bool = player.swing <= 0.0 and player.stun <= 0.0 and not player.knocked_out
+			var in_reach: bool = ready and game.sim.sword_can_hit(player, a, game.iso_aim_direction)
+			if not in_reach and not a.giant and a.hp >= a.max_hp:
 				continue
 			var zpt: Vector3 = a.pos + Vector3.UP * (5.2 if a.giant else 2.55)
 			if game.camera.is_position_behind(zpt):
@@ -456,11 +553,13 @@ static func nameplates(u):
 			if a.giant:
 				u.slab(Rect2(zsp.x - bw_z * 0.5 - 6.0, zsp.y - 28.0, bw_z + 12.0, 20.0), INK, 8, u.GOLD, 1)
 				u.txt(game.sim.giant_name(), zsp.x - bw_z * 0.5 - 6.0, zsp.y - 28.0, bw_z + 12.0, 20.0, 12, u.GOLD)
+			if in_reach:
+				u.slab(Rect2(zsp.x - bw_z * 0.5 - 4, zsp.y - bh_z * 0.5 - 3, bw_z + 8, bh_z + 6), u.GOLD, 6)
 			u.slab(Rect2(zsp.x - bw_z * 0.5, zsp.y - bh_z * 0.5, bw_z, bh_z), INK, 4)
 			u.slab(Rect2(zsp.x - bw_z * 0.5 + 2.0, zsp.y - bh_z * 0.5 + 2.0, maxf(2.0, (bw_z - 4.0) * frac_z), bh_z - 4.0), Color("ff9f15") if a.giant else u.RED, 3)
 			continue
 		var point = a.pos+Vector3.UP*2.7
-		var distance = game.camera.position.distance_to(point)
+		var distance: float = game.sim.player.pos.distance_to(point) if game.mode == "adventure" else game.camera.position.distance_to(point)
 		if distance < 3 or distance > 59.0 or game.camera.is_position_behind(point):
 			continue
 		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and distance > 10.0)):
@@ -521,8 +620,9 @@ static func item_labels(u) -> void:
 		if entry.taken:
 			continue
 		var ipos: Vector3 = entry.pos + Vector3.UP * 1.15
-		var dist: float = game.camera.global_position.distance_to(ipos)
-		if dist < 2.5 or dist > 28.0 or game.camera.is_position_behind(ipos):
+		var iso: bool = game.mode == "adventure"
+		var dist: float = game.sim.player.pos.distance_to(ipos) if iso else game.camera.global_position.distance_to(ipos)
+		if (not iso and dist < 2.5) or dist > 28.0 or game.camera.is_position_behind(ipos):
 			continue
 		var sp: Vector2 = game.camera.unproject_position(ipos) - u.margin
 		if sp.x < 70.0 or sp.x > 1370.0 or sp.y < 140.0 or sp.y > 670.0 or _in_hud_zone(sp, game):
@@ -534,6 +634,19 @@ static func item_labels(u) -> void:
 		u.slab(Rect2(sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0), INK, 10, lcol, 2)
 		u.txt(ltxt, sp.x - lw * 0.5, sp.y - 13.0, lw, 24.0, 13, lcol)
 	if game.mode == "adventure":
+		for place in game.track.places:
+			if game.sim.found_places.has(place.id) and game.marked_place != place.id:
+				continue
+			var distance: float = game.sim.player.pos.distance_to(place.pos)
+			if distance > 29 or distance < 5 or game.camera.is_position_behind(place.pos):
+				continue
+			var point: Vector2 = game.camera.unproject_position(place.pos + Vector3.UP * 3.5) - u.margin
+			if point.x < 105 or point.x > 1335 or point.y < 140 or point.y > 670 or _in_hud_zone(point, game):
+				continue
+			var tint: Color = u.CYAN if game.marked_place == place.id else u.GOLD
+			u.slab(Rect2(point.x - 100, point.y - 16, 200, 32), INK, 11, tint, 2)
+			AdventureMap.star(u, point + Vector2(-81, 0), 11, tint)
+			u.txt(place.name, point.x - 65, point.y - 16, 155, 32, 17)
 		var npc_specs := {
 			"blacksmith": ["BLACKSMITH", Color("ff9f43")],
 			"trader": ["OIL TRADER", u.CYAN],
@@ -541,8 +654,8 @@ static func item_labels(u) -> void:
 		}
 		for npc in game.track.npcs:
 			var npos: Vector3 = (npc.pos if npc.has("pos") else Vector3(float(npc.get("x", 0.0)), float(npc.get("y", 0.0)), float(npc.get("z", 0.0)))) + Vector3.UP * 2.35
-			var ndist: float = game.camera.global_position.distance_to(npos)
-			if ndist < 2.0 or ndist > 28.0 or game.camera.is_position_behind(npos):
+			var ndist: float = game.sim.player.pos.distance_to(npos)
+			if ndist > 28.0 or game.camera.is_position_behind(npos):
 				continue
 			var nsp: Vector2 = game.camera.unproject_position(npos) - u.margin
 			if nsp.x < 70.0 or nsp.x > 1370.0 or nsp.y < 140.0 or nsp.y > 670.0 or _in_hud_zone(nsp, game):
@@ -559,14 +672,14 @@ static func item_labels(u) -> void:
 			if ch.get("opened", ch.get("taken", false)):
 				continue
 			var cpos: Vector3 = (ch.pos if ch.has("pos") else Vector3(float(ch.get("x", 0.0)), float(ch.get("y", 0.0)), float(ch.get("z", 0.0)))) + Vector3.UP * 1.35
-			var cdist: float = game.camera.global_position.distance_to(cpos)
-			if cdist < 2.0 or cdist > 28.0 or game.camera.is_position_behind(cpos):
+			var cdist: float = game.sim.player.pos.distance_to(cpos)
+			if cdist > 28.0 or game.camera.is_position_behind(cpos):
 				continue
 			var csp: Vector2 = game.camera.unproject_position(cpos) - u.margin
 			if csp.x < 70.0 or csp.x > 1370.0 or csp.y < 140.0 or csp.y > 670.0 or _in_hud_zone(csp, game):
 				continue
-			var ctxt := "TREASURE CHEST"
-			var cw := 152.0
+			var ctxt := "WALK TO OPEN" if cdist < 10.0 else "TREASURE CHEST"
+			var cw := 158.0
 			u.slab(Rect2(csp.x - cw * 0.5, csp.y - 13.0, cw, 24.0), INK, 10, u.GOLD, 2)
 			u.txt(ctxt, csp.x - cw * 0.5, csp.y - 13.0, cw, 24.0, 13, u.GOLD)
 
@@ -737,6 +850,15 @@ static func minimap(u):
 					u.draw_circle(fpos, 11.0 if f.state == "dropped" else 9.0, Color(ring_c.r, ring_c.g, ring_c.b, 0.42 if f.state == "dropped" else 0.25))
 					_draw_mini_flag(u, fpos.x + 1.0, fpos.y, fside, f.state == "dropped")
 		elif game.mode == "adventure":
+			var zone: int = game.track.zone_index(p.pos.z)
+			for place in game.track.places:
+				var marked: bool = place.id == game.marked_place
+				if not marked and (place.zone != zone or game.sim.found_places.has(place.id)):
+					continue
+				var star := _project_overview(cam, vp_size, inner, place.pos, marked)
+				if star.x > -1000.0:
+					u.draw_circle(star, 12, INK)
+					AdventureMap.star(u, star, 11, u.CYAN if marked else u.GOLD)
 			var ch_list: Array = game.sim.chests if not game.sim.chests.is_empty() else game.track.chests
 			for ch in ch_list:
 				if ch.get("opened", false):
@@ -785,12 +907,15 @@ static func minimap(u):
 		var pp := _project_overview(cam, vp_size, inner, p.pos + Vector3.UP * 1.6, true)
 		if pp.x > -1000.0:
 			var wedge := PackedVector2Array()
+			var facing: float = game.view
+			if game.mode == "adventure":
+				facing = p.swing_heading if p.swing > 0 else p.heading
 			for v in [Vector2(0, -24), Vector2(8, -12), Vector2(-8, -12)]:
-				wedge.append(pp + v.rotated(game.view))
+				wedge.append(pp + v.rotated(facing))
 			u.draw_colored_polygon(wedge, AHEAD)
 			u.draw_circle(pp, 19.0, AHEAD)
 			u.runner_avatar(pp.x, pp.y, 32.0, 0, false)
 			if p.held_flag != 0:
 				_draw_mini_flag(u, pp.x + 17.0, pp.y - 13.0, p.held_flag, true)
 	u.slab(Rect2(1218, 226, 156, 32), INK, 14)
-	u.txt("Overview  ·  M", 1218, 226, 156, 32, 17)
+	u.txt("Map  ·  M" if game.mode == "adventure" else "Overview  ·  M", 1218, 226, 156, 32, 17)

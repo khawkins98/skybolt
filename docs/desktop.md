@@ -13,22 +13,22 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | Key | Action |
 | --- | --- |
 | W A S D | Move relative to the camera |
-| Mouse | Look around (calm steering; adjust in Settings) |
-| Arrows | Turn left or right, run forward or back |
-| V | Switch between first person and third person |
-| Q | Turn around to face forward again |
+| Mouse | Aim in Adventure Mode. Look around in the other modes. |
+| Arrows | Steer in Adventure Mode. Turn or move forward and back in the other modes. |
+| V | Zoom in or out in Adventure Mode. Switch first and third person in the other modes. |
+| Q | In Adventure Mode, hold to walk to your pin or follow the road. In the other modes, tap to turn around. |
 | Space | Jump |
-| Left-click or F | Fire Bolt Blaster (Capture the Flag); swing Sword or Pickaxe (Zombie Run and Adventure Mode), or dash without a tool (Zombie Run) |
-| Shift or right-click | Dash-tackle (Capture the Flag) or dash and blast (Zombie Run); in Adventure Mode Shift dashes and right-click or R drops Slippery Oil |
+| Left-click or F | Fire the Bolt Blaster in Capture the Flag. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. |
+| Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click drops Oil. |
 | R | Drop Slippery Oil slick behind you and coat yourself to break zombie slows (Adventure Mode) |
 | C | Hold to sneak and hide (Capture the Flag) |
-| M | Open or close the world map |
+| M | Pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Open the classroom and pause everyone |
 | 1, 2, 3 or click | Pick an answer |
 | Esc | Pause, close or return |
 | F11 | Switch full screen on or off |
 
-Use Tab or arrow keys and Enter to choose menu buttons. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
 
 ## Your team
 
@@ -39,6 +39,7 @@ Four blue runners face four red runners across a compact three-island arena (520
 - Combat: Fire the long-range Bolt Blaster (Left-click or F) to freeze rivals with a dizzy spiral stun (~100 m range) and make them drop a carried flag on the field. Dash-tackle (Shift or Right-click) into rivals anywhere on the map to knock them back and snatch their flag. Both hits award +2 bonus coins.
 - Stealth: Duck behind walls, towers and maze corners to break line-of-sight, step into glowing Stealth Bushes (no extra key needed), or hold C to sneak. Red guards switch between patrol, spotted (!) and searching your last-seen spot (?).
 - Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
+- **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving.
 - Health and shields: Every runner has a health bar (4 HP for Rookie Lucian, 3 HP for Standard Lucian and bots). Zaps, tackles, tags and Blast Waves take 1 HP; reaching 0 HP respawns you back at your castle behind the forward flag pedestal with full HP. Standing near your castle heals you immediately, and calm time out of combat heals +1 HP. Active shields show a countdown bar and start to fade and flicker during the final 5 seconds.
 
 Gold strips boost speed, green pads launch you, and classroom books pause everyone while you solve a puzzle for Blue Team.
@@ -57,16 +58,24 @@ Each world number records its own best time. Checkpoints apply to the current ru
 
 ### Adventure Mode
 
-Adventure Mode is a three-stage dungeon adventure across 1.8 km with calm, walkable 3D village camps before each stage: Oakhearth Village (Overworld), Emberwatch Camp (The Nether) and Starlight Sanctuary (The End). Mobs stay outside safe village camps so you can take your time gearing up before stepping through the next stage gate.
+At the first crossroads, try turning west into **Willow Woods** or east to **Honey Lane**. Use **WASD** to weave between trees and cottages. Cut across clearings, follow a trail into the next district or turn back whenever you like. Press **V** to zoom.
 
-- Safe village stalls: Walk up to the Blacksmith to upgrade your Armor, Sword or Block-Breaker Pickaxe (up to Tier 4 Netherite) using Run Gold earned from chests, cracked walls and combat, or solve one untimed Classroom puzzle for a free forge. Visit the Oil Trader for Slippery Oil refills, full Hearts or a 35 s Shield Bubble (or solve a puzzle for free Oil). Talk to the Village Scout for stage tips and a one-time Scout Riddle worth +25 Run Gold.
-- Safe Road vs Treasure Trail: Each dungeon zone gives you a straight, well-lit Safe Road and a winding side Treasure Trail. Follow the golden signpost to smash cracked block walls (+6 Run Gold each) with your persistent Pickaxe and open glowing Treasure Chests for bonus Run Gold, Oil, Hearts and free gear upgrades.
-- Slippery Oil and squad teamwork: You carry persistent Sword and Pickaxe gear plus Slippery Oil flasks (press R or right-click). Dropping Oil leaves a slick dark-iridescent puddle behind you that makes zombies and Creepers slip sideways while coating you in a slippery glide immune to zombie grab-slows. Without Oil, zombie hits briefly slow you down; stay close to Pip, Nova and Jet so they rush in and knock the pack off you.
-- Forgiving Checkpoint Rally: Losing your last heart does not wipe your run. Solve one untimed Classroom puzzle to restore full Hearts, step back roughly 100 m to the last checkpoint and keep every piece of Run Gold, Oil, Armor, Sword and Pickaxe you earned. Deep Warden guards the approach to the finale (3 puzzles) and Ender Dragon guards the end (4 puzzles, awarding +3 Style Tokens).
+1. Press **M** to pause and see your district from above. Pick a star on the map.
+2. Hold **Q** to walk to your pin. Release it to stop, or steer with **WASD**. You stop automatically when you arrive.
+3. Pick another star or hold **Q** again to return to the main road. To abandon a pin early, press **M** and choose **Clear pin**.
+
+The valley is 256 metres wide and 1.8 km long. Each of the nine districts has four places to find. Collecting a place’s star for the first time on a trip earns 10 Run Gold, or 5 coins in Free roam. At Willow Woods and Honey Lane, follow the loose coins between the trees or cottages to find a bigger one. You can explore with your squad during a regular adventure or switch on Free roam in the lobby for a quiet solo trip.
+
+The blue arrow points to your pin. Without a pin, it leads to the next gate, village or boss. If you pass a boss through the woods, follow the arrow back to the gate to start the challenge. The Village Scout offers a riddle worth 25 Run Gold once per village.
+
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Oil Trader sells Oil, Hearts and a 35-second shield. You can earn Oil with a puzzle too.
+- **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Oil when you’re full, you get 5 extra Run Gold instead.
+- **Fight with your squad.** Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them. Pip, Nova and Jet cover you and leave pickups for you. If enemies slow you down, press **R** to slip free and leave an oil slick behind.
+- **Get back into the game.** Solve one puzzle at the last checkpoint to refill your Hearts after a knockout. You keep your Gold, Oil and gear. Deep Warden takes three puzzles to defeat. Ender Dragon takes four and awards three Style Tokens.
 
 ### Worlds
 
-Worlds are seeded courses with side routes to explore. Select New world to roll a fresh number, or type a number from 1 to 999999 and press Load to revisit a layout. Try world 1248 in Capture the Flag for Sapphire Keep, Lantern Village, Prism Peaks and Ember Citadel. The two game modes use separate layouts for the same number. Blue districts on the map mark places you have found. Free roam lets you travel between discoveries. Returning to the lobby ends the current run.
+Worlds are seeded courses with side routes to explore. Select New world to roll a fresh number, or type a number from 1 to 999999 and press Load to revisit a layout. Try world 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze. Each game mode has its own layout for the same number. Blue districts on the map mark places you have found. Free roam lets you travel between discoveries. Returning to the lobby ends the current run.
 
 ## The classroom
 

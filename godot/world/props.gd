@@ -132,19 +132,19 @@ static func lavafall(b: Bld, x: float, y: float, z: float, width: float, depth: 
 			b.pick([0xff5a14, 0xff8c1a, 0xffcc33, 0xff701f]), Bld.Layer.GLOW)
 	b.box(x, y, z, width + 0.04, 0.32, 3.8, 0xffdf5c, Bld.Layer.GLOW)
 
-static func windmill(b: Bld, x: float, y: float, z: float, s: float) -> void:
-	b.box(x, y, z, s * 4.6, s * 8.6, s * 4.6, 0xffe6bc, Bld.Layer.FAR)
-	b.box(x, y + 8.6 * s, z, 5.6 * s, 0.6 * s, 5.6 * s, Pal.TIMBER, Bld.Layer.FAR)
+static func windmill(b: Bld, x: float, y: float, z: float, s: float, layer := Bld.Layer.FAR) -> void:
+	b.box(x, y, z, s * 4.6, s * 8.6, s * 4.6, 0xffe6bc, layer)
+	b.box(x, y + 8.6 * s, z, 5.6 * s, 0.6 * s, 5.6 * s, Pal.TIMBER, layer)
 	for j in 4:
 		var w := (5.62 - j * 1.2) * s
-		b.box(x, y + (9.2 + j * 0.81) * s, z, w, s * 0.81, w, 0xe3342d, Bld.Layer.FAR)
+		b.box(x, y + (9.2 + j * 0.81) * s, z, w, s * 0.81, w, 0xe3342d, layer)
 	b.begin_group(x, y + 7.61 * s, z + 2.55 * s, "spin")
 	for j in 4:
 		var t := j * PI / 2.0
-		b.box(cos(t) * s * 3.6, s * (sin(t) * 3.6 - 0.12), 0.0, s * 7.2, s * 0.24, s * 0.35, Pal.TIMBER, Bld.Layer.FAR, t)
-		b.box(cos(t) * s * 4.84, s * (sin(t) * 4.84 - 0.75), 0.0, s * 4.58, s * 1.55, s * 0.21, Pal.WHITE, Bld.Layer.FAR, t)
-	b.box(0.0, -0.83 * s, 0.0, 1.66 * s, 1.66 * s, s, Pal.NAVY, Bld.Layer.FAR)
-	b.box(0.0, -0.56 * s, 0.0, 1.12 * s, 1.12 * s, s * 1.35, Pal.HONEY, Bld.Layer.FAR)
+		b.box(cos(t) * s * 3.6, s * (sin(t) * 3.6 - 0.12), 0.0, s * 7.2, s * 0.24, s * 0.35, Pal.TIMBER, layer, t)
+		b.box(cos(t) * s * 4.84, s * (sin(t) * 4.84 - 0.75), 0.0, s * 4.58, s * 1.55, s * 0.21, Pal.WHITE, layer, t)
+	b.box(0.0, -0.83 * s, 0.0, 1.66 * s, 1.66 * s, s, Pal.NAVY, layer)
+	b.box(0.0, -0.56 * s, 0.0, 1.12 * s, 1.12 * s, s * 1.35, Pal.HONEY, layer)
 	b.end_group()
 
 static func balloon(b: Bld, x: float, y: float, z: float, s: float, c: int) -> void:
@@ -251,10 +251,21 @@ static func chest_pad(b: Bld, chest: Dictionary, pal: Dictionary) -> void:
 	b.box(p.x, p.y + 0.05, p.z, 2.25, 0.04, 2.05, 0xffbf16, Bld.Layer.GLOW, 0.0, slope)
 	b.box(p.x, p.y + 0.075, p.z, 1.90, 0.03, 1.70, int(pal.path_stones[0]), Bld.Layer.GROUND, 0.0, slope)
 
+static func road_arrow(b: Bld, x: float, z: float, forward: Vector2, gold := false) -> void:
+	var slope := b.slope_at(z)
+	var y := b.height_at(x, z) + 0.11
+	var across := Vector2(-forward.y, forward.x)
+	var tint := 0xffca2f if gold else 0x46f5dd
+	for i in range(-2, 3):
+		var offset := 0.44 * (across * float(i) + forward * float(1 - absi(i)))
+		var py := y + offset.y * slope
+		b.box(x + offset.x, py, z + offset.y, 0.78, 0.03, 0.78, Pal.NAVY, Bld.Layer.PAVE, 0.0, slope)
+		b.box(x + offset.x, py + 0.034, z + offset.y, 0.52, 0.02, 0.52, tint, Bld.Layer.GLOW, 0.0, slope)
+
 static func fork_signpost(b: Bld, zi: int, pal: Dictionary) -> void:
 	var side: float = float(b.track.adventure_trail_side(zi))
-	var sz: float = -float(zi) * float(b.track.checkpoint_spacing) - 20.0
-	var sx := side * 16.8
+	var sz: float = -float(zi) * float(b.track.checkpoint_spacing) - float(b.track.WING_ENTRY) + 5.0
+	var sx := side * 10.2
 	var y: float = b.height_at(sx, sz)
 	b.box(sx, y - 0.2, sz, 0.55, 5.2, 0.55, pal.wood_dark)
 	b.box(sx, y + 4.9, sz, 0.95, 0.55, 0.95, Pal.HONEY)
@@ -788,21 +799,22 @@ static func winding_dungeon_path(b: Bld, x: float, y: float, z: float, w: float,
 		return
 	if not is_wing and w >= 24.0:
 		# Continuous curving cobblestone / ash-basalt / Purpur causeway ribbon!
-		var step_z := 4.0
-		var count := maxi(1, int(d / step_z))
+		var count := maxi(1, int(d / 4.0))
+		var step_z := d / float(count)
 		for i in count:
-			var dz := -d * 0.5 + (float(i) + 0.5) * (d / float(count))
+			var dz := -d * 0.5 + (float(i) + 0.5) * step_z
 			var wz := z + dz
-			var curve_x := sin(wz * 0.042) * 2.8
+			var curve_x: float = b.track.adventure_road_x(wz) if b.mode == "adventure" else sin(wz * 0.042) * 2.8
 			var sx := x + curve_x
 			var py := y + dz * slope
 			var road_w := 10.6 if b.kind != "nether" else 12.2
-			b.box(sx, py + 0.030, wz, road_w, 0.036, 4.5, b.pick(stone_cols), Bld.Layer.PAVE, 0.0, slope)
-			# Overlapping stepping slab slightly offset for organic Minecraft Dungeons cobble edge.
+			# Adjacent strips meet at their edges. Raise the inset stones slightly
+			# above the base so their coplanar faces cannot flicker while running.
+			b.box(sx, py + 0.030, wz, road_w, 0.036, step_z, b.pick(stone_cols), Bld.Layer.PAVE, 0.0, slope)
 			var jog := 1.0 if i % 2 == 0 else -1.0
-			b.box(sx + jog * (road_w * 0.25), py + 0.038, wz, road_w * 0.52, 0.028, 3.6, b.pick(stone_cols), Bld.Layer.PAVE, 0.0, slope)
+			b.box(sx + jog * (road_w * 0.25), py + 0.052, wz, road_w * 0.52, 0.028, step_z * 0.9, b.pick(stone_cols), Bld.Layer.PAVE, 0.0, slope)
 			for side in SIDES:
-				b.box(sx + side * (road_w * 0.5 + 0.55), py + 0.036, wz, 1.15, 0.05, 4.1, int(pal.kerb_stone), Bld.Layer.GROUND, 0.0, slope)
+				b.box(sx + side * (road_w * 0.5 + 0.55), py + 0.036, wz, 1.15, 0.05, step_z, int(pal.kerb_stone), Bld.Layer.GROUND, 0.0, slope)
 
 static func stepped_cliff_terrace(b: Bld, x_inner: float, side: float, z0: float, z1: float,
 		y_base: float, pal: Dictionary, kind: String, with_cascade: bool = false, with_props: bool = true) -> void:
@@ -889,8 +901,17 @@ static func arched_side_bridge(b: Bld, x: float, y: float, z: float, w: float, d
 
 static func stage_gate(b: Bld, z: float, y: float, half_span: float, pal: Dictionary,
 		kind: String, is_race_gate: bool = false) -> void:
+	# Adventure's overhead camera sees through the gate as we cross. Connect
+	# its towers with inlaid lines so a lintel cannot hide the runner or bosses.
+	var open_gate := b.mode == "adventure"
+	if open_gate:
+		for edge in SIDES:
+			var edge_z := z + edge * 1.1
+			b.box(0.0, b.height_at(0.0, edge_z) + 0.12, edge_z, half_span * 2.0, 0.04, 0.24,
+					pal.accent_glow, Bld.Layer.GLOW, 0.0, b.slope_at(edge_z))
 	if is_race_gate:
 		b.add_ceiling(-half_span - 1.5, half_span + 1.5, z - 2.2, z + 2.2, y + 10.6)
+	if is_race_gate or (open_gate and z == -b.track.adventure_length):
 		for i in int(half_span * 2.0):
 			for j in 2:
 				var cx := float(i) - half_span + 0.5
@@ -910,6 +931,8 @@ static func stage_gate(b: Bld, z: float, y: float, half_span: float, pal: Dictio
 				for cz in [-1.4, 1.4]:
 					b.box(gx + cx, top_y + 2.25, z + cz, 0.9, 1.2, 0.9, 0x261d24)
 			b.box(gx, top_y + 2.25, z, 1.4, 1.1, 1.4, pal.flame_col, Bld.Layer.GLOW)
+		if open_gate:
+			return
 		b.box(0.0, top_y, z, span_w, 1.85, 3.0, 0x34242b)
 		b.box(0.0, top_y - 0.16, z, span_w - 1.0, 0.42, 3.2, pal.trim_metal)
 		# Portcullis hanging teeth (high overhead so camera & players stay completely clear).
@@ -925,6 +948,8 @@ static func stage_gate(b: Bld, z: float, y: float, half_span: float, pal: Dictio
 			b.box(gx, y - 1.2, z, 3.8, top_y - y + 3.2, 3.8, 0x221436)
 			b.box(gx, top_y + 2.0, z, 4.2, 0.72, 4.2, 0x9461a6)
 			end_crystal(b, gx, top_y + 2.72, z, 2.2)
+		if open_gate:
+			return
 		b.box(0.0, top_y, z, span_w, 1.9, 3.0, 0xa874b8)
 		b.box(0.0, top_y + 1.9, z, span_w * 0.72, 1.3, 2.6, 0x9461a6)
 		b.box(0.0, top_y + 3.2, z, span_w * 0.42, 1.05, 2.2, 0xbc88cc)
@@ -937,6 +962,8 @@ static func stage_gate(b: Bld, z: float, y: float, half_span: float, pal: Dictio
 		b.box(gx, top_y + 1.0, z, 4.2, 0.85, 4.2, int(pal.ruin_stones[1]))
 		b.box(gx, top_y + 1.85, z, 1.3, 1.15, 1.3, pal.flame_col, Bld.Layer.GLOW)
 		pennant(b, gx, top_y + 2.0, z, 1.25, Pal.BLUE if z > -900.0 else Pal.RED)
+	if open_gate:
+		return
 	b.box(0.0, top_y, z, span_w, 1.8, 2.8, int(pal.ruin_stones[1]))
 	b.box(0.0, top_y + 1.8, z, span_w, 0.55, 3.1, int(pal.ruin_stones[0]))
 	for ci in int(span_w / 3.0):

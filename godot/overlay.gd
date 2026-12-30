@@ -1,5 +1,6 @@
 extends "res://interface.gd"
 const HUD = preload("hud.gd")
+const AdventureMap = preload("adventure_map.gd")
 
 const BOARD := Rect2(94,202,620,350)
 const Tiles = preload("lessons/tiles.gd")
@@ -80,7 +81,10 @@ func pause_panel():
 	btn("resume","Resume",482,190,476,70,"gold",32)
 	btn("classroom","Classroom    E",482,282,476,64,"purple")
 	btn("map","World map    M",482,363,476,59)
-	btn("view","V     Switch to "+("third" if data.first else "first")+" person",482,440,476,59)
+	var view_label := "Switch to " + ("third" if data.first else "first") + " person"
+	if g.mode == "adventure":
+		view_label = "Zoom out" if g.iso_zoom else "Zoom in"
+	btn("view","V     " + view_label,482,440,476,59)
 	btn("controls","Controls",482,518,229,59)
 	btn("settings","Settings",729,518,229,59)
 	if g.exploring:
@@ -97,6 +101,8 @@ func options():
 		var text: String
 		if k=="view":
 			text = "First person" if data.first else "Third person"
+			if g.sim and g.mode == "adventure":
+				text = "Close" if g.iso_zoom else "Wide"
 		elif k=="sensitivity":
 			text = "%.1fx" % data.sensitivity
 		else:
@@ -116,9 +122,12 @@ func guide():
 		var y = 190+floori(i/2.0)*66
 		slab(Rect2(x,y,408,53),NAVY,12)
 		keycap(pair[0],x+13,y+11,131)
-		txt(pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
+		var following: bool = g.mode == "adventure" and g.marked_place >= 0 and pair[0] == "Hold Q"
+		txt("Follow pin" if following else pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
 	var goal: String = spec.controls_goal
-	if g.exploring:
+	if g.mode == "adventure" and g.exploring:
+		goal = "Walk anywhere with WASD. Press M and pick a star, then hold Q to follow your pin. Without a pin, Q takes you back to the main road. Pick a blue district to travel there."
+	elif g.exploring:
 		goal = "Explore the islands alone. Find star coins and visit every district. Return to any discovered place on the map."
 	paragraph(goal,314,525,812,92,24)
 	txt("Gold strips boost speed. Green pads launch you. A book opens the classroom.",294,623,852,35,20,PALE,BODY)
@@ -792,6 +801,9 @@ func outfit_store() -> void:
 
 func region_map():
 	var live = g.sim != null
+	if live and g.mode == "adventure":
+		AdventureMap.render(self)
+		return
 	panel("World "+str(data.route)+("    /    Map" if live else "    /    Choose your route"),1090,744)
 	var n = g.track.zones.size()
 	var caption: String = Mode.of(g.mode).map_caption
