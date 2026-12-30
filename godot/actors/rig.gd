@@ -128,6 +128,7 @@ func build(actor: Runner, kit: Kit, gear: Dictionary = {}) -> void:
 				grip.add_child(held_tool)
 				if not runner.zombie:
 					_tool_trail = MeshInstance3D.new()
+					ToolMotion.dress_trail(_tool_trail)
 					_tool_trail.visible = false
 					add_child(_tool_trail)
 	if runner.giant:

@@ -120,6 +120,9 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 		_sparks.append(Spark.new())
 	_sync_npcs()
 	_sync_chests()
+	# warm_up.gd needs one of each effect that otherwise waits for its event.
+	_add_oil_disc()
+	_make_wave(Color.WHITE).node.visible = false
 
 
 func _make_batch(mesh: Mesh, surface: Material, amount: int, colour: bool) -> MultiMesh:
@@ -525,6 +528,21 @@ func _ensure_oil_mesh() -> void:
 		_oil_disc_mesh.rings = 1
 
 
+func _add_oil_disc() -> void:
+	_ensure_oil_mesh()
+	var new_mat := StandardMaterial3D.new()
+	new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	new_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var new_node := MeshInstance3D.new()
+	new_node.mesh = _oil_disc_mesh
+	new_node.material_override = new_mat
+	new_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	new_node.visible = false
+	add_child(new_node)
+	_oil_pool.append({"node": new_node, "mat": new_mat})
+
+
 func _update_oil_slicks(camera: Camera3D) -> void:
 	var slicks_val: Variant = _sim.get("oil_slicks")
 	var slicks: Array = slicks_val if slicks_val is Array else []
@@ -542,18 +560,7 @@ func _update_oil_slicks(camera: Camera3D) -> void:
 		if s.has("pos") and s.pos is Vector3 and not s.has("x"):
 			pos = s.pos
 		if used >= _oil_pool.size():
-			_ensure_oil_mesh()
-			var new_mat := StandardMaterial3D.new()
-			new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			new_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var new_node := MeshInstance3D.new()
-			new_node.mesh = _oil_disc_mesh
-			new_node.material_override = new_mat
-			new_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			new_node.visible = false
-			add_child(new_node)
-			_oil_pool.append({"node": new_node, "mat": new_mat})
+			_add_oil_disc()
 		var entry: Dictionary = _oil_pool[used]
 		var node: MeshInstance3D = entry.node
 		var mat: StandardMaterial3D = entry.mat
@@ -713,9 +720,8 @@ func zap_burst(actor) -> void:
 		_spawn(pos, radial * (2.0 + _random.randf() * 2.6) + Vector3.UP * (1.8 + _random.randf() * 2.6), 0.48 + _random.randf() * 0.28, 0.12, col, 4.0)
 
 
-func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+func _make_wave(tint: Color) -> Dictionary:
 	var root_w := Node3D.new()
-	root_w.position = origin + Vector3.UP * 0.45
 	add_child(root_w)
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.80
@@ -749,7 +755,14 @@ func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
 	dome_mesh.material_override = dome_mat
 	dome_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root_w.add_child(dome_mesh)
-	_waves.append({"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": max_radius, "tint": tint})
+	return {"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": 1.0, "tint": tint}
+
+
+func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+	var wave := _make_wave(tint)
+	wave.node.position = origin + Vector3.UP * 0.45
+	wave.max_r = max_radius
+	_waves.append(wave)
 	for i in 56:
 		var ang := TAU * float(i) / 56.0
 		var radial := Vector3(cos(ang), 0.0, sin(ang))

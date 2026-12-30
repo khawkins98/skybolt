@@ -284,6 +284,16 @@ func queue_uploads(work: Array[Callable]) -> void:
 		work.append(_upload.bind(key.y, _batches[key]))
 	_batches.clear()
 
+## One hidden instance of every layer for warm_up.gd, including those first
+## used in a distant district.
+func add_samples(parent: Node3D) -> void:
+	for layer in _layers.size():
+		var sample := Batch.new(parent)
+		sample.transforms.append(Transform3D.IDENTITY)
+		sample.colors.append(Color.WHITE)
+		sample.custom.append(Color())
+		_upload(layer, sample)
+
 func _upload(layer: int, b: Batch) -> void:
 	# A wall can be broken between generating its geometry and uploading it.
 	if not is_instance_valid(b.root) or b.root.is_queued_for_deletion():

@@ -67,6 +67,24 @@ func position_tool(tool: MeshInstance3D, grip: Node3D, root: Node3D) -> void:
 	var hand := root.global_basis.inverse() * grip.global_basis
 	tool.basis = (hand.inverse() * tool_basis(phase)).scaled(Vector3.ONE * TOOL_SCALE)
 
+## Give a runner's trail its mesh and paint before play. The placeholder strip
+## lets warm_up.gd draw one before the first strike.
+static func dress_trail(trail: MeshInstance3D) -> void:
+	var strip := ImmediateMesh.new()
+	strip.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 3:
+		strip.surface_set_color(Color.TRANSPARENT)
+		strip.surface_add_vertex(Vector3.ZERO)
+	strip.surface_end()
+	trail.mesh = strip
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	trail.material_override = material
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 # Sample the path in animation time, so lower frame rates still show a smooth
 # crescent. One reusable, unlit strip per armed runner, only during the cut.
 func draw_trail(trail: MeshInstance3D, hand: Vector3, tint: Color) -> void:
@@ -77,15 +95,6 @@ func draw_trail(trail: MeshInstance3D, hand: Vector3, tint: Color) -> void:
 	trail.visible = head - tail > 0.01
 	if not trail.visible:
 		return
-	if trail.mesh == null:
-		trail.mesh = ImmediateMesh.new()
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.vertex_color_use_as_albedo = true
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		trail.material_override = material
-		trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var strip := trail.mesh as ImmediateMesh
 	var tip := PICK_TIP if pick else SWORD_TIP
 	var opacity := 1.0 - smoothstep(stop, stop + 0.23, phase)

@@ -69,7 +69,7 @@ func _measure(mode: String, start: int) -> bool:
 		previous = now
 	times.sort()
 	advance.sort()
-	print("%s  load + warmup %.0f ms  frame p50 %.2f ms  p95 %.2f ms  p99 %.2f ms  controller p50 %.2f ms  draws %.0f  primitives %.0f  end %s" % [
-			mode, warmup_ms, times[SAMPLES / 2], times[floori(SAMPLES * 0.95)], times[floori(SAMPLES * 0.99)],
+	print("%s  load + warmup %.0f ms  frame p50 %.2f ms  p95 %.2f ms  p99 %.2f ms  slowest %.2f ms  controller p50 %.2f ms  draws %.0f  primitives %.0f  end %s" % [
+			mode, warmup_ms, times[SAMPLES / 2], times[floori(SAMPLES * 0.95)], times[floori(SAMPLES * 0.99)], times[-1],
 			advance[SAMPLES / 2], draws / SAMPLES, primitives / SAMPLES, app.sim.player.pos])
 	return true

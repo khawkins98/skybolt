@@ -1,0 +1,97 @@
+extends SceneTree
+
+## Every look that can appear during play must be drawn behind the loading
+## screen, or the graphics driver pauses to compile its shader mid-game.
+const Journal = preload("res://journal.gd")
+const WarmUp = preload("res://warm_up.gd")
+
+var app
+var checks := 0
+var errors := 0
+
+func _initialize() -> void:
+	Journal.save_path = "user://warm_up_test_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+	process_frame.connect(_watch_insets)
+	call_deferred("_exercise")
+
+# Model the automatic reset after a single render without needing a GPU. This
+# runs before launch() resumes, so a view still set to update asked again.
+func _watch_insets() -> void:
+	for view in [app.map_view, app.rear_view] if app else []:
+		if view and view.render_target_update_mode == SubViewport.UPDATE_ONCE:
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		errors += 1
+		push_error(label)
+
+func _exercise() -> void:
+	app = load("res://main.tscn").instantiate()
+	root.add_child(app)
+	app.set_process(false)
+	app.action("muted")
+	app.prefs.route = 1248
+	for mode in ["adventure", "run", "flag"]:
+		app.mode = mode
+		app.preview()
+		await app.launch()
+		_check(app.state == "play", mode + " starts after its warm-up")
+		_check(app.camera.get_child_count() == 0, mode + " clears the specks before play")
+		var inset: SubViewport = app.map_view if app.map_view else app.rear_view
+		if inset:
+			_check(inset.render_target_update_mode == SubViewport.UPDATE_ONCE, mode + " redraws the map or mirror without specks")
+		var ready := WarmUp.looks(app.stage)
+		_check(ready.size() > 8, mode + " finds the looks to rehearse")
+		var late: Dictionary[String, String] = {}
+		# Visit each district once, then set off every effect built on demand.
+		for zone in app.track.zones:
+			app.arena.focus_on(Vector3(0.0, 0.0, float(zone.z)))
+			_collect(ready, late, "district " + str(zone.kind))
+		_set_off_effects()
+		_collect(ready, late, "effects")
+		for look in late:
+			_check(false, "%s first draws %s during play (%s)" % [mode, look.left(90), late[look]])
+		_check(late.is_empty(), mode + " rehearses every look before play")
+	await _check_quit_while_loading()
+	app._dispose()
+	app.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(Journal.save_path)
+	print("Skybolt warm-up: %d checks, %d failures." % [checks, errors])
+	quit(1 if errors else 0)
+
+func _collect(ready: Dictionary[String, GeometryInstance3D], late: Dictionary[String, String], when: String) -> void:
+	var now := WarmUp.looks(app.stage)
+	for look in now:
+		if not ready.has(look) and not late.has(look):
+			late[look] = when
+
+func _set_off_effects() -> void:
+	var player = app.sim.player
+	app.party.shockwave_ring(player.pos, 8.0, Color.WHITE)
+	app.party.burst_at(player.pos, 12, Color.WHITE)
+	app.sim.oil_slicks.append({"x": player.pos.x, "y": player.pos.y, "z": player.pos.z, "r": 3.0, "life": 5.0, "max_life": 5.0})
+	player.sword_tier = 1
+	player.pickaxe_tier = 1
+	player.pos.y = app.sim.track.height_at(player.pos.x, player.pos.z)
+	for kind in ["sword", "pickaxe"]:
+		var trail := false
+		player.begin_swing(kind, 1.0)
+		for left in [0.9, 0.65, 0.5, 0.35]:
+			player.swing = left
+			app.party.update(0.01, app.camera, false)
+			trail = trail or app.party._rigs[0]._tool_trail.visible
+		_check(trail, app.mode + " shows a %s trail" % kind)
+
+## Closing the window while a world is built must still ask before leaving.
+func _check_quit_while_loading() -> void:
+	app.launch()
+	await process_frame
+	await process_frame
+	_check(app.state == "loading" and app.stage != null, "The warm-up runs behind the loading screen")
+	app.request_quit()
+	await process_frame
+	await process_frame
+	_check(app.state == "confirm_quit", "Closing the window during a warm-up keeps the question open")
