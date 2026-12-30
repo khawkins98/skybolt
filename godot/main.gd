@@ -48,6 +48,7 @@ var show_fps := false
 var stage: Node3D
 var started := false
 var travel_seen: Array = []
+var map_hint_zone := -1
 var keys := {}
 var jump := false
 var dash := false
@@ -76,6 +77,7 @@ var reward := 0
 var record := false
 var frozen_round := false
 var return_page := "lobby"
+var topics_from_classroom := false
 var last_click_page := ""
 var seed_input := ""
 var practice_count := 0
@@ -110,7 +112,6 @@ var iso_aim_world := Vector3.ZERO
 var iso_aim_valid := false
 var iso_aim_direction := Vector2.ZERO
 var iso_cam_pos := Vector3.ZERO
-var pad_grace := 0.0
 var calm := 0.0
 ## Short rising labels for loot earned by the player, drawn by the HUD.
 var floaters: Array[Dictionary] = []
@@ -152,6 +153,7 @@ func request_quit() -> void:
 	change("confirm_quit")
 
 func preview():
+	map_hint_zone = -1
 	track = Track.new(mode, prefs.route)
 	var key = mode + str(prefs.route)
 	if not prefs.discoveries.has(key):
@@ -183,6 +185,7 @@ func _rest_bow() -> void:
 	_bow_press = 0.0
 
 func change(page: String) -> void:
+	map_hint_zone = -1
 	_road_guide.cancel()
 	keys.clear()
 	drag_slot = -1
@@ -263,7 +266,7 @@ func launch():
 	floaters.clear()
 	calm = 0.0
 	round_tokens = 0
-	pad_grace = 0.0
+	danger_flash = 0.0
 	iso_zoom = false
 	marked_place = -1
 	_boss_framing = 0.0
@@ -338,7 +341,7 @@ func launch():
 	discover()
 	change("play")
 	if rush_start:
-		notify("Boss Battle! Beat Deep Warden & Ender Dragon!", 3.2)
+		notify("Deep Warden first!", 3.2)
 	elif not exploring:
 		audio.say(mode)
 
@@ -494,8 +497,6 @@ func event(key: String, message: String, actor):
 			audio.say("pickaxe")
 		elif key == "armor_block":
 			shake = maxf(shake, 0.32)
-		elif key == "splash" and sim and actor == sim.player:
-			pad_grace = 1.8
 	elif key == "blast":
 		if is_other:
 			audio.play_3d("tag", actor.pos, -3.0, 1.0, 38.0, 5.5)
@@ -526,6 +527,9 @@ func event(key: String, message: String, actor):
 			party.shockwave_ring(actor.pos, 8.5, Color("66ff66"))
 			party.burst(actor, 36)
 	elif key == "stage_shift":
+		# Boss Battle starts in the last district. Keep the Warden as the first target.
+		if sim and sim.boss_rush:
+			return
 		audio.fx("stage_shift")
 		shake = maxf(shake, 0.25)
 		if party and sim:
@@ -756,9 +760,6 @@ func classroom() -> void:
 	audio.say("classroom")
 	change("classroom")
 
-func return_label() -> String:
-	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby","stall":"Back to stall"}.get(return_page, "Back")
-
 func back() -> void:
 	match state:
 		"craft":
@@ -790,7 +791,7 @@ func back() -> void:
 			change("encounter" if in_encounter else ("stall" if in_stall else return_page))
 		"topics":
 			audio.stop()
-			change("question")
+			change("classroom" if topics_from_classroom else "question")
 		"quit":
 			change("pause")
 		"confirm_quit":
@@ -838,6 +839,11 @@ func submit(slot: int):
 			on_correct.call(journal.question, word)
 		else:
 			audio.cheer(word, journal.power)
+			if award_boost and journal.power == "shield" and sim and mode == "flag" and sim.player.stun > 0.0:
+				# The stun finishes normally. Don't replay the old hit over the new shield.
+				announce_left = 0.0
+				headline = 0.0
+				danger_flash = 0.0
 			if award_boost and not exploring and mode in ["run", "adventure"] and sim:
 				healed = sim.player.hp < sim.player.max_hp
 				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
@@ -909,19 +915,17 @@ func _on_encounter_correct(_q, word := "") -> void:
 	else:
 		audio.cheer(word)
 		var extra := (" %s revived!" % res.revived_name) if res.revived_name != "" else ""
-		encounter_banner = "Direct hit! %d left to beat %s.%s" % [int(sim.active_encounter.hp), sim.active_encounter.name, extra]
+		encounter_banner = "Direct hit! %d left.%s" % [int(sim.active_encounter.hp), extra]
 		change("encounter")
 
 func _on_encounter_wrong(_q, miss_count: int) -> void:
 	if not sim or sim.active_encounter.get("kind", "") != "boss":
 		return
 	if miss_count == 1:
-		var victim: String = sim.encounter_wrong()
-		if victim != "":
-			danger_flash = maxf(danger_flash, 0.60)
-			encounter_banner = "%s sent %s to Sky Jail! Use the hint — a hit frees them!" % [sim.active_encounter.name, victim]
-		else:
-			encounter_banner = "All teammates are in Sky Jail! Use the hint — a hit frees everyone!"
+		sim.encounter_wrong()
+		var jailed: Array[String] = sim.jailed_names()
+		if not jailed.is_empty():
+			encounter_banner = "One hit frees %s!" % jailed[0]
 		ui.queue_redraw()
 
 func _on_blacksmith_quiz_correct(_q, word: String, item_kind: String) -> void:
@@ -1068,7 +1072,15 @@ func action(id: String):
 				store_preview.spin_by(0.68)
 		"topics":
 			audio.stop()
+			# From a reward the previous puzzle is complete. Back goes to the year picker.
+			topics_from_classroom = state == "success"
 			change(id)
+		"browse_speed", "browse_shield", "browse_jump":
+			# Browse before starting a puzzle. Keep pending attempts and the match return page.
+			audio.stop()
+			journal.begin(id.trim_prefix("browse_"))
+			topics_from_classroom = true
+			change("topics")
 		"worlds":
 			seed_input = ""
 			change("worlds")
@@ -1084,6 +1096,7 @@ func action(id: String):
 			preview()
 			journal.write()
 		"expedition":
+			map_hint_zone = -1
 			exploring = not exploring
 		"view":
 			toggle_view()
@@ -1161,6 +1174,9 @@ func action(id: String):
 			start_quiz(journal.power if id=="another" else id)
 		"model":
 			journal.task.step += 1
+			if journal.question.subject == "Maths":
+				# After Reset an example should reveal the first worked step again.
+				journal.task.step %= ui.MODELS.Maths.actions_for(journal.question).size()
 			if journal.task.support == "Solo":
 				journal.task.support = "Model"
 		"hear_question":
@@ -1169,6 +1185,9 @@ func action(id: String):
 			audio.sound_out()
 		"hear_word":
 			audio.pronounce(journal.target_word())
+		"hear_preview":
+			if state == "question" and journal.is_tiles() and journal.task.preview >= 0:
+				audio.pronounce(journal.word_for(journal.task.preview))
 		"check_word":
 			submit(journal.task.preview)
 		"help":
@@ -1226,8 +1245,15 @@ func action(id: String):
 				if entry.is_valid_int() and int(entry) >= -1 and int(entry) < track.places.size():
 					marked_place = int(entry)
 					back()
-			elif id.begins_with("warp") and exploring:
-				var zone = track.zones[int(id.substr(4))]
+			elif id.begins_with("directions_") and state in ["map", "worlds"]:
+				var index := id.trim_prefix("directions_")
+				if index.is_valid_int() and int(index) >= 0 and int(index) < track.zones.size():
+					map_hint_zone = int(index)
+			elif id.begins_with("warp") and exploring and state == "map" and sim:
+				var index := id.trim_prefix("warp")
+				if not index.is_valid_int() or int(index) < 0 or int(index) >= track.zones.size():
+					return
+				var zone = track.zones[int(index)]
 				if travel_seen.has(zone.name):
 					var dest: Vector3 = sim.player.spawn if zone == track.zones[0] else track.safe_point(zone.z)
 					marked_place = -1
@@ -1516,7 +1542,6 @@ func _process(dt):
 		ui.queue_redraw()
 
 func advance(dt: float):
-	pad_grace = maxf(0.0, pad_grace - dt)
 	var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
 	var p = sim.player
 	var motion := Vector2.ZERO
@@ -1608,14 +1633,12 @@ func advance(dt: float):
 		return
 	if state != "play":
 		return
-	var touching := false
+	# Books only prompt. E still pauses play anywhere, including mid-dash.
+	on_pad = false
 	for pad in track.pads_near(p.pos.z):
-		if pad.kind=="classroom" and p.pos.distance_to(Vector3(pad.x,pad.y,pad.z))<2.65:
-			touching = true
-	if touching and not on_pad and pad_grace <= 0.0:
-		classroom()
-		calm = CALM
-	on_pad = touching
+		if pad.kind == "classroom" and p.pos.distance_squared_to(Vector3(pad.x, pad.y, pad.z)) <= Track.BOOK_PROMPT_RADIUS ** 2:
+			on_pad = true
+			break
 
 # Refresh a small 3D view less often than the main scene. The HUD still
 # updates every frame against the camera that produced the cached texture.

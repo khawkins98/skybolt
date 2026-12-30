@@ -20,6 +20,7 @@ func _init() -> void:
 		_field(t)
 		_progression(t)
 		if seed_id == 1248:
+			_reach_hint(t)
 			_targeting(t)
 			_trunk_cover(t)
 	print("Skybolt workshop: %d checks, %d failures." % [checks, errors])
@@ -28,6 +29,27 @@ func _init() -> void:
 func _swing(m: Match, aim: Vector2) -> void:
 	m.player.advance_timers(0.5)
 	m.tick(STEP, Vector2.ZERO, false, false, true, false, aim)
+
+func _reach_hint(t: Track) -> void:
+	var m := Match.new(t)
+	var shop := m.workshop
+	# Aiming at the starter canopy puts the ground cursor behind the trunk.
+	var camera := Vector3(19.5, 27.4, -3.0)
+	var cursor := Vector3(-9.77, 0.5, -35.80)
+	var ray := (cursor - camera).normalized()
+	check(shop.distant_label(m, camera, cursor) == "Tree", "Explain the first out-of-reach swing over the canopy")
+	check(shop.target(m, Vector2.LEFT, camera, ray).is_empty(), "A distant hint cannot extend mining reach")
+	check(shop.distant_label(m, camera, Vector3(7.2, 0.5, -33)) == "Stone", "Pointing at the far rock also prompts a step")
+	check(shop.distant_label(m, camera, Vector3(0, 0.5, -40)) == "", "No prompt over empty ground")
+	check(shop.distant_label(m, camera, Vector3(12.6, 0.5, -65)) == "", "The permanent village well has no harvest prompt")
+	m.teleport(-4.3, -33.0)
+	var tree := shop.target(m, Vector2.LEFT, camera, ray)
+	check(tree.get("kind") == "tree" and shop.distant_label(m, camera, cursor) == "", "Walking into reach replaces the hint with a harvest target")
+	if tree.is_empty():
+		return
+	m.smashed_blocks[tree.id] = true
+	m.teleport(0, -30)
+	check(shop.distant_label(m, camera, cursor) == "", "A removed tree no longer prompts a step")
 
 func _targeting(t: Track) -> void:
 	var m := Match.new(t)

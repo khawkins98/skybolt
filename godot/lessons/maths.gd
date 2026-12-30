@@ -65,7 +65,7 @@ static func _bar(u, x: float, y: float, w: float, h: float, parts: int, filled: 
 		_line(u,Vector2(dx,y),Vector2(dx,y+h),INK,3)
 	u.draw_rect(Rect2(x,y,w,h),INK,false,4,true)
 
-static func action_label(q: Dictionary, step: int) -> String:
+static func actions_for(q: Dictionary) -> Array:
 	var key: String = q.id.left(-2)
 	var n := int(q.id[-1])-1
 	var actions: Array = []
@@ -92,7 +92,11 @@ static func action_label(q: Dictionary, step: int) -> String:
 		"m4-grid": actions = ["Move across","Check the height"]
 		"m4-measure": actions = ["Match the units"]
 		"m4-shape": actions = ["Count the rows"] if n==0 else ["Trace the edge","Group equal sides"]
-	actions.append("Start the model again")
+	actions.append("Reset")
+	return actions
+
+static func action_label(q: Dictionary, step: int) -> String:
+	var actions := actions_for(q)
 	return actions[step%actions.size()]
 
 static func render(u, q: Dictionary, step: int) -> void:
@@ -617,7 +621,7 @@ static func _grid(u, n: int, stage: int) -> void:
 	_note_grid(u,69,"Start",BLUE,start)
 	if n==2: _note_grid(u,539,"Finish",BERRY,end)
 	else: _text(u,"?",482,121,96,88,57,TEAL)
-	_text(u,"Move across first, then up.",43,296,534,42,24,NAVY)
+	_text(u,"Move right. Stay at the same height." if n==1 else "Move across first, then up.",43,296,534,42,24,NAVY)
 
 static func _note_grid(u, x: int, label: String, colour: Color, point: Vector2) -> void:
 	_text(u,label,x-51,112,102,38,25,colour)

@@ -307,7 +307,7 @@ func lobby():
 	slab(Rect2(986,29,106,56),OCEAN,26,NAVY,3)
 	sprite(3,986,30,54)
 	txt(data.coins,1039,26,45,60,24)
-	btn("muted","Unmute" if data.muted else "Sound on",1106,29,137,53,"dark",23)
+	btn("muted","Unmute" if data.muted else "Mute",1106,29,137,53,"dark",23)
 	btn("settings","Settings",1257,29,155,53,"dark",24)
 	draw_set_transform(margin+Vector2(387.0,232.0+sin(g.timer*1.8)*3.0),-0.052)
 	draw_texture_rect(LOGO,Rect2(-270.0,-102.0,540.0,204.0),false)

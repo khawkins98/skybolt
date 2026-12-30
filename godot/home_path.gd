@@ -27,11 +27,7 @@ static func find(sim: Match, target: Vector2, side_trip: bool) -> PackedVector2A
 		if b.kind == "cracked_wall" or b.z < north - 12 or b.z > south + 12 or sim.smashed_blocks.has(b.id):
 			continue
 		_mark(grid, b.x, b.z, b.w * 0.5 + MARGIN, b.d * 0.5 + MARGIN)
-	# Classroom books and traders interrupt movement when approached. Leave
-	# room outside their trigger areas so only deliberate visits open them.
-	for pad in track.pads:
-		if pad.kind == "classroom":
-			_mark(grid, pad.x, pad.z, 4.0, 4.0)
+	# Traders open on approach. Books are safe to cross.
 	for npc in track.npcs:
 		_mark(grid, npc.pos.x, npc.pos.z, 4.6, 4.6)
 	# A shortcut to a landmark must not start a mandatory boss quiz.

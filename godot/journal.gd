@@ -83,6 +83,9 @@ func _next(options: Array):
 
 func help(key: String):
 	task.show = key
+	if key=="Example" and question.subject=="Maths" and task.step==0:
+		# Show the first worked step without resetting a model already in use.
+		task.step = 1
 	if task.support in ["Solo","Model"] or (task.support == "Hint" and key == "Example"):
 		task.support = key
 
@@ -102,7 +105,7 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 	if choice != int(question.correct):
 		task.missed.append(slot)
 		task.support = "Retry"
-		task.show = "Hint" if task.missed.size() == 1 else "Example"
+		help("Hint" if task.missed.size() == 1 else "Example")
 		return false
 	data.history.append({"topic":question.topic,"year":data.year, "subject":question.subject, "id":question.id,"support":task.support})
 	if data.history.size() > Profile.HISTORY_LIMIT:
@@ -121,8 +124,7 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 func clue() -> String:
 	return "" if task.show == "" else str(question[task.show.to_lower()])
 
-## Tile fragments and wrong spellings can mislead a reader when spoken, so
-## only the target word of a spelling puzzle is ever heard.
+## Tile previews have a separate control for hearing the complete word.
 func can_read_answer(slot: int) -> bool:
 	return target_word() == "" and not task.missed.has(slot)
 
