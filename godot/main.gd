@@ -251,7 +251,7 @@ func _dispose():
 
 func launch(selection: String = mode, roam: bool = exploring) -> void:
 	var request := Scenario.new(selection, roam)
-	if not Mode.SPECS.has(request.mode):
+	if not request.rules or not Mode.SPECS.has(request.mode):
 		return
 	_dispose()
 	_scenario = request
@@ -740,7 +740,7 @@ func finish() -> void:
 	var result := _scenario.score(sim)
 	reward = result.coins
 	if not _scenario.free_roam:
-		prefs.xp += 35
+		prefs.xp += result.xp
 		prefs.rounds += 1
 		prefs.tokens += result.tokens
 		round_tokens += result.tokens

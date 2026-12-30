@@ -4,6 +4,8 @@
   "description": "Single-player 3D team games with an untimed Year 3 and 4 classroom.",
   "scripts": {
     "test": "node --test tests/*.test.ts",
+    "build:rust": "bash tools/build-rust.sh",
+    "test:rust": "cargo test --manifest-path native/Cargo.toml --workspace --locked",
     "test:native": "bash tools/test-native.sh",
     "bank:check": "node tools/sync-bank.mjs --check --release",
     "bank:sync": "node tools/sync-bank.mjs",

@@ -1,6 +1,6 @@
 # Skybolt Island Rush · Desktop play guide
 
-Unzip the game on a computer. On Windows x64 open Skybolt.exe. On Mac open Skybolt Island Rush.app. Linux x64 uses Skybolt.x86_64. This is a local playtest build. Windows has no publisher signature and the Mac app has an ad hoc signature and no Apple notarization. Your system may ask about the download or block it. A grown-up can also run the source in the Godot 4.8 editor.
+Unzip the game on a computer. On Windows x64 open Skybolt.exe. On Mac open Skybolt Island Rush.app. Linux x64 uses Skybolt.x86_64. Keep the whole folder together. Windows needs skybolt_godot.dll beside the game and Linux needs libskybolt_godot.so. The Mac app includes its library. This is a local playtest build. Windows has no publisher signature and the Mac app has an ad hoc signature and no Apple notarization. Your system may ask about the download or block it. Players do not need to install Godot or Rust.
 
 ## A gentle first trip
 

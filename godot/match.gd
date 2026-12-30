@@ -64,6 +64,8 @@ const TIER_NAMES := ["Overworld", "Overworld II", "The Nether", "The End"]
 var track: Track
 var mode: String
 var spec: Dictionary
+var _rules: SkyboltRules
+var _course: SkyboltCourse
 var explore := false
 var easy := true
 var runners: Array[Runner] = []
@@ -107,33 +109,34 @@ var scout_riddles_done: Dictionary = {}
 var last_adv_checkpoint_z := 0.0
 var active_stage := 0
 var _stall_cooldown_id := -1
+var _spatial: SkyboltSpatial
+var _crowd := SkyboltCrowd.new()
+var _positions := PackedVector3Array()
+var _motions := PackedByteArray()
 var _hint_wait := 0.0
 var _last_giant_era := 0
 
-func _init(course: Track, rookie: bool = true) -> void:
+func _init(course: Track, rookie: bool = true, selection: SkyboltRules = null) -> void:
 	track = course
 	mode = track.mode
 	spec = Mode.of(mode)
+	_rules = selection if selection else SkyboltRules.choose(mode, false)
+	assert(_rules != null and _rules.mode() == mode)
+	if spec.has_bosses:
+		var trigger := Vector4(Track.WARDEN_FRONT, Track.WARDEN_BACK, Track.DRAGON_FRONT, Track.BOSS_HALF_WIDTH)
+		_course = _rules.course(track.checkpoint_spacing, track.warden_gate(), track.finish_gate(),
+			PackedInt32Array(Track.BARRIER_GATES), trigger)
 	easy = rookie
+	_spatial = track.create_spatial(smashed_blocks, BODY_RADIUS)
 	# Multiple replays may share the same procedural geometry, never pickup state.
 	stars = track.pickups.duplicate(true)
 	items = track.items.duplicate(true)
 	chests = track.chests.duplicate(true)
-	var count := 13 if mode in ["run", "adventure"] else 8
-	for i in range(count):
-		var actor := Runner.new(i)
-		match mode:
-			"flag":
-				_place_flag_runner(actor)
-			"run", "adventure":
-				_place_racer(actor)
-			_:
-				push_error("Unknown Skybolt mode: " + mode)
-		actor.reset_to(actor.spawn)
-		runners.append(actor)
+	_spawn_team()
 	player = runners[0]
 	if mode == "flag":
 		cover = FieldCover.new()
+		cover.layout_changed.connect(_spatial.set_cover)
 		player.max_hp = LIVES
 		player.hp = LIVES
 		for i in range(1, runners.size()):
@@ -181,105 +184,28 @@ func _init(course: Track, rookie: bool = true) -> void:
 			"lock_timer": 0.0,
 		}
 
-func _place_flag_runner(a: Runner) -> void:
-	var mirror := 1.0 if track.variant % 2 == 0 else -1.0
-	var rz: float = track.respawn_z
-	var roles := ["player","courier","scout","guard","scout","courier","patrol","guard"]
-	var lanes := [0.0,-Track.SIDE_LANE,Track.SIDE_LANE,0.0,0.0,Track.SIDE_LANE,0.0,0.0]
-	var respawns := [
-		Vector2(0.0, rz), Vector2(-3.5, rz - 1.5), Vector2(3.5, rz - 1.5), Vector2(0.0, rz - 3.5),
-		Vector2(0.0, -rz), Vector2(-3.5, -(rz - 1.5)), Vector2(3.5, -(rz - 1.5)), Vector2(0.0, -(rz - 3.5))
-	]
-	var starts := [
-		Vector2(0.0, rz - 2.0), Vector2(-3.5, rz - 3.5), Vector2(3.5, rz - 3.5), Vector2(0.0, rz - 5.5),
-		Vector2(0.0, 45.0), Vector2(-3.5, -(rz - 3.5)), Vector2(0.0, -45.0), Vector2(0.0, -(rz - 5.5))
-	]
-	a.role = roles[a.id]
-	a.lane = lanes[a.id] * mirror
-	a.respawn = track.ground(respawns[a.id].x * mirror, respawns[a.id].y)
-	var start: Vector2 = starts[a.id]
-	a.spawn = track.ground(start.x * mirror, start.y)
-
-func _place_racer(a: Runner) -> void:
-	if mode == "adventure":
-		if a.id == 8:
-			a.zombie = true
-			a.giant = true
-			a.heading = PI
-			a.role = "guardian"
-			a.flank_side = 0.0
-			a.lane = 0.0
-			a.spawn = _lift_above_blocks(track.ground(0.0, -310.0))
-			return
-		if a.id >= 9:
-			var idx := a.id - 9
-			var wing_side: float = track.adventure_trail_side(1)
-			a.zombie = true
-			a.creeper = a.id in [10, 12]
-			if a.creeper:
-				a.name = "Creeper"
-			a.heading = PI
-			a.role = "zombie"
-			a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
-			a.lane = [-8.0, 8.0, -4.0, wing_side * 26.0][idx]
-			var road_z: float = [-248.0, -272.0, -296.0, -334.0][idx]
-			a.spawn = _lift_above_blocks(track.ground(a.lane, road_z))
-			return
-		if a.id >= 4:
-			var idx := a.id - 4
-			a.zombie = true
-			a.creeper = a.id == 6
-			if a.creeper:
-				a.name = "Creeper"
-			a.heading = PI
-			a.role = "zombie"
-			a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
-			a.lane = [-7.5, 7.5, -13.0, 13.0][idx]
-			var start_z: float = [-242.0, -256.0, -278.0, -318.0][idx]
-			a.spawn = _lift_above_blocks(track.ground(a.lane, start_z))
-			return
-		a.zombie = false
-		a.heading = 0.0
-		a.role = "racer"
-		a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
-		a.lane = [0.0, -4.0, 4.0, 8.0][a.id]
-		a.spawn = _lift_above_blocks(track.ground(a.lane, -30.0))
-		return
-	if a.id == 8:
-		a.zombie = true
-		a.giant = true
-		a.heading = 0.0
-		a.role = "giant"
-		a.flank_side = 0.0
-		a.lane = 0.0
-		a.spawn = _lift_above_blocks(track.ground(0.0, 9.0))
-		return
-	if a.id >= 9:
-		var idx := a.id - 9
-		a.zombie = true
-		a.creeper = a.id in [10, 12]
-		if a.creeper:
-			a.name = "Creeper"
-		a.heading = 0.0
-		a.role = "zombie"
-		a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
-		a.lane = [-6.5, 6.5, -2.5, 8.5][idx]
-		var road_z: float = [-22.0, -34.0, -46.0, -60.0][idx]
-		a.spawn = _lift_above_blocks(track.ground(a.lane, road_z))
-		return
-	a.zombie = a.id >= 4
-	a.creeper = a.id == 6
-	if a.creeper:
-		a.name = "Creeper"
-	a.heading = 0.0
-	a.role = "zombie" if a.zombie else "racer"
-	a.flank_side = -1.0 if a.id % 2 == 0 else 1.0
-	a.lane = [0.0, -5.0, 5.0, 9.0, -5.0, 5.0, -12.5, 12.5][a.id]
-	if a.zombie:
-		var start_z: float = (7.5 if a.id == 4 else 9.0) if a.id < 6 else (-56.0 if a.id == 6 else -74.0)
-		a.spawn = _lift_above_blocks(track.ground(a.lane, start_z))
-	else:
-		a.spawn = track.ground(a.lane, 0.0)
+## The native roster describes roles and horizontal positions. Godot places
+## the actors on the seeded ground, clear of any scenery at their starts.
+func _spawn_team() -> void:
+	var wing := track.adventure_trail_side(1) if mode == "adventure" else 0.0
+	for entry in _rules.roster(track.variant, track.respawn_z, Track.SIDE_LANE, wing):
+		var actor := Runner.new(runners.size())
+		actor.role = entry.role
+		actor.lane = entry.lane
+		actor.flank_side = entry.flank
+		actor.heading = PI if entry.faces_back else 0.0
+		actor.zombie = entry.zombie
+		actor.giant = entry.giant
+		actor.creeper = entry.creeper
+		if actor.creeper:
+			actor.name = "Creeper"
+		actor.spawn = track.ground(entry.start.x, entry.start.y)
+		if entry.has("respawn"):
+			actor.respawn = track.ground(entry.respawn.x, entry.respawn.y)
+		elif actor.zombie or mode == "adventure":
+			actor.spawn = _lift_above_blocks(actor.spawn)
+		actor.reset_to(actor.spawn)
+		runners.append(actor)
 
 func giant_zombie() -> Runner:
 	if runners.size() > 8 and runners[8].giant:
@@ -288,18 +214,7 @@ func giant_zombie() -> Runner:
 
 func giant_era(z_pos: float = NAN) -> int:
 	var z_val := player.pos.z if is_nan(z_pos) else z_pos
-	var d := track.zone_index(z_val)
-	if mode == "adventure":
-		if d < 3:
-			return 0
-		if d < 6:
-			return 1
-		return 2
-	if d < 9:
-		return 0
-	if d < 14:
-		return 1
-	return 2
+	return _rules.era(track.zone_index(z_val))
 
 ## How far the camera has turned to show the giant, from 0 to 1.
 func giant_turn() -> float:
@@ -810,94 +725,105 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 		_hint_wait = maxf(0.0, _hint_wait - step)
 		for key in BUFF_KEYS:
 			boosts[key] = maxf(0.0, boosts[key] - step)
-		if mode == "flag":
-			if not cover.blocks.is_empty():
-				cover.advance(track, step)
-			for item in items:
-				if item.taken and float(item.get("respawn", 0.0)) > 0.0:
-					item["respawn"] = maxf(0.0, float(item.respawn) - step)
-					if float(item.respawn) <= 0.0:
-						item.taken = false
-		player.advance_timers(step)
-		player.crouch = crouch and mode == "flag" and not player.knocked_out and player.dash <= 0.0
-		if fire and mode == "flag" and not player.knocked_out and player.stun <= 0.0:
-			var fire_dir: Vector2 = aim.normalized() if aim.length_squared() > 0.001 else Vector2(sin(player.heading), -cos(player.heading))
-			player.heading = atan2(fire_dir.x, -fire_dir.y)
-			if not _flag_slash(fire_dir):
-				_fire_bolt(player, fire_dir)
-		elif fire and mode == "run" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
-			_manual_swing(player, aim)
-		elif mode == "adventure" and (fire or harvest_id >= 0) and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
-			_manual_swing(player, aim, harvest_id, not fire)
-		if player.knocked_out:
-			_move(player, Vector2.ZERO, false, false, 0.0, step)
-			if not explore and mode == "run" and player.ko_timer >= 3.0 and active_encounter.get("kind", "") == "jailbreak":
-				encounter_correct()
-		elif race != null and race.moment > 0.0:
-			var lead := race.autopilot(self)
-			_move(player, lead.move, lead.jump or jump, false, float(spec.player_pace), step)
-		else:
-			_move(player,move,jump,dash,float(spec.player_pace),step)
+		if cover:
+			_advance_arena(step)
+		_step_player(step, move, jump, dash, fire, crouch, aim, harvest_id)
 		_collect(step)
 		_collect_items()
-		if mode == "adventure":
-			_collect_chests()
-			_update_oil(step)
-			_update_shots(step)
-			_update_safe_camp()
-		if mode == "flag":
-			_update_stealth()
-			_update_bolts(step)
-			_update_shots(step)
-		elif mode in ["run", "adventure"]:
-			_run_tools()
-		if not explore:
-			if race != null:
-				race.update(self, step)
-			for i in range(1,runners.size()):
-				var a := runners[i]
-				a.advance_timers(step)
-				match mode:
-					"flag":
-						_flag_bot(a,step)
-					"run":
-						race.step(self, a, step)
-					"adventure":
-						_adventure_bot(a,step)
-					_:
-						push_error("Unknown Skybolt mode: " + mode)
-			match mode:
-				"flag":
-					_flags(step)
-					_separate_runners()
-					_ctf_heal_tick()
-				"run", "adventure":
-					_separate_runners()
-					_race()
-				_:
-					push_error("Unknown Skybolt mode: " + mode)
-			if done:
-				cue.emit("finish","",player)
+		# Dispatch once per step. Keep each mode's actor and contact order
+		# together so a new rule cannot change another game's timing.
+		match mode:
+			"flag":
+				_step_flag(step)
+			"run":
+				_step_run(step)
+			"adventure":
+				_step_adventure(step)
+			_:
+				push_error("Missing simulation step for " + mode)
+				return
+		if done and not explore:
+			cue.emit("finish", "", player)
 		jump = false
 		dash = false
 		fire = false
 		dt -= step
 
+func _advance_arena(step: float) -> void:
+	if not cover.blocks.is_empty():
+		cover.advance(track, step)
+	for item in items:
+		if item.taken and float(item.get("respawn", 0.0)) > 0.0:
+			item["respawn"] = maxf(0.0, float(item.respawn) - step)
+			if float(item.respawn) <= 0.0:
+				item.taken = false
+
+func _step_player(step: float, move: Vector2, jump: bool, dash: bool, fire: bool, crouch: bool,
+		aim: Vector2, harvest_id: int) -> void:
+	player.advance_timers(step)
+	player.crouch = crouch and mode == "flag" and not player.knocked_out and player.dash <= 0.0
+	if fire and mode == "flag" and not player.knocked_out and player.stun <= 0.0:
+		var fire_dir: Vector2 = aim.normalized() if aim.length_squared() > 0.001 else Vector2(sin(player.heading), -cos(player.heading))
+		player.heading = atan2(fire_dir.x, -fire_dir.y)
+		if not _flag_slash(fire_dir):
+			_fire_bolt(player, fire_dir)
+	elif fire and mode == "run" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
+		_manual_swing(player, aim)
+	elif mode == "adventure" and (fire or harvest_id >= 0) and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
+		_manual_swing(player, aim, harvest_id, not fire)
+	if player.knocked_out:
+		_move(player, Vector2.ZERO, false, false, 0.0, step)
+		if not explore and mode == "run" and player.ko_timer >= 3.0 and active_encounter.get("kind", "") == "jailbreak":
+			encounter_correct()
+	elif race != null and race.moment > 0.0:
+		var lead := race.autopilot(self)
+		_move(player, lead.move, lead.jump or jump, false, float(spec.player_pace), step)
+	else:
+		_move(player,move,jump,dash,float(spec.player_pace),step)
+
+func _step_flag(step: float) -> void:
+	_update_stealth()
+	_update_bolts(step)
+	_update_shots(step)
+	if explore:
+		return
+	for i in range(1, runners.size()):
+		var actor := runners[i]
+		actor.advance_timers(step)
+		_flag_bot(actor, step)
+	_flags(step)
+	_separate_runners()
+	_ctf_heal_tick()
+
+func _step_run(step: float) -> void:
+	_run_tools()
+	if explore:
+		return
+	race.update(self, step)
+	for i in range(1, runners.size()):
+		var actor := runners[i]
+		actor.advance_timers(step)
+		race.step(self, actor, step)
+	_separate_runners()
+	_race()
+
+func _step_adventure(step: float) -> void:
+	_collect_chests()
+	_update_oil(step)
+	_update_shots(step)
+	_update_safe_camp()
+	_run_tools()
+	if explore:
+		return
+	for i in range(1, runners.size()):
+		var actor := runners[i]
+		actor.advance_timers(step)
+		_adventure_bot(actor, step)
+	_separate_runners()
+	_race()
+
 func zone_tier(z: float) -> int:
-	var d := track.zone_index(z)
-	if mode == "adventure":
-		if d < 3:
-			return 0
-		if d < 6:
-			return 2
-		return 3
-	if d < 4:
-		return 0
-	if d < 9:
-		return 1
-	if d < 14:
-		return 2
-	return 3
+	return _rules.tier(track.zone_index(z))
 
 func _standing_mates() -> Array[Runner]:
 	var out: Array[Runner] = []
@@ -1616,18 +1542,10 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		a.velocity = direction * pace
 	else:
 		a.velocity = a.velocity.move_toward(direction * pace,speed_change * dt)
-	var dx := a.velocity.x * dt
-	var dz := a.velocity.y * dt
-	if absf(dx) > EPS:
-		if _can_enter(a,a.pos.x+dx,a.pos.z):
-			a.pos.x += dx
-		else:
-			a.velocity.x = 0
-	if absf(dz) > EPS:
-		if _can_enter(a,a.pos.x,a.pos.z+dz):
-			a.pos.z += dz
-		else:
-			a.velocity.y = 0
+	# Resolve both axes in one native query. A wall stops only the blocked axis.
+	var slide: Vector4 = _spatial.slide(a.pos, a.velocity, dt, _motion(a), player.pos, easy)
+	a.pos = Vector3(slide.x, a.pos.y, slide.y)
+	a.velocity = Vector2(slide.z, slide.w)
 	var moved := a.flat().distance_to(start)
 	a.moving = moved > EPS
 	a.stride += moved * 1.18
@@ -1664,33 +1582,27 @@ func _safe_landing(spot: Vector3) -> Vector3:
 				spot.y = maxf(spot.y, b.y + b.h)
 	return spot
 
-func _can_enter(a: Runner,x: float,z: float) -> bool:
-	if mode == "adventure" and a.zombie and track.is_safe_camp(z):
-		return false
-	var floor_y := track.height_at(x,z)
-	if floor_y == Track.VOID:
-		if a == player:
-			return not easy or (mode in ["run", "adventure"] and a.air > 0.0)
-		if a.giant and mode in ["run", "adventure"]:
-			return absf(player.pos.x) > 13.5 and absf(x) <= 28.0 and (giant_era() == 2 or a.air > 0.0)
-		return false
-	if a.away_from_ground > 0 and a.pos.y < floor_y - 0.2:
-		return false
-	for b in blocks_at(x, z):
-		if b.has("id") and smashed_blocks.has(int(b.id)):
-			continue
-		if a.pos.y < b.y + b.h - 0.02 and _inside(x,z,b):
-			return false
-	return true
+## Wall sliding and crowd separation apply the same movement rules.
+func _motion(a: Runner) -> int:
+	var bits := SkyboltCrowd.PLAYER if a == player else 0
+	if a.giant:
+		bits |= SkyboltCrowd.GIANT
+	if a.zombie:
+		bits |= SkyboltCrowd.ZOMBIE
+	if a.away_from_ground > 0.0:
+		bits |= SkyboltCrowd.FALLING
+	if a.air > 0.0:
+		bits |= SkyboltCrowd.AIR
+	if a.flung > 0.0 or a.knocked_out:
+		bits |= SkyboltCrowd.INACTIVE
+	return bits
+
+func _can_enter(a: Runner, x: float, z: float) -> bool:
+	return _spatial.can_enter(a.pos.y, x, z, _motion(a), player.pos, easy)
 
 func _land(a: Runner,dt: float) -> void:
 	var floor_y := track.height_at(a.pos.x,a.pos.z)
-	var top := floor_y
-	for b in blocks_at(a.pos.x, a.pos.z):
-		if b.has("id") and smashed_blocks.has(int(b.id)):
-			continue
-		if _inside(a.pos.x,a.pos.z,b) and a.pos.y >= b.y + b.h - 0.02:
-			top = maxf(top,b.y+b.h)
+	var top: float = _spatial.support(a.pos, floor_y)
 	var was_grounded := a.air == 0.0
 	a.air += dt
 	a.vy -= FALL_GRAVITY * dt
@@ -1751,16 +1663,7 @@ func _use_pads(a: Runner) -> void:
 	a.last_pad = Vector2.INF
 
 func _approaching_hurdle(a: Runner, direction: Vector2, ahead: float) -> bool:
-	for distance in [ahead, maxf(0.7, ahead-2.0), 0.7]:
-		var point: Vector2 = a.flat()+direction*distance
-		for b in blocks_at(point.x, point.y):
-			if b.has("id") and smashed_blocks.has(int(b.id)):
-				continue
-			# Each step of a mountain is a hurdle for whoever stands on the last.
-			var climb: float = b.y + b.h - a.pos.y if b.kind == "mound" else b.h
-			if climb <= 2 and a.pos.y < b.y + b.h and _inside(point.x,point.y,b):
-				return true
-	return false
+	return _spatial.hurdle(a.pos, direction, ahead)
 
 func _in_bush(a: Runner) -> bool:
 	if a.air > 0.12:
@@ -1774,41 +1677,8 @@ func _in_bush(a: Runner) -> bool:
 			return true
 	return false
 
-# The part of a sight line that crosses a box, as fractions of its length. The
-# first value is larger than the second when they never meet.
-func _segment_span(p0: Vector2, p1: Vector2, low: Vector2, high: Vector2) -> Vector2:
-	var span := Vector2(0.02, 0.98)
-	var delta := p1 - p0
-	for axis in 2:
-		if absf(delta[axis]) < EPS:
-			if p0[axis] < low[axis] or p0[axis] > high[axis]:
-				return Vector2(1.0, 0.0)
-			continue
-		var enter := (low[axis] - p0[axis]) / delta[axis]
-		var leave := (high[axis] - p0[axis]) / delta[axis]
-		span.x = maxf(span.x, minf(enter, leave))
-		span.y = minf(span.y, maxf(enter, leave))
-	return span
-
 func _has_los(from: Vector2, to: Vector2, from_y := NAN, to_y := NAN) -> bool:
-	var start_bin := floori(minf(from.y, to.y) / Track.BIN_SIZE)
-	var end_bin := floori(maxf(from.y, to.y) / Track.BIN_SIZE)
-	for bin in range(start_bin, end_bin + 1):
-		var z := float(bin) * Track.BIN_SIZE
-		var row := cover.around(track, z) if cover != null and not cover.blocks.is_empty() else track.around(z)
-		for b in row:
-			if (float(b.h) < 2.2 and b.kind != "cover") or smashed_blocks.has(b.id):
-				continue
-			var half := Vector2(b.w, b.d) * 0.5
-			var centre := Vector2(b.x, b.z)
-			var span := _segment_span(from, to, centre - half, centre + half)
-			if span.x > span.y:
-				continue
-			# From the top of a mountain the line can pass over its lower steps.
-			if not is_nan(from_y) and minf(lerpf(from_y, to_y, span.x), lerpf(from_y, to_y, span.y)) >= b.y + b.h:
-				continue
-			return false
-	return true
+	return _spatial.visible(from, to, from_y, to_y)
 
 func _can_hit_from(a: Runner, b: Runner) -> bool:
 	if mode != "flag":
@@ -2433,29 +2303,7 @@ func _next_locked_gate_z() -> float:
 	return nearest
 
 func _avoid_obstacles(a: Runner, desired_x: float, ignore_low: bool = false) -> float:
-	var target_x := clampf(desired_x, -12.0, 12.0)
-	for probe_dist in [4.0, 9.5]:
-		var pz: float = a.pos.z - probe_dist
-		for b in track.around(pz):
-			if b.has("id") and smashed_blocks.has(int(b.id)):
-				continue
-			if ignore_low and float(b.h) <= 1.9:
-				continue
-			if a.pos.y >= float(b.y) + float(b.h) - 0.1:
-				continue
-			var half_w := float(b.w) * 0.5 + 0.95
-			if absf(target_x - float(b.x)) < half_w and absf(a.pos.z - float(b.z)) < 11.5:
-				var left_x := clampf(float(b.x) - float(b.w) * 0.5 - 1.35, -12.0, 12.0)
-				var right_x := clampf(float(b.x) + float(b.w) * 0.5 + 1.35, -12.0, 12.0)
-				var left_ok := track.height_at(left_x, pz) > Track.VOID and absf(left_x - float(b.x)) >= half_w
-				var right_ok := track.height_at(right_x, pz) > Track.VOID and absf(right_x - float(b.x)) >= half_w
-				if left_ok and right_ok:
-					target_x = left_x if absf(left_x - target_x) <= absf(right_x - target_x) else right_x
-				elif left_ok:
-					target_x = left_x
-				elif right_ok:
-					target_x = right_x
-	return target_x
+	return _spatial.steer(a.pos, desired_x, ignore_low)
 
 # Keep a clear approach to the final boss. Clamping a new spawn to the
 # last 45 m of the map can put a defeated guardian back on top of the player.
@@ -2686,36 +2534,20 @@ func _adventure_bot(a: Runner, dt: float) -> void:
 	sidekicks[a.id].step(self, a, dt)
 	_sidekick_coins(a)
 
+## One call for the whole squad. Preserve roster order for coincident spawns.
 func _separate_runners() -> void:
-	for i in runners.size():
-		var a := runners[i]
-		if a.flung > 0.0 or a.knocked_out:
-			continue
-		for j in range(i + 1, runners.size()):
-			var b := runners[j]
-			if b.flung > 0.0 or b.knocked_out or absf(a.pos.y - b.pos.y) >= 2.15:
-				continue
-			var diff := b.flat() - a.flat()
-			var dist := diff.length()
-			var min_dist := 2.05 if (a.giant or b.giant) else 1.32
-			if dist >= min_dist:
-				continue
-			var dir := (diff / dist) if dist > 0.001 else Vector2(1.0 if (a.id + b.id) % 2 == 0 else -1.0, 0.0)
-			var total := min_dist - dist
-			var half := total * 0.5
-			var a_ok := _can_enter(a, a.pos.x - dir.x * half, a.pos.z - dir.y * half)
-			var b_ok := _can_enter(b, b.pos.x + dir.x * half, b.pos.z + dir.y * half)
-			if a_ok and b_ok:
-				a.pos.x -= dir.x * half
-				a.pos.z -= dir.y * half
-				b.pos.x += dir.x * half
-				b.pos.z += dir.y * half
-			elif a_ok and _can_enter(a, a.pos.x - dir.x * total, a.pos.z - dir.y * total):
-				a.pos.x -= dir.x * total
-				a.pos.z -= dir.y * total
-			elif b_ok and _can_enter(b, b.pos.x + dir.x * total, b.pos.z + dir.y * total):
-				b.pos.x += dir.x * total
-				b.pos.z += dir.y * total
+	var count := runners.size()
+	if count < 2:
+		return
+	if _positions.size() != count:
+		_positions.resize(count)
+		_motions.resize(count)
+	for i in count:
+		_positions[i] = runners[i].pos
+		_motions[i] = _motion(runners[i])
+	_positions = _crowd.resolve(_spatial, _positions, _motions, easy)
+	for i in count:
+		runners[i].pos = _positions[i]
 
 func encounter_correct() -> Dictionary:
 	var res := {"revived_name": "", "boss_defeated": "", "bonus_coins": 0}
@@ -2797,7 +2629,6 @@ func encounter_wrong() -> String:
 	return ""
 
 func _race() -> void:
-	var course_len := track.course_length()
 	var era := giant_era()
 	if mode == "adventure":
 		active_stage = era + 1
@@ -2824,67 +2655,39 @@ func _race() -> void:
 		var step_z := -floorf(-player.pos.z / 100.0) * 100.0
 		if step_z < last_adv_checkpoint_z and not track.is_safe_camp(step_z):
 			last_adv_checkpoint_z = step_z
-	if mode == "run":
-		for gate in Track.BARRIER_GATES:
-			var barrier_z := track.gate_z(gate)
-			if not unlocked_gates.has(gate) and player.pos.z <= barrier_z + 5.0 and player.pos.z >= barrier_z - 12.0:
-				player.pos.z = barrier_z + 5.0
-				player.velocity.y = 0.0
-				blast_zombies(player.pos, 26.0)
-				if active_encounter.is_empty():
-					_revive_all_mates()
-					active_encounter = {"kind": "barrier", "gate": gate, "boss": "", "name": "Gate %d Barrier" % gate, "hp": 1, "max_hp": 1}
-					cue.emit("barrier", "Gate %d locked! Solve a puzzle to break through!" % gate, player)
-				return
-	if spec.has_bosses and _stop_at_boss_gate():
+	var event: Variant = _course.advance(player.pos, player.away_from_ground <= 0.0,
+		checkpoint, unlocked_gates, defeated_bosses)
+	if event == null:
 		return
-	if player.pos.z <= -course_len and player.away_from_ground <= 0:
-		if mode == "adventure" and (not defeated_bosses.has("dragon") or absf(player.pos.x) > Track.BOSS_HALF_WIDTH):
-			return
-		done = true
-		return
-	var gate := floori(-player.pos.z/track.checkpoint_spacing)
-	if mode == "adventure":
-		var limit := track.warden_gate() - (0 if defeated_bosses.has("warden") else 1)
-		gate = mini(gate, limit)
-	if gate > checkpoint and player.away_from_ground <= 0:
-		checkpoint = gate
-		var news := "Gate %d of %d!" % [gate, track.finish_gate() - 1]
-		if race != null and not boss_rush:
-			news += " You're %s!" % Race.PLACES[race.place(self) - 1]
-			_revive_all_mates()
-		cue.emit("checkpoint", news, player)
+	match event.kind:
+		"finish":
+			done = true
+		"checkpoint":
+			checkpoint = event.gate
+			var news := "Gate %d of %d!" % [checkpoint, track.finish_gate() - 1]
+			if race != null and not boss_rush:
+				news += " You're %s!" % Race.PLACES[race.place(self) - 1]
+				_revive_all_mates()
+			cue.emit("checkpoint", news, player)
+		"barrier", "warden", "dragon":
+			_start_gate_encounter(event.kind, event.gate, event.z)
 
-# Adventure allows walking around the gate and approaching from behind.
-# In the race, every lane stops at the front and the whole squad rejoins.
-func _stop_at_boss_gate() -> bool:
-	var adventure := mode == "adventure"
-	if adventure and absf(player.pos.x) > Track.BOSS_HALF_WIDTH:
-		return false
-	var gate := track.warden_gate()
-	var centre := track.gate_z(gate)
-	var front := centre + Track.WARDEN_FRONT
-	var back := centre - Track.WARDEN_BACK
-	var warden := player.pos.z <= front and player.pos.z >= back and not defeated_bosses.has("warden")
-	if warden:
-		player.pos.z = back if adventure and player.pos.z < centre else front
-	else:
-		gate = track.finish_gate()
-		var stop := track.gate_z(gate) + Track.DRAGON_FRONT
-		if player.pos.z > stop or defeated_bosses.has("dragon") or (adventure and not defeated_bosses.has("warden")):
-			return false
-		player.pos.z = stop
+func _start_gate_encounter(kind: String, gate: int, stop_z: float) -> void:
+	player.pos.z = stop_z
 	player.velocity.y = 0.0
 	blast_zombies(player.pos, 26.0)
 	if not active_encounter.is_empty():
-		return true
-	if not adventure:
+		return
+	if race != null:
 		_revive_all_mates()
-	if warden:
-		active_encounter = {"kind": "boss", "gate": gate, "boss": "warden", "name": "Deep Warden", "hp": 3, "max_hp": 3}
-		var action := "guards the End Gate" if adventure else "blocks Gate %d" % gate
-		cue.emit("boss", "Deep Warden %s! Solve 3 puzzles to defeat it!" % action, player)
-	else:
-		active_encounter = {"kind": "boss", "gate": gate, "boss": "dragon", "name": "Ender Dragon", "hp": 4, "max_hp": 4}
-		cue.emit("boss", "Ender Dragon guards the finish! Solve 4 puzzles to win!", player)
-	return true
+	match kind:
+		"barrier":
+			active_encounter = {"kind": "barrier", "gate": gate, "boss": "", "name": "Gate %d Barrier" % gate, "hp": 1, "max_hp": 1}
+			cue.emit("barrier", "Gate %d locked! Solve a puzzle to break through!" % gate, player)
+		"warden":
+			active_encounter = {"kind": "boss", "gate": gate, "boss": "warden", "name": "Deep Warden", "hp": 3, "max_hp": 3}
+			var action := "guards the End Gate" if mode == "adventure" else "blocks Gate %d" % gate
+			cue.emit("boss", "Deep Warden %s! Solve 3 puzzles to defeat it!" % action, player)
+		"dragon":
+			active_encounter = {"kind": "boss", "gate": gate, "boss": "dragon", "name": "Ender Dragon", "hp": 4, "max_hp": 4}
+			cue.emit("boss", "Ender Dragon guards the finish! Solve 4 puzzles to win!", player)
