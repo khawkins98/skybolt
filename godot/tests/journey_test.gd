@@ -569,6 +569,17 @@ func exercise():
 	app.arena.focus_on(app.sim.player.pos)
 	app.arena.update_atmosphere(1.0, "end")
 	check(app.arena._active.size() > 0, "End district builds cleanly in dungeons style")
+	for district in app.arena._active.values():
+		check(district.find_children("*", "OmniLight3D", true, false).size() <= app.arena.Bld.MAX_ZONE_LIGHTS, "District stays inside the Compatibility light budget")
+	app.track.zones[0].night = true
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -100.0), -100.0)
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(5.0, "village")
+	var night_sun: float = app.arena.sun.light_energy
+	check(is_equal_approx(app.arena._mood.night_sky, 1.0), "Night village shows the moonlit sky")
+	app.track.zones[0].night = false
+	app.arena.update_atmosphere(5.0, "village")
+	check(is_zero_approx(app.arena._mood.night_sky) and app.arena.sun.light_energy > night_sun, "Day village returns to sunlight")
 	app.action("home")
 	app.action("play_run")
 	await process_frame

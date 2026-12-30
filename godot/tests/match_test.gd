@@ -5,6 +5,8 @@ extends SceneTree
 const Track = preload("res://track.gd")
 const Match = preload("res://match.gd")
 const Runner = preload("res://runner.gd")
+const Builder = preload("res://world/builder.gd")
+const Terrain = preload("res://world/terrain_kit.gd")
 const STEP := 1.0 / 60.0
 const IDLE := Vector2.ZERO
 const NORTH := Vector2.UP
@@ -18,9 +20,14 @@ func _init() -> void:
 		for layout in [0,1,7,1248,8127,9999]:
 			var track := Track.new(mode,layout)
 			_geometry(track)
+			_scenery(track)
 			if mode=="run":
 				_maze_entry(track)
 		_explore(mode)
+	var nights := 0
+	for layout in 40:
+		nights += int(Track.new("adventure",layout).is_night(0))
+	check(nights > 8 and nights < 32,"Villages should mix day and night")
 	_flags()
 	_ctf_combat_and_stealth()
 	_race()
@@ -137,6 +144,51 @@ func _geometry(t: Track) -> void:
 			for b in t.around(z):
 				if absf(b.x-x) < b.w*0.5+0.45 and absf(b.z-z) < b.d*0.5+0.45:
 					check(b.h <= 1.5, "Unjumpable object across main route")
+
+## Brooks, bridges, lava crossings and night villages shape the scenery. None of
+## them may block the road, move the floor sharply or differ on a replayed route.
+func _scenery(t: Track) -> void:
+	var replay := Track.new(t.mode,t.variant)
+	for zi in t.zones.size():
+		var kind: String = t.zones[zi].kind
+		check(t.is_night(zi) == replay.is_night(zi),"Village time of day changed on replay")
+		if t.mode == "flag" or kind != "village":
+			check(not t.is_night(zi),"Night outside a Dungeons-style village")
+		check(t.has_brook(zi) == (t.mode == "adventure" and kind not in ["nether","end"]),"Brook in the wrong district")
+		if not t.has_brook(zi):
+			continue
+		var road: float = t.path_x(t.brook_z(zi,0.0))
+		for step in range(-8,9):
+			var x := road + float(step) * 0.5
+			var z: float = t.brook_z(zi,x)
+			var lift: float = t.height_at(x,z) - t.base_height_at(x,z)
+			if absf(x - road) < 3.0:
+				check(lift > 0.0 and lift <= Track.BRIDGE_HUMP + 0.001,"Road bridge misses its brook")
+		for x: float in [-8.0,8.0]:
+			var z: float = t.brook_z(zi,x)
+			check(is_equal_approx(t.height_at(x,z) - t.base_height_at(x,z),-Track.BROOK_DEPTH),"Brook is not wadeable beside the road")
+		for x in [-10,-5,0,5,10]:
+			var middle: float = t.brook_z(zi,x)
+			for i in 40:
+				var z := middle - 5.0 + float(i) * 0.25
+				check(absf(t.height_at(x,z) - t.height_at(x,z + 0.25)) < 0.25,"Brook bank is too steep")
+	if t.mode != "adventure":
+		return
+	for zi in [4,5]:
+		var b := Builder.new()
+		b.track = t
+		b.mode = t.mode
+		b.zone_index = zi
+		b.origin = t.zones[zi].z
+		b.kind = t.zones[zi].kind
+		var lines := Terrain.magma_lines(b)
+		check(lines.size() > 0,"Nether district has no lava crossing")
+		for z in lines:
+			check(absf(z - b.origin) < 60.0,"Lava crossing outside its district")
+			for x in [-10,-5,0,5,10]:
+				check(is_equal_approx(t.height_at(x,z),t.base_height_at(x,z)),"Lava crossing moved the floor")
+				for block in t.around(z):
+					check(absf(block.x-x) >= block.w*0.5 or absf(block.z-z) >= block.d*0.5 + Terrain.MAGMA_HALF,"Block stands in a lava crossing")
 
 func _maze_entry(t: Track) -> void:
 	var m := Match.new(t)

@@ -10,6 +10,11 @@ const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
 const CHEST_LOOT := ["oil", "sword", "pickaxe", "forge", "heart", "gold"]
 const CAMP_ZONES := [0, 3, 6]
+## Adventure's Overworld zones each have one wadeable brook. The same dip and
+## bridge humps shape the floor for runners and the carved scenery.
+const BROOK_DEPTH := 0.5
+const BROOK_HALF := 2.1
+const BRIDGE_HUMP := 0.36
 const OVERWORLD_THEMES := ["castle", "village", "maze", "canyon", "forest", "cave", "crystal", "snow"]
 const THEMES := {
 	"castle": ["Sapphire Keep", "Ember Citadel", "Cloud Fortress"],
@@ -152,10 +157,65 @@ func zone_index(z: float) -> int:
 func zone_kind(z: float) -> String:
 	return zones[zone_index(z)].kind
 
+## Some layouts reach their villages after dark. The layout number decides, so a
+## replayed or shared route always looks the same.
+func is_night(zi: int) -> bool:
+	if mode == "flag" or zi < 0 or zi >= zones.size() or zones[zi].kind != "village":
+		return false
+	return bool(zones[zi].get("night", hash("%d village %d" % [variant, zi]) % 2 == 0))
+
 func zone_at(z: float) -> String:
 	return zones[zone_index(z)].name
 
+## Centre line of the winding Adventure road. It returns to x = 0 at every gate.
+func path_x(z: float) -> float:
+	if mode != "adventure" or z >= 0.0 or z <= -adventure_length:
+		return 0.0
+	var zi := zone_index(z)
+	var bend := 2.4 if zi in CAMP_ZONES else (3.2 if (variant + zi) % 2 == 0 else -3.2)
+	return bend * sin((-z - float(zi) * checkpoint_spacing) * TAU / 100.0)
+
+func has_brook(zi: int) -> bool:
+	return mode == "adventure" and zi >= 0 and zi < zones.size() and zones[zi].kind not in ["nether", "end"]
+
+## World z of the brook's centre where it passes x. Village brooks run diagonally.
+func brook_z(zi: int, x: float) -> float:
+	var local := 90.8 + 0.6 * sin(x * 0.32 + float(variant % 7))
+	if zi in CAMP_ZONES:
+		local = 84.0 - 0.5 * x + 0.7 * sin(x * 0.3 + 1.0)
+	return -float(zi) * checkpoint_spacing - local
+
+## Bridges as [centre x, half width] at this z.
+func brook_bridges(zi: int, z: float) -> Array:
+	if zi in CAMP_ZONES:
+		return [[path_x(z), 3.8], [13.0, 1.9]]
+	return [[path_x(z), 5.7]]
+
+func brook_offset(x: float, z: float) -> float:
+	var zi := zone_index(z)
+	if not has_brook(zi):
+		return 0.0
+	if zi not in CAMP_ZONES:
+		var side := adventure_trail_side(zi)
+		if x * side > 17.4:
+			return 0.0
+	var away := absf(z - brook_z(zi, x))
+	if away >= BROOK_HALF + 0.9:
+		return 0.0
+	for bridge in brook_bridges(zi, z):
+		if absf(x - float(bridge[0])) <= float(bridge[1]):
+			var t := away / (BROOK_HALF + 0.9)
+			return BRIDGE_HUMP * (1.0 - t * t)
+	return -BROOK_DEPTH * (1.0 - smoothstep(BROOK_HALF - 0.5, BROOK_HALF + 0.5, away))
+
 func height_at(x: float, z: float) -> float:
+	var floor_y := base_height_at(x, z)
+	if mode == "adventure" and floor_y > VOID and z < 0.0:
+		return floor_y + brook_offset(x, z)
+	return floor_y
+
+## Floor height before brooks and bridges, used for whole ground slabs.
+func base_height_at(x: float, z: float) -> float:
 	var ax := absf(x)
 	match mode:
 		"adventure":
@@ -231,7 +291,7 @@ func safe_point(z: float) -> Vector3:
 func _surface(x: float, z: float, w: float, d: float, kind: String) -> void:
 	surfaces.append({
 		"x": x, "z": z, "w": w, "d": d,
-		"y0": height_at(x, z - d * 0.5), "y1": height_at(x, z + d * 0.5),
+		"y0": base_height_at(x, z - d * 0.5), "y1": base_height_at(x, z + d * 0.5),
 		"kind": kind
 	})
 

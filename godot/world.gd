@@ -9,7 +9,8 @@ const Props = preload("res://world/props.gd")
 const ArcadeStyle = preload("res://world/style_arcade.gd")
 const DungeonsStyle = preload("res://world/style_dungeons.gd")
 
-const Layer = Bld.Layer
+## Plants per build step, small enough to keep each step inside the frame budget.
+const DETAIL_STEP := 16
 
 var sun: DirectionalLight3D
 
@@ -17,7 +18,6 @@ var _track: RefCounted
 var _mode_spec: Dictionary = {}
 var _style: RefCounted
 var _builder := Bld.new()
-var _meshes: Array = []
 var _spin: Array[Node3D] = []
 var _hover: Array[Node3D] = []
 var _water: Array[Node3D] = []
@@ -30,10 +30,12 @@ var _work: Array[Callable] = []
 var _zone: Node3D
 var _sky_mat: ShaderMaterial
 var _env: Environment
+var _mood: Dictionary = {}
 var _nether_mix: float = 0.0
 var _end_mix: float = 0.0
 var _time: float = 0.0
 var _last_focus: float = INF
+var _focus_z: float = 0.0
 
 func style_id() -> String:
 	return _style.style_id() if _style != null else ""
@@ -51,8 +53,7 @@ func build(track: RefCounted) -> void:
 			push_error("Unknown world_style: " + style_name)
 			_style = ArcadeStyle.new()
 	_lighting()
-	_make_meshes()
-	_builder.configure(_meshes, _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
+	_builder.configure(_style.layer_specs(), _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
 	for z in track.zones:
 		_chunks.append({
 			"z": z.z, "kind": z.kind,
@@ -71,6 +72,7 @@ func build(track: RefCounted) -> void:
 	focus_on(start_focus)
 
 func focus_on(point: Vector3) -> void:
+	_focus_z = point.z
 	if absf(point.z - _last_focus) < 9.0:
 		return
 	var immediate := absf(point.z - _last_focus) > 28.0
@@ -110,6 +112,10 @@ func _drain(deadline: int = 0) -> void:
 		if deadline > 0 and Time.get_ticks_usec() >= deadline:
 			break
 
+func _flush_batches() -> void:
+	if _builder.flush_next():
+		_work.append(_flush_batches)
+
 func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 	_drain()
 	var origin: float = float(chunk.z)
@@ -118,13 +124,13 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 	_zone.name = "District_%d" % int(origin)
 	add_child(_zone)
 	_active[origin] = _zone
-	_builder.begin_zone(_track, _zone, origin, kind, _mode_spec, int(_track.zone_index(origin)))
+	_builder.begin_zone(_track, _zone, origin, kind, _mode_spec, int(_track.zone_index(origin)), _style.materials(kind))
 	var pal := Pal.of(kind)
 	for surface in chunk.surfaces:
 		_work.append(_style.render_surface.bind(_builder, surface))
 		var density := 0 if str(surface.kind) == "bridge" else int(float(surface.w) * float(surface.d) * 0.022)
-		for j in range(0, density, 38):
-			_work.append(_style.render_ground_details.bind(_builder, surface, mini(38, density - j)))
+		for j in range(0, density, DETAIL_STEP):
+			_work.append(_style.render_ground_details.bind(_builder, surface, mini(DETAIL_STEP, density - j)))
 	for block in chunk.blocks:
 		_work.append(_render_block.bind(block))
 	for pad in chunk.pads:
@@ -137,9 +143,8 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 		_work.append(Props.oil_puddle.bind(_builder, puddle))
 	for chest in chunk.chests:
 		_work.append(Props.chest_pad.bind(_builder, chest, pal))
-	_work.append(_style.render_zone_features.bind(_builder, chunk))
-	_work.append(_style.render_landmarks.bind(_builder, chunk))
-	_work.append(_builder.flush)
+	_work.append_array(_style.scenery(_builder, chunk))
+	_work.append(_flush_batches)
 	_work.reverse()
 	if immediate:
 		_drain()
@@ -198,25 +203,18 @@ func _lighting() -> void:
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
-	var ow := Pal.of("village")
 	_env = Environment.new()
 	_env.sky = sky
 	_env.background_mode = Environment.BG_SKY
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = _builder.color(int(ow.ambient_col))
-	_env.ambient_light_energy = float(ow.ambient_energy)
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_env.fog_enabled = true
-	_env.fog_light_color = _builder.color(int(ow.fog_col))
-	_env.fog_density = float(ow.fog_density)
 	_env.fog_sky_affect = 0.0
 	_env.fog_aerial_perspective = 0.35
 	var environment := WorldEnvironment.new()
 	environment.environment = _env
 	add_child(environment)
 	sun = DirectionalLight3D.new()
-	sun.light_energy = float(ow.sun_energy)
-	sun.light_color = _builder.color(int(ow.sun_col))
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.025
 	sun.shadow_normal_bias = 1.0
@@ -226,59 +224,31 @@ func _lighting() -> void:
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-37.0, 47.5, 20.0), Vector3.ZERO)
+	_style.dress_lighting(_env, sun)
+	_mood = _style.mood(str(_track.zones[0].kind), _track.is_night(0)).duplicate()
+	_apply_mood()
 
 func update_atmosphere(dt: float, zone_kind: String) -> void:
 	if _sky_mat == null or _env == null or sun == null:
 		return
 	var target_n := 1.0 if zone_kind == "nether" else 0.0
 	var target_e := 1.0 if zone_kind == "end" else 0.0
+	var night: bool = zone_kind == "village" and _track.is_night(_track.zone_index(_focus_z))
 	var k := 1.0 if dt >= 5.0 else (1.0 - exp(-dt * 2.2))
 	_nether_mix = lerpf(_nether_mix, target_n, k)
 	_end_mix = lerpf(_end_mix, target_e, k)
 	_sky_mat.set_shader_parameter("nether_mix", _nether_mix)
 	_sky_mat.set_shader_parameter("end_mix", _end_mix)
-	var ow := Pal.of("village")
-	var np := Pal.of("nether")
-	var ep := Pal.of("end")
-	_env.fog_light_color = _builder.color(int(ow.fog_col)).lerp(_builder.color(int(np.fog_col)), _nether_mix).lerp(_builder.color(int(ep.fog_col)), _end_mix)
-	_env.fog_density = lerpf(lerpf(float(ow.fog_density), float(np.fog_density), _nether_mix), float(ep.fog_density), _end_mix)
-	_env.ambient_light_color = _builder.color(int(ow.ambient_col)).lerp(_builder.color(int(np.ambient_col)), _nether_mix).lerp(_builder.color(int(ep.ambient_col)), _end_mix)
-	_env.ambient_light_energy = lerpf(lerpf(float(ow.ambient_energy), float(np.ambient_energy), _nether_mix), float(ep.ambient_energy), _end_mix)
-	sun.light_color = _builder.color(int(ow.sun_col)).lerp(_builder.color(int(np.sun_col)), _nether_mix).lerp(_builder.color(int(ep.sun_col)), _end_mix)
-	sun.light_energy = lerpf(lerpf(float(ow.sun_energy), float(np.sun_energy), _nether_mix), float(ep.sun_energy), _end_mix)
+	var goal: Dictionary = _style.mood(zone_kind, night)
+	for key in goal:
+		_mood[key] = lerp(_mood[key], goal[key], k)
+	_apply_mood()
 
-func _make_meshes() -> void:
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://world/islands.gdshader")
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.vertex_color_use_as_albedo = true
-	var flat := StandardMaterial3D.new()
-	flat.vertex_color_use_as_albedo = true
-	flat.roughness = 1.0
-	var contact := ShaderMaterial.new()
-	var contact_shader := Shader.new()
-	contact_shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never;
-void fragment() {
-	vec2 d = abs(UV-0.5)*2.;
-	ALBEDO = vec3(.06,.05,.22);
-	ALPHA = 0.47 * (1.-smoothstep(.15,1.,mix(length(d),max(d.x,d.y),.6)));
-}
-"""
-	contact.shader = contact_shader
-	var road := ShaderMaterial.new()
-	road.shader = preload("res://world/paving.gdshader")
-	var cloth := ShaderMaterial.new()
-	cloth.shader = preload("res://world/pennant.gdshader")
-	for mat in [material, material, glow, flat, contact, flat, road, cloth]:
-		var cube := BoxMesh.new()
-		cube.material = mat
-		if mat == cloth:
-			cube.subdivide_width = 15
-		_meshes.append(cube)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE
-	plane.material = contact
-	_meshes[Layer.CONTACT] = plane
+func _apply_mood() -> void:
+	_env.fog_light_color = _mood.fog_col
+	_env.fog_density = _mood.fog_density
+	_env.ambient_light_color = _mood.ambient_col
+	_env.ambient_light_energy = _mood.ambient_energy
+	sun.light_color = _mood.sun_col
+	sun.light_energy = _mood.sun_energy
+	_sky_mat.set_shader_parameter("night_mix", _mood.night_sky)
