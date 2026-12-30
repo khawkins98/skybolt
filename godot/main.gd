@@ -11,6 +11,8 @@ const ToolMotion = preload("actors/tool_motion.gd")
 const StorePreview = preload("store_preview.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const STEP := 1.0 / 60.0
+const MAP_PERIOD := 1.0 / 15.0
+const REAR_PERIOD := 1.0 / 30.0
 const STRIKE_BUFFER := 0.10
 
 var journal := Journal.new()
@@ -30,6 +32,8 @@ var rear_view: SubViewport
 var rear_camera: Camera3D
 var map_view: SubViewport
 var map_camera: Camera3D
+var _inset_delay := 0.0
+var show_fps := false
 var stage: Node3D
 var started := false
 var travel_seen: Array = []
@@ -165,6 +169,12 @@ func change(page: String) -> void:
 	jump = false
 	fire = false
 	_queued_strike = Vector2.INF
+	if page != "play":
+		if map_view:
+			map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if rear_view:
+			rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_inset_delay = 0.0
 	state = page
 	store_dragging = false
 	if store_preview:
@@ -227,7 +237,7 @@ func launch():
 	add_child(stage)
 	audio.bind_stage(stage)
 	camera = Camera3D.new()
-	camera.far = 590
+	camera.far = 180.0 if mode == "adventure" else 590.0
 	_update_camera_near()
 	stage.add_child(camera)
 	camera.current = true
@@ -251,7 +261,7 @@ func launch():
 	if Mode.of(mode).has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
-		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(rear_view)
 		rear_camera = Camera3D.new()
 		rear_view.add_child(rear_camera)
@@ -261,13 +271,14 @@ func launch():
 	if exploring or Mode.of(mode).has_minimap:
 		map_view = SubViewport.new()
 		map_view.size = Vector2i(360, 360)
-		map_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(map_view)
 		map_camera = Camera3D.new()
 		map_camera.fov = 52.0
-		map_camera.far = 380.0
+		map_camera.far = 160.0
 		map_view.add_child(map_camera)
 		map_camera.current = true
+	party.extra_camera = map_camera if map_camera else rear_camera
 	if rush_start:
 		sim.boss_rush = true
 		sim.player.armor_tier = 3
@@ -1199,6 +1210,7 @@ func _input(e):
 				KEY_E: classroom()
 				KEY_M: action("map")
 				KEY_V: toggle_view()
+				KEY_F3: show_fps = not show_fps
 				KEY_Q:
 					if Mode.of(mode).get("isometric", false):
 						keys[key] = true
@@ -1402,7 +1414,25 @@ func advance(dt: float):
 		classroom()
 	on_pad = touching
 
+# Refresh a small 3D view less often than the main scene. The HUD still
+# updates every frame against the camera that produced the cached texture.
+func _update_inset(dt: float) -> bool:
+	var inset := map_view if map_view else rear_view
+	if not inset or state not in ["play", "loading"]:
+		return false
+	var period := MAP_PERIOD if map_view else REAR_PERIOD
+	if _inset_delay > 0.0:
+		_inset_delay -= dt
+	if _inset_delay > 0.000001:
+		return false
+	# Carry fractional time across frames, without catching up missed renders
+	# after a teleport, hitch or opening the map.
+	_inset_delay = period if dt >= period else period + _inset_delay
+	inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
+
 func follow(dt: float):
+	var refresh_inset := _update_inset(dt)
 	var p = sim.player
 	if bool(Mode.of(mode).get("isometric", false)):
 		# Ease up the screen as the boss comes into view. Keep the same
@@ -1442,7 +1472,7 @@ func follow(dt: float):
 		else:
 			camera.h_offset = 0.0
 			camera.v_offset = 0.0
-		if map_camera:
+		if refresh_inset and map_camera:
 			map_camera.position = Vector3(p.pos.x, p.pos.y + 62.0, p.pos.z + 20.0)
 			map_camera.look_at(Vector3(p.pos.x, p.pos.y, p.pos.z - 6.0))
 		return
@@ -1460,7 +1490,7 @@ func follow(dt: float):
 			var d = i*0.25
 			var pos = target-look*d
 			var blocked = pos.y < track.height_at(pos.x,pos.z)+0.4 or pos.y > arena.camera_limit(pos.x,pos.z)
-			for b in track.around(pos.z):
+			for b in track.blocks_at(pos.x, pos.z):
 				if pos.y<b.y+b.h+0.32 and absf(pos.x-b.x)<b.w/2+0.34 and absf(pos.z-b.z)<b.d/2+0.34:
 					blocked=true
 					break
@@ -1485,6 +1515,8 @@ func follow(dt: float):
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
 
+	if not refresh_inset:
+		return
 	if rear_camera:
 		var target_pos: Vector3 = p.pos + Vector3(0, 0, 14.0)
 		var best_gap := INF

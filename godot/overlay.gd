@@ -94,7 +94,7 @@ func pause_panel():
 
 func options():
 	panel("Settings",735,722)
-	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"High detail","music":"Music","voice":"Announcer & reading","muted":"Mute all sound","fullscreen":"Full screen"}
+	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"Graphics","music":"Music","voice":"Announcer & reading","muted":"Mute all sound","fullscreen":"Full screen"}
 	var i := 0
 	for k in names:
 		var y = 159+i*58
@@ -103,6 +103,8 @@ func options():
 			text = "First person" if data.first else "Third person"
 			if g.sim and g.mode == "adventure":
 				text = "Close" if g.iso_zoom else "Wide"
+		elif k=="quality":
+			text = "High detail" if data.quality else "Performance"
 		elif k=="sensitivity":
 			text = "%.1fx" % data.sensitivity
 		else:

@@ -70,6 +70,13 @@ func exercise():
 		app._process(0.1)
 	check(app.sim.player.pos.z < app.track.respawn_z - 15.0,"Physical W advances the player")
 	check(app.map_view != null and app.map_camera != null,"Overview 3D camera active in CTF")
+	_check_inset(app.map_view, 15)
+	key(KEY_F3)
+	check(app.show_fps and app.state == "play", "Frame counter never pauses play")
+	key(KEY_F3, false)
+	key(KEY_F3)
+	key(KEY_F3, false)
+	check(not app.show_fps, "Frame counter hides on the second press")
 	key(KEY_F)
 	app._process(0.02)
 	check(app.sim.bolts.size() >= 1,"F fires a Bolt Blaster shot in CTF")
@@ -216,6 +223,7 @@ func exercise():
 	app.action("expedition")
 	await app.launch()
 	check(app.rear_view!=null and app.sim.runners[4].zombie,"Chase and pack monitor enabled")
+	_check_inset(app.rear_view, 30)
 	key(KEY_W)
 	app._process(0.1)
 	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
@@ -484,6 +492,7 @@ func exercise():
 	check(app.party._npc_nodes.size() == 9 and app.party._chest_nodes.size() >= 12,"Adventure renders 9 NPCs and >=12 chests")
 	check(app.camera.fov < 45.0 and app.camera.position.y > app.sim.player.pos.y + 12.0,"Adventure uses elevated 3/4 isometric camera")
 	check(app.rear_view == null and app.map_view != null and app.map_camera != null,"Adventure drops rear-view mirror and enables dungeon minimap")
+	_check_inset(app.map_view, 15)
 	_adventure_controls()
 	await _visit_village()
 	# J-01: Classroom forge_armor in Adventure Mode uses Run Gold and reports shortfalls.
@@ -751,3 +760,23 @@ func _visit_village() -> void:
 	check(app.ui.targets.has("pin_-1"), "A pinned destination can be cleared")
 	app.action("pin_-1")
 	check(app.state == "play" and app.marked_place == -1, "Clearing a destination resumes play")
+
+func _check_inset(view: SubViewport, per_second: int) -> void:
+	check(app.party.extra_camera == (app.map_camera if app.map_camera else app.rear_camera),
+			"Pickup visibility includes the extra camera in " + app.mode)
+	var original_state: String = app.state
+	app.change("pause")
+	check(view.render_target_update_mode == SubViewport.UPDATE_DISABLED and not app._update_inset(1.0),
+			"A paused view stays frozen in " + app.mode)
+	app.change(original_state)
+	for rate in [60, 120]:
+		var updates := 0
+		for i in rate:
+			# Model the automatic reset after a single render without needing a GPU.
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			app._update_inset(1.0 / rate)
+			if view.render_target_update_mode == SubViewport.UPDATE_ONCE:
+				updates += 1
+		check(updates == per_second, "%s auxiliary camera requested %d redraws at %d Hz" % [app.mode, updates, rate])
+	app.follow(0.25)
+	check(view.render_target_update_mode == SubViewport.UPDATE_ONCE, "Warp snaps both cameras in " + app.mode)

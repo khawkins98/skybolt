@@ -2,6 +2,7 @@ extends Node3D
 
 ## Third-person and first-person renderers share the same armour and materials.
 ## All positions are in metres, with Y up and the default runner facing -Z.
+const Match = preload("match.gd")
 const Kit = preload("actors/kit.gd")
 const Rig = preload("actors/rig.gd")
 const ShapeBuilder = preload("actors/geometry.gd")
@@ -11,7 +12,8 @@ const CLOTH = preload("actors/cloth.gdshader")
 const CHUNK := 40.0
 const SPARK_LIMIT := 280
 
-var _sim: RefCounted
+var extra_camera: Camera3D
+var _sim: Match
 var _time := 0.0
 var _rigs: Array[Rig] = []
 var _flags: Array[Dictionary] = []
@@ -26,6 +28,8 @@ var _coins: MultiMesh
 var _sparkles: MultiMesh
 var _bolts: MultiMesh
 var _item_nodes: Array[Node3D] = []
+var _item_center := INF
+var _near_items := PackedInt32Array()
 var _npc_nodes: Array[Dictionary] = []
 var _npc_mesh_cache: Dictionary = {}
 var _chest_nodes: Array[Dictionary] = []
@@ -55,7 +59,7 @@ class Spark:
 	var gravity := 0.0
 
 
-func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array = []) -> void:
+func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []) -> void:
 	_sim = sim
 	_armour.shader = PAINT
 	_random.seed = 61138
@@ -156,7 +160,7 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 	_hands.visible = first
 	if not first:
 		return
-	var p = _sim.player
+	var p := _sim.player
 	# First-person runners can still see the activated boost on their cuffs.
 	var a_tier: int = clampi(int(p.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 	if a_tier != _fp_armor_tier:
@@ -341,7 +345,19 @@ func _update_flags(camera: Camera3D, first: bool) -> void:
 
 func _update_items(camera: Camera3D) -> void:
 	var lens := camera.global_position
-	for i in _item_nodes.size():
+	# Item positions never move. Refresh the candidate list once per 40 m
+	# of camera travel, including on teleports. Pickups still update every frame.
+	const RANGE := 160.0
+	if absf(lens.z - _item_center) >= CHUNK:
+		_item_center = lens.z
+		_near_items.clear()
+		for i in _item_nodes.size():
+			var origin: Vector3 = _sim.items[i].pos
+			if absf(origin.z - _item_center) <= RANGE + CHUNK:
+				_near_items.append(i)
+			else:
+				_item_nodes[i].visible = false
+	for i in _near_items:
 		var data: Dictionary = _sim.items[i]
 		var node := _item_nodes[i]
 		if data.taken:
@@ -349,7 +365,7 @@ func _update_items(camera: Camera3D) -> void:
 			continue
 		var p: Vector3 = data.pos
 		var d2 := lens.distance_squared_to(p)
-		node.visible = d2 < 160.0 * 160.0
+		node.visible = d2 < RANGE * RANGE
 		if not node.visible:
 			continue
 		var phase := p.z * 0.23 + i * 1.1
@@ -358,9 +374,7 @@ func _update_items(camera: Camera3D) -> void:
 
 
 func _sync_npcs() -> void:
-	var track_ref: Variant = _sim.track
-	var npcs_val: Variant = track_ref.get("npcs") if track_ref != null else null
-	var npcs: Array = npcs_val if npcs_val is Array else []
+	var npcs := _sim.track.npcs
 	if npcs.size() == _npc_nodes.size():
 		return
 	while _npc_nodes.size() > npcs.size():
@@ -426,8 +440,7 @@ func _ensure_chest_assets() -> void:
 
 
 func _sync_chests() -> void:
-	var chests_val: Variant = _sim.get("chests")
-	var chests: Array = chests_val if chests_val is Array else []
+	var chests := _sim.chests
 	if chests.size() == _chest_nodes.size():
 		return
 	while _chest_nodes.size() > chests.size():
@@ -463,8 +476,7 @@ func _update_chests(dt: float, camera: Camera3D) -> void:
 	_sync_chests()
 	if _chest_nodes.is_empty():
 		return
-	var chests_val: Variant = _sim.get("chests")
-	var chests: Array = chests_val if chests_val is Array else []
+	var chests := _sim.chests
 	var lens := camera.global_position
 	var p_pos: Vector3 = _sim.player.pos
 	for i in mini(chests.size(), _chest_nodes.size()):
@@ -572,7 +584,21 @@ func _update_oil_slicks(camera: Camera3D) -> void:
 			dead_node.queue_free()
 
 
+# Godot culls the MultiMesh as a whole. Project each centre into both
+# views before animating it. Pad by one metre in world space to retain a
+# spinning bonus coin (radius 0.63 m) and its bob at the screen edges.
+static func _coin_view(camera: Camera3D) -> Projection:
+	var projection := camera.get_camera_projection()
+	projection.w.w += 1.0 + maxf(projection.x.x, projection.y.y)
+	return projection * Projection(camera.get_camera_transform().affine_inverse())
+
+
 func _update_coins(camera: Camera3D) -> void:
+	# Zombie Run's rear camera and chase camera together cover almost
+	# the entire course strip. Keep the cheaper distance-only path there.
+	var clip_coins := _sim.mode != "run" and extra_camera != null
+	var main := _coin_view(camera) if clip_coins else Projection()
+	var extra := _coin_view(extra_camera) if clip_coins else Projection()
 	var lens := camera.global_position
 	var key := floori(lens.z/CHUNK)
 	var n := 0
@@ -586,6 +612,13 @@ func _update_coins(camera: Camera3D) -> void:
 			var d2 := lens.distance_squared_to(p)
 			if d2 > 140.0*140.0:
 				continue
+			if clip_coins:
+				var point := Vector4(p.x, p.y, p.z, 1.0)
+				var clip := main * point
+				if absf(clip.x) > clip.w or absf(clip.y) > clip.w:
+					clip = extra * point
+					if absf(clip.x) > clip.w or absf(clip.y) > clip.w:
+						continue
 			var phase := p.z*.51+p.x*.18
 			p.y += .138*sin(_time*3.6+phase)
 			var scale_factor := (1.51 if coin.bonus else 1.0) * (1.0-smoothstep(120.0,140.0,sqrt(d2)))

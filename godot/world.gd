@@ -35,6 +35,7 @@ var _nether_mix: float = 0.0
 var _end_mix: float = 0.0
 var _time: float = 0.0
 var _last_focus: float = INF
+var _last_runner := Vector3.INF
 
 func style_id() -> String:
 	return _style.style_id() if _style != null else ""
@@ -60,22 +61,28 @@ func build(track: RefCounted) -> void:
 			"surfaces": [], "blocks": [], "pads": [], "bushes": [],
 			"sky_blocks": [], "chests": [], "npcs": [], "oil_puddles": [],
 		})
+	# Zones run towards negative Z. Search their midpoints once per prop,
+	# assigning an exact boundary to the nearer-to-start zone as before.
+	var boundaries: Array[float] = []
+	for i in range(1, _chunks.size()):
+		boundaries.append(-0.5 * (float(_chunks[i - 1].z) + float(_chunks[i].z)))
 	for key in ["surfaces", "blocks", "pads", "bushes", "sky_blocks", "chests", "npcs", "oil_puddles"]:
 		for item in track.get(key):
 			var iz: float = float(item.pos.z) if item.has("pos") else float(item.z)
-			var slot: int = 0
-			for i in range(1, _chunks.size()):
-				if absf(iz - float(_chunks[i].z)) < absf(iz - float(_chunks[slot].z)):
-					slot = i
+			var slot := boundaries.bsearch(-iz)
 			_chunks[slot][key].append(item)
 	var start_focus := Vector3.ZERO if track.mode in ["run", "adventure"] else Vector3(0.0, 0.0, float(_track.base_z) - 8.0)
 	focus_on(start_focus)
 
 func focus_on(point: Vector3) -> void:
-	if _canopy:
+	if _canopy and point != _last_runner:
+		_last_runner = point
 		_canopy.set_shader_parameter("runner", point + Vector3.UP)
 	if absf(point.z - _last_focus) < 9.0:
 		return
+	# The downward Adventure camera sees a much shorter stretch than a
+	# chase or first-person view. Give its larger districts more build time.
+	var ready_distance := 280.0 if _track.mode == "adventure" else 350.0
 	var immediate := absf(point.z - _last_focus) > 28.0
 	_last_focus = point.z
 	for chunk in _chunks:
@@ -83,7 +90,7 @@ func focus_on(point: Vector3) -> void:
 		var distance := absf(point.z - cz)
 		if _active.has(cz):
 			var previous: Node3D = _active[cz]
-			if previous == _zone and (distance < 350.0 or immediate) and distance <= 466.0:
+			if previous == _zone and (distance < ready_distance or immediate) and distance <= 466.0:
 				_drain()
 			if distance > 466.0:
 				if previous == _zone:
@@ -104,7 +111,7 @@ func focus_on(point: Vector3) -> void:
 				previous.queue_free()
 				_active.erase(cz)
 		elif distance <= 396.0:
-			_build_zone(chunk, immediate or distance < 350.0)
+			_build_zone(chunk, immediate or distance < ready_distance)
 
 func _drain(deadline: int = 0) -> void:
 	while not _work.is_empty():
@@ -128,8 +135,8 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 		var density := 0 if str(surface.kind) == "bridge" else int(float(surface.w) * float(surface.d) * 0.022)
 		if surface.kind == "country":
 			density = int(float(surface.w) * float(surface.d) * 0.007)
-		for j in range(0, density, 38):
-			_work.append(_style.render_ground_details.bind(_builder, surface, mini(38, density - j)))
+		for j in range(0, density, 18):
+			_work.append(_style.render_ground_details.bind(_builder, surface, mini(18, density - j)))
 	for block in chunk.blocks:
 		_work.append(_render_block.bind(block))
 	for pad in chunk.pads:
@@ -142,12 +149,16 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 		_work.append(Props.oil_puddle.bind(_builder, puddle))
 	for chest in chunk.chests:
 		_work.append(Props.chest_pad.bind(_builder, chest, pal))
-	_work.append(_style.render_zone_features.bind(_builder, chunk))
-	_work.append(_style.render_landmarks.bind(_builder, chunk))
-	_work.append(_builder.flush)
+	_style.queue_features(_builder, chunk, _work)
+	_work.append(_queue_uploads)
 	_work.reverse()
 	if immediate:
 		_drain()
+
+# Wait until all the style jobs have generated geometry before scheduling
+# individual uploads. A teleport still drains the whole queue immediately.
+func _queue_uploads() -> void:
+	_builder.queue_uploads(_work)
 
 func _render_block(b: Dictionary) -> void:
 	var x: float = float(b.x)
@@ -239,9 +250,16 @@ func update_atmosphere(dt: float, zone_kind: String) -> void:
 		return
 	var target_n := 1.0 if zone_kind == "nether" else 0.0
 	var target_e := 1.0 if zone_kind == "end" else 0.0
+	# Rewriting sky uniforms can invalidate the sky radiance map. Leave
+	# stable skies, environment properties and lights untouched between biomes.
+	if _nether_mix == target_n and _end_mix == target_e:
+		return
 	var k := 1.0 if dt >= 5.0 else (1.0 - exp(-dt * 2.2))
 	_nether_mix = lerpf(_nether_mix, target_n, k)
 	_end_mix = lerpf(_end_mix, target_e, k)
+	if absf(_nether_mix - target_n) < 0.0001 and absf(_end_mix - target_e) < 0.0001:
+		_nether_mix = target_n
+		_end_mix = target_e
 	_sky_mat.set_shader_parameter("nether_mix", _nether_mix)
 	_sky_mat.set_shader_parameter("end_mix", _end_mix)
 	var ow := Pal.of("village")

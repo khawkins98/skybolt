@@ -42,13 +42,13 @@ static func _inlay(b: Bld, x: float, z: float, width: float, depth: float, heigh
 			width, 0.05, end - low, color, layer, 0.0, (y1 - y0) / (end - low))
 		low = end
 
-static func render(b: Bld, pal: Dictionary) -> void:
+static func queue_features(b: Bld, pal: Dictionary, work: Array[Callable]) -> void:
 	for path in b.track.trails:
 		if int(path.zone) == b.zone_index:
-			_trail(b, path, pal)
+			work.append(_trail.bind(b, path, pal))
 	for site in b.track.places:
 		if int(site.zone) == b.zone_index:
-			_clearing(b, site.pos, site.kind, pal)
+			work.append(_clearing.bind(b, site.pos, site.kind, pal))
 
 static func _trail(b: Bld, path: Dictionary, pal: Dictionary) -> void:
 	var start: Vector2 = path.a
