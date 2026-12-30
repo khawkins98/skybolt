@@ -2,10 +2,14 @@ extends SceneTree
 
 ## skybolt-godot --headless --path godot --script tests/match_test.gd
 ## Add -- --full to play both large courses all the way through at 60 Hz.
+const AdventureMobs = preload("res://adventure_mobs.gd")
 const Track = preload("res://track.gd")
 const Mode = preload("res://mode.gd")
 const Scenario = preload("res://scenario.gd")
 const Match = preload("res://match.gd")
+const FlagRound = preload("res://flag_round.gd")
+const FlagCombat = preload("res://flag_combat.gd")
+const FlagBots = preload("res://flag_bots.gd")
 const Runner = preload("res://runner.gd")
 const Sidekick = preload("res://sidekick.gd")
 const Builder = preload("res://world/builder.gd")
@@ -276,7 +280,7 @@ func _flags() -> void:
 	rival.reset_to(m.player.pos)
 	m.tick(STEP,IDLE,false,false)
 	check(not m.player.carry and rival.held_flag == -1 and m.flags[-1].state == "carried" and m.flags[-1].owner == rival and m.player.stun > 0.0 and m.player.safe > 0.0 and m.player.pos.z < -170.0,"Rookie flag carrier can be caught and rival snatches flag")
-	m._return_flag_home(-1)
+	FlagRound.return_flag_home(m, -1)
 	m.player.stun = 0.0
 	m.player.safe = 0.0
 	# Active shield bubble bumps oncoming rival back cleanly.
@@ -292,35 +296,52 @@ func _flags() -> void:
 	m.runners[1].reset_to(m.player.pos + Vector3(0.1, 0.0, 0.0))
 	m._separate_runners()
 	check(m.runners[1].flat().distance_to(m.player.flat()) >= 1.25, "CTF runners separate instead of overlapping")
-	m.player.carry = true
+	FlagRound.give_flag(m, -1, m.player)
 	m.teleport(0, m.track.flag_z)
 	m.tick(STEP,IDLE,false,false)
 	check(m.blue==1 and not m.done and "score" in events,"First score")
 	m.teleport(0,-135)
 	var pip := m.runners[1]
 	pip.reset_to(m.player.pos+Vector3.BACK*2)
-	pip.carry = true
+	FlagRound.give_flag(m, -1, pip)
 	m.tick(STEP,IDLE,false,false)
 	check(m.carrier(1)==m.player and not pip.carry,"Team relay")
+	var replay := Match.new(m.track)
+	check(replay.carrier(1) == null and replay.flags[-1].state == "home" and replay.blue == 0,
+		"A replay on the same field starts with fresh flags and score")
+	var red_carrier := replay.runners[4]
+	FlagRound.give_flag(replay, 1, red_carrier)
+	FlagRound.give_flag(replay, -1, replay.player)
+	FlagRound.drop_flag(replay, red_carrier, replay.player)
+	check(replay.carrier(1) == replay.player and replay.player.held_flag == -1,
+		"A runner holding the enemy flag keeps it when offered a second flag")
+	check(not red_carrier.carry and replay.flags[1].owner == null and replay.flags[1].state == "dropped",
+		"The second flag drops for another runner to recover")
 	m.teleport(0, m.track.flag_z)
+	rival.reset_to(m.player.pos)
+	rival.safe = 0.0
+	rival.stun = 0.0
+	rival.cooldown = 1.0
+	var rival_hp := rival.hp
 	m.tick(STEP,IDLE,false,false)
+	check(rival.hp == rival_hp, "The winning score ends play before a contact tag")
 	check(m.done and m.blue==2 and events.count("finish")==1,"Second score did not finish")
 	m.tick(1.0,NORTH,true,true)
 	check(events.count("finish")==1,"Repeated finish on frozen round")
 	m = Match.new(Track.new("flag"),false)
 	rival = m.runners[4]
 	rival.reset_to(m.player.pos)
-	rival.carry = true
+	FlagRound.give_flag(m, 1, rival)
 	rival.cooldown = 1.0
 	m.tick(STEP,IDLE,false,false)
 	check(not rival.carry and m.tags==1 and rival.stun>0 and m.player.held_flag == 1,"Tagging snatched the flag back")
-	m._return_flag_home(1)
+	FlagRound.return_flag_home(m, 1)
 	m.teleport(0,-180)
 	rival.reset_to(m.player.pos)
 	rival.stun=0.0
 	rival.safe=0.0
 	m.player.safe=0.0
-	m.player.carry=true
+	FlagRound.give_flag(m, -1, m.player)
 	m.tick(STEP,IDLE,false,true)
 	check(m.player.carry,"Dash should stop tag")
 	m.player.dash=0.0
@@ -336,7 +357,6 @@ func _flags() -> void:
 		rm.runners[i].reset_to(rm.track.ground(38.0, 250.0))
 	events.clear()
 	rm.teleport(0.0, -100.0)
-	rm.player.carry = false
 	rm.player.safe = 0.0
 	rm.player.stun = 0.0
 	var ruby := rm.runners[6]
@@ -349,7 +369,6 @@ func _flags() -> void:
 	# 2. Empty-handed Rookie player gets zapped & frozen by a Red Bolt Blaster hit.
 	events.clear()
 	rm.teleport(0.0, -100.0)
-	rm.player.carry = false
 	rm.player.safe = 0.0
 	rm.player.stun = 0.0
 	rm.player.zapped = 0.0
@@ -358,7 +377,7 @@ func _flags() -> void:
 	ruby.stun = 0.0
 	ruby.safe = 0.0
 	ruby.fire_cd = 0.0
-	rm._fire_bolt(ruby, Vector2.DOWN)
+	FlagCombat.fire_bolt(rm, ruby, Vector2.DOWN)
 	for step_i in 30:
 		rm.tick(STEP, IDLE, false, false)
 		if rm.player.stun > 0.0:
@@ -372,7 +391,7 @@ func _flags() -> void:
 	rm.bolts.clear()
 	rm.teleport(0.0, 140.0)
 	rm.player.hp = Match.LIVES
-	rm.player.carry = true
+	FlagRound.give_flag(rm, -1, rm.player)
 	rm.player.safe = 0.0
 	rm.player.stun = 0.0
 	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -1.5))
@@ -381,10 +400,10 @@ func _flags() -> void:
 	rm.tick(STEP, IDLE, false, false)
 	check(not rm.player.carry and ruby.held_flag == -1 and rm.flags[-1].state == "carried" and rm.flags[-1].owner == ruby and rm.player.stun > 0.4 and ruby.stun == 0.0, "Rookie flag carrier on Blue half loses flag to rival without counter-tagging")
 	# 4. Post-grab grace (safe > 0, no Classroom Shield) does not shield-bump rivals.
-	rm._return_flag_home(-1)
+	FlagRound.return_flag_home(rm, -1)
 	rm.boosts.shield = 0.0
 	rm.teleport(0.0, 140.0)
-	rm.player.carry = true
+	FlagRound.give_flag(rm, -1, rm.player)
 	rm.player.safe = 0.65
 	rm.player.stun = 0.0
 	ruby.reset_to(rm.player.pos + Vector3(0.0, 0.0, -1.5))
@@ -394,7 +413,7 @@ func _flags() -> void:
 	check(ruby.stun == 0.0, "Post-grab grace does not shield-bump rivals")
 	rm.player.safe = 0.0
 	rm.player.hp = rm.player.max_hp
-	rm._tackle(ruby, rm.player)
+	FlagCombat.tackle(rm, ruby, rm.player)
 	check(rm.player.safe - rm.player.stun >= 1.5, "Rookie has time to move after a dash tackle")
 	# 5. Live Rookie chase: Ace catches or zaps a straight-running un-dashing carrier within 5 s.
 	var cm := Match.new(Track.new("flag", 1248), true)
@@ -425,7 +444,7 @@ func _flags() -> void:
 	carrier_red.reset_to(dm.track.ground(0.0, -10.0))
 	carrier_red.stun = 0.0
 	carrier_red.safe = 0.0
-	dm._give_flag(1, carrier_red)
+	FlagRound.give_flag(dm, 1, carrier_red)
 	dm.tick(STEP, IDLE, false, false, true, false, Vector2.UP)
 	for step_i in 95:
 		dm.tick(STEP, IDLE, false, false)
@@ -441,7 +460,7 @@ func _flags() -> void:
 	dm.tick(STEP, IDLE, false, false)
 	check(dm.flags[1].state == "home" and dm.player.held_flag == 0 and dm.coins == pre_ret_coins + 5, "Returning own Blue flag to base restores it home and awards +5 coins")
 	dm.player.safe = 0.0
-	dm._bolt_hit(carrier_red, dm.player, Vector2.DOWN)
+	FlagCombat.bolt_hit(dm, carrier_red, dm.player, Vector2.DOWN)
 	check(is_equal_approx(dm.player.safe, 2.0), "Standard players keep normal bolt recovery")
 
 func _ctf_combat_and_stealth() -> void:
@@ -453,7 +472,7 @@ func _ctf_combat_and_stealth() -> void:
 	var rival := m.runners[5]
 	m.teleport(0, -100.0)
 	rival.reset_to(t.ground(0, -116.0))
-	rival.carry = true
+	FlagRound.give_flag(m, 1, rival)
 	rival.safe = 0.0
 	rival.stun = 0.0
 	m.player.safe = 0.0
@@ -489,7 +508,7 @@ func _ctf_combat_and_stealth() -> void:
 	rival = m.runners[5]
 	m.teleport(0, -70.0)
 	rival.reset_to(t.ground(0, -71.5))
-	rival.carry = true
+	FlagRound.give_flag(m, 1, rival)
 	rival.stun = 0.0
 	rival.safe = 0.0
 	m.player.cooldown = 0.0
@@ -507,13 +526,12 @@ func _ctf_combat_and_stealth() -> void:
 	m.player.cloak = 0.0
 	m.player.dash = 0.0
 	m.player.reveal_timer = 0.0
-	m.player.carry = false
 	m.player.crouch = false
-	m._update_stealth()
+	FlagBots.update_stealth(m)
 	check(m.player.hidden, "Stepping into glowing stealth bush hides runner")
 	var guard := m.runners[7]
 	guard.reset_to(t.ground(bx, bz + 15.0))
-	check(not m._can_see(guard, m.player), "Guard cannot see hidden runner in bush from 15 m")
+	check(not FlagBots.can_see(m, guard, m.player), "Guard cannot see hidden runner in bush from 15 m")
 	# Move Blue teammates away so guard only evaluates the hidden player.
 	for i in range(1, 4):
 		m.runners[i].reset_to(t.ground(38.0, 250.0))
@@ -521,18 +539,17 @@ func _ctf_combat_and_stealth() -> void:
 	guard.alert = 1.0
 	guard.last_seen = m.player.flat()
 	guard.search_timer = 3.0
-	m._flag_bot(guard, STEP)
+	FlagBots.step(m, guard, STEP)
 	check(is_equal_approx(guard.alert, 0.5) and guard.search_timer > 0.0, "Guard searches last-seen spot when target hides")
 	# Crouch reduces detection distance in open ground.
 	m.teleport(0, 0.0)
 	guard.reset_to(t.ground(0, 40.0))
 	m.player.hidden = false
 	m.player.cloak = 0.0
-	m.player.carry = false
 	m.player.crouch = false
-	check(m._can_see(guard, m.player), "Guard spots standing runner at 40 m")
+	check(FlagBots.can_see(m, guard, m.player), "Guard spots standing runner at 40 m")
 	m.player.crouch = true
-	check(not m._can_see(guard, m.player), "Crouching reduces guard sight range below 40 m")
+	check(not FlagBots.can_see(m, guard, m.player), "Crouching reduces guard sight range below 40 m")
 	# Cloak & Shockwave CTF gadgets work and respawn after 24 s.
 	var cloak_item: Dictionary
 	var shock_item: Dictionary
@@ -545,13 +562,13 @@ func _ctf_combat_and_stealth() -> void:
 	m.teleport(cloak_item.pos.x, cloak_item.pos.z)
 	m.tick(STEP, IDLE, false, false)
 	check(m.player.cloak > 7.5 and m.items[cloak_item.id].taken, "Stealth Cloak pickup activates invisibility")
-	m.player.carry = true
-	check(not m._can_see(guard, m.player), "Cloak hides player even while carrying flag")
-	m.player.carry = false
+	FlagRound.give_flag(m, -1, m.player)
+	check(not FlagBots.can_see(m, guard, m.player), "Cloak hides player even while carrying flag")
+	FlagRound.return_flag_home(m, -1)
 	m.teleport(shock_item.pos.x, shock_item.pos.z)
 	rival = m.runners[5]
 	rival.reset_to(m.player.pos + Vector3(4.0, 0, 2.0))
-	rival.carry = true
+	FlagRound.give_flag(m, 1, rival)
 	rival.stun = 0.0
 	rival.safe = 0.0
 	m.tick(STEP, IDLE, false, false)
@@ -566,9 +583,9 @@ func _ctf_combat_and_stealth() -> void:
 	b_rival.reset_to(t.ground(0.0, -4.0))
 	b_rival.stun = 0.0
 	b_rival.safe = 0.0
-	hm._give_flag(1, b_rival)
+	FlagRound.give_flag(hm, 1, b_rival)
 	var pre_launch := b_rival.flat()
-	hm._shockwave(hm.player.pos, 18.0, hm.player.side, hm.player)
+	FlagCombat.shockwave(hm, hm.player.pos, 18.0, hm.player.side, hm.player)
 	check(b_rival.blast_time > 0.2 and b_rival.vy > 8.0 and b_rival.hp == 2 and hm.flags[1].state == "dropped", "Blast Wave launches rival smoothly, deals 1 HP and drops flag")
 	for step_i in 25:
 		hm.tick(STEP, IDLE, false, false)
@@ -578,11 +595,11 @@ func _ctf_combat_and_stealth() -> void:
 	hm.teleport(0.0, 0.0)
 	hm.player.hp = hm.player.max_hp
 	check(hm.player.max_hp == 3, "Rookie player starts CTF with 3 lives")
-	hm._give_flag(-1, hm.player)
+	FlagRound.give_flag(hm, -1, hm.player)
 	for hit_i in 3:
 		hm.player.safe = 0.0
 		hm.player.stun = 0.0
-		hm._bolt_hit(hm.runners[6], hm.player, Vector2.DOWN)
+		FlagCombat.bolt_hit(hm, hm.runners[6], hm.player, Vector2.DOWN)
 		if hit_i < 2:
 			check(hm.player.hp == 2 - hit_i, "Player loses one life per hit")
 	check("ko_player" in events and hm.player.hp == hm.player.max_hp and hm.player.pos.distance_to(hm.player.respawn) < 0.5 and hm.player.pos.z >= hm.track.flag_z + 20.0 and hm.flags[-1].state == "dropped", "Player KO at 0 HP drops flag and respawns at Blue castle behind flag with full HP")
@@ -596,7 +613,7 @@ func _ctf_combat_and_stealth() -> void:
 	for hit_i in 3:
 		target_bot.safe = 0.0
 		target_bot.stun = 0.0
-		hm._bolt_hit(hm.player, target_bot, Vector2.UP)
+		FlagCombat.bolt_hit(hm, hm.player, target_bot, Vector2.UP)
 		if hit_i == 0:
 			check(is_equal_approx(target_bot.safe, 2.0), "Rookie bots keep normal bolt recovery")
 	check("ko_rival" in events and target_bot.hp == target_bot.max_hp and target_bot.pos.distance_to(target_bot.respawn) < 0.5 and target_bot.pos.z <= -(hm.track.flag_z + 20.0) and hm.coins == 8, "Bot KO at 0 HP respawns at Red castle behind flag and awards +4 KO bonus")
@@ -1115,16 +1132,10 @@ func _adventure() -> void:
 	check(m.player.hp == 3 and not t.is_safe_camp(m.runners[4].pos.z), "Safe camp evicts mobs and protects player")
 	# NPC stalls open with cooldown on close.
 	var bs: Dictionary
-	var tr: Dictionary
-	var sc: Dictionary
 	for npc in t.npcs:
-		if int(npc.camp) == 0:
-			if npc.kind == "blacksmith":
-				bs = npc
-			elif npc.kind == "trader":
-				tr = npc
-			elif npc.kind == "scout":
-				sc = npc
+		if int(npc.camp) == 0 and npc.kind == "blacksmith":
+			bs = npc
+			break
 	m.teleport(bs.pos.x, bs.pos.z)
 	m.tick(STEP, IDLE, false, false)
 	check(m.active_stall.get("kind", "") == "blacksmith" and "stall_open" in events, "Walking to Blacksmith opens stall")
@@ -1148,6 +1159,12 @@ func _adventure() -> void:
 	var r1 := m.complete_scout_riddle(0)
 	var r2 := m.complete_scout_riddle(0)
 	check(r1 == 25 and r2 == 0 and m.run_gold >= 25, "Scout riddle awards +25 Run Gold once per camp")
+	var replay := Match.new(t)
+	replay.teleport(bs.pos.x, bs.pos.z)
+	replay.tick(STEP, IDLE, false, false)
+	check(replay.active_stall.get("kind") == "blacksmith" and m.active_stall.is_empty(), "A replay starts without the previous stall cooldown")
+	check(replay.complete_scout_riddle(0) == 25 and m.complete_scout_riddle(0) == 0, "Riddle payouts are local to the current Adventure")
+	check(replay.camp.blacksmith_price("armor") == 15 and m.camp.blacksmith_price("armor") == 25, "Each Blacksmith uses the current hero's gear")
 	# Treasure Trail cracked wall smash and chest open.
 	var cw: Dictionary
 	for b in t.blocks:
@@ -1385,7 +1402,7 @@ func _duels(t: Track) -> void:
 	check(m.runners[4].windup > 0.0, "A zombie in reach winds up")
 	m.tick(STEP, IDLE, false, false, true, false, Vector2.RIGHT)
 	_let_strike(m)
-	check(m.runners[4].windup < Match.WINDUP and "hit_mob" in events, "A slash reaches a zombie that is winding up")
+	check(m.runners[4].windup < AdventureMobs.WINDUP and "hit_mob" in events, "A slash reaches a zombie that is winding up")
 	m = _duel_match(t, 4, 2.2)
 	m.tick(STEP * 6.0, IDLE, false, false)
 	m.tick(STEP * 40.0, Vector2.LEFT, false, false)
@@ -1408,7 +1425,7 @@ func _duels(t: Track) -> void:
 	var mate := m.runners[1]
 	for blow in Match.MATE_HEARTS:
 		check(not mate.knocked_out, "A teammate is still standing before blow %d" % (blow + 1))
-		m._land_blow(m.runners[4], mate)
+		AdventureMobs._land_blow(m, m.runners[4], mate)
 	check(mate.knocked_out and "jailed" in events, "The third blow sends a teammate to Sky Jail")
 	# Friends beside a giant can take half its health and no more.
 	m = _duel_match(t, 8, 3.0)
@@ -1428,6 +1445,15 @@ func _duels(t: Track) -> void:
 		m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
 	m.tick(STEP * 30.0, IDLE, false, false)
 	check(brute.hp == 1, "A teammate's swing never heals a giant")
+	# A Creeper counts the warning step towards its 0.9-second fuse.
+	m = _duel_match(t, 6, 3.0)
+	var creeper := m.runners[6]
+	m.tick(STEP * 53.0, IDLE, false, false)
+	check("creeper_hiss" in events and is_equal_approx(creeper.creeper_fuse, STEP), "Adventure Creeper warns until the final fuse step")
+	check(m.player.hp == m.player.max_hp and "creeper_boom" not in events, "The warning gives the player time to dodge")
+	m.tick(STEP, IDLE, false, false)
+	check("creeper_boom" in events and m.player.hp == m.player.max_hp - 1, "The explosion costs one heart on step 54")
+	check(creeper.spawn_fade == 0.75 and creeper.velocity == Vector2.ZERO, "The Creeper respawns without chasing again on the explosion step")
 	# A giant is shoved away from the blow, a little at a time.
 	m = _duel_match(t, 8, 0.0)
 	var giant := m.runners[8]
@@ -1450,7 +1476,7 @@ func _duels(t: Track) -> void:
 	# Near the finish there is no road ahead for returning monsters.
 	m.teleport(0.0, -1748.0)
 	var mob := m.runners[4]
-	m._respawn_dungeon_mob(mob, 28.0)
+	AdventureMobs._respawn(m, mob, 28.0)
 	check(mob.pos.distance_to(m.player.pos) >= 20.0, "A returning zombie never appears on top of the player")
 
 # Cross cell boundaries on the starting plaza. The tiny block sits fully

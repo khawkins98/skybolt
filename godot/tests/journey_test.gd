@@ -375,7 +375,12 @@ func exercise():
 	app._process(0.05)
 	check(app.state == "encounter" and app.encounter_banner.contains("Deep Warden is beaten"),"The Dragon screen confirms the Warden win")
 	var race_records: Dictionary = app.prefs.records.duplicate()
-	app.finish()
+	var dragon_coins: int = app.prefs.coins
+	for hit_num in 4:
+		app.action("enc_speed")
+		app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	check(app.state == "finish" and app.sim.defeated_bosses.has("dragon"), "Four correct answers defeat the Dragon and end Boss Battle")
+	check(app.sim.race.finish_place == 0 and app.prefs.coins == dragon_coins + 4 * 5 + 40 + app.reward, "Boss Battle awards four puzzles and the 40-coin Dragon bonus without a race prize")
 	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
 	await _play_again()
 	check(app.sim.boss_rush and not app.exploring and app.sim.defeated_bosses.is_empty(), "Boss replay resets the fight without starting a full race")

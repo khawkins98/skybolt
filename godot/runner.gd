@@ -27,8 +27,10 @@ var spawn := Vector3.ZERO
 var respawn := Vector3.ZERO
 var score := 0
 var resets := 0
-var carry := false
 var held_flag := 0
+var carry: bool:
+	get:
+		return held_flag != 0
 var zapped := 0.0
 var max_hp := 4
 var hp := 4
