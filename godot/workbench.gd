@@ -13,7 +13,8 @@ static func render(u) -> void:
 	var nearby: bool = shop.can_craft(sim)
 	u.panel("Crafting" if nearby else "Backpack", 1200, 734)
 	u.txt("Craft XP", 160, 51, 125, 34, 24, u.GOLD, u.TITLE, 0)
-	u.txt("%d / %d" % [mini(shop.xp, shop.MAX_XP), shop.MAX_XP], 287, 51, 112, 34, 22, u.WHITE, u.TITLE, 2)
+	var xp_label := str(shop.xp) if shop.xp >= shop.MAX_XP else "%d / %d" % [shop.xp, shop.MAX_XP]
+	u.txt(xp_label, 287, 51, 112, 34, 22, u.WHITE, u.TITLE, 2)
 	u.progress(float(shop.xp) / shop.MAX_XP, 160, 88, 239, 18, u.GOLD)
 	u.txt("No coins needed" if nearby else "Recipe preview", 975, 56, 233, 58, 24, u.PALE)
 	for i in MATERIALS.size():
@@ -64,11 +65,15 @@ static func _recipe(u, recipe: Dictionary, nearby: bool, x: float) -> void:
 		u.draw_circle(badge, 32, INK, true, -1, true)
 		u.draw_circle(badge, 30, u.GREEN, false, 3, true)
 		u.draw_polyline(PackedVector2Array([badge + Vector2(-14, 0), badge + Vector2(-4, 10), badge + Vector2(15, -10)]), u.GREEN, 6, true)
-		u.txt("Quiver full" if recipe.id == "arrows" else "Best gear", x + 20, 578, 229, 58, 24, u.GREEN)
+		if recipe.id == "armor" and not u.g.exploring and u.g.sim.player.armor_plates < recipe.tier:
+			u.txt("Press E in game.", x + 12, 562, 245, 34, 22, u.GREEN)
+			u.txt("Solve a puzzle to refill.", x + 12, 596, 245, 34, 20, u.PALE, u.BODY)
+		else:
+			u.txt("Quiver full" if recipe.id == "arrows" else "Best gear", x + 20, 578, 229, 58, 24, u.GREEN)
 	else:
 		var label := "Craft"
 		if locked:
-			label = "Unlock at %d XP" % recipe.xp
+			label = "Unlock at %d Craft XP" % recipe.xp
 		elif missing:
 			label = "Need blocks"
 		elif not nearby:

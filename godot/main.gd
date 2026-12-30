@@ -34,7 +34,6 @@ var track
 var arena
 var cover_view
 var harvest_target: Dictionary = {}
-var _mining_id := -1
 var _mouse_mining := false
 var _mine_impact: Dictionary = {}
 var party
@@ -54,6 +53,7 @@ var jump := false
 var dash := false
 var fire := false
 var _queued_strike := Vector2.INF
+var _queued_harvest := -1
 var bow_held := false
 var _bow_press := 0.0   # A press just before the bow is ready still shoots.
 var yaw := 0.0
@@ -197,7 +197,6 @@ func change(page: String) -> void:
 	jump = false
 	fire = false
 	_mouse_mining = false
-	_mining_id = -1
 	_queued_strike = Vector2.INF
 	_rest_bow()
 	if page != "play":
@@ -426,31 +425,33 @@ func notify(message: String, life := 2.2):
 # The simulation awards a break immediately. Keep the wall in view until
 # the pick reaches it, then drop the mesh, debris and impact sound together.
 func _show_breaks() -> void:
-	if not _mine_impact.is_empty():
-		var contact := ToolMotion.PICK_CONTACT if sim.player.swing_kind == "pickaxe" else ToolMotion.SWORD_DRAW + 0.14
-		if sim.player.swing > 0.0 and sim.player.dash <= 0.0 and sim.player.swing_progress() < contact:
-			return
-		arena.hit_harvest(_mine_impact)
-		if not sim.smashed_blocks.has(_mine_impact.id):
-			audio.fx("hit")
-		elif sim.player.swing_kind != "pickaxe":
-			audio.fx("smash")
-		shake = maxf(shake, 0.12)
-		_mine_impact = {}
-	if sim.recent_smashes.is_empty():
+	if _mine_impact.is_empty() and sim.recent_smashes.is_empty():
 		return
 	var mining: bool = mode == "adventure" and sim.player.swing_kind == "pickaxe"
-	if mining and sim.player.dash <= 0.0 and sim.player.swing_progress() < ToolMotion.PICK_CONTACT:
-		# An automatic break can happen at arm's length. Clear the path early
-		# if the player is about to run through a wall during the wind-up.
+	var contact := ToolMotion.PICK_CONTACT if mining else ToolMotion.SWORD_DRAW + 0.14
+	if (mining or not _mine_impact.is_empty()) and sim.player.dash <= 0.0 and sim.player.swing_progress() < contact:
+		# Both manual and automatic breaks open the path immediately. Clear
+		# the mesh early if the runner reaches it during the wind-up.
 		var clearance: float = 0.65 + sim.player.velocity.length() * STEP
-		var approaching := false
+		# Several simulation steps can put the runner past the struck face.
+		var approaching: bool = not _mine_impact.is_empty() and sim.smashed_blocks.has(_mine_impact.id) \
+			and sim._inside(sim.player.pos.x, sim.player.pos.z, _mine_impact)
 		for point in sim.recent_smashes:
 			if sim.player.flat().distance_to(Vector2(point.x, point.z)) <= clearance:
 				approaching = true
 				break
 		if not approaching:
 			return
+	if not _mine_impact.is_empty():
+		arena.hit_harvest(_mine_impact)
+		if not sim.smashed_blocks.has(_mine_impact.id):
+			audio.fx("hit")
+		elif not mining:
+			audio.fx("smash")
+		shake = maxf(shake, 0.12)
+		_mine_impact = {}
+	if sim.recent_smashes.is_empty():
+		return
 	arena.sync_smashed(sim.smashed_blocks)
 	for point in sim.recent_smashes:
 		party.burst_at(point, 26, Color("ff9e38"))
@@ -462,14 +463,11 @@ func _show_breaks() -> void:
 func event(key: String, message: String, actor):
 	if key == "mine":
 		_mine_impact = sim.workshop.last_hit
-		_mining_id = _mine_impact.id
 		return
 	if key == "gather":
 		var block: Dictionary = sim.workshop.last_hit
 		var at: Vector3 = sim.workshop.face(block, actor.pos)
-		floaters.append({"pos": at + Vector3.UP * 1.6, "text": message, "left": 0.9})
-		if _mining_id == block.id:
-			_mining_id = -1
+		floaters.append({"pos": at + Vector3.UP * 1.6, "text": message, "left": 0.9, "gather": true})
 		return
 	if key == "smash" and mode == "adventure" and actor == sim.player and not sim.recent_smashes.is_empty():
 		return # _show_breaks plays the contact cue.
@@ -722,7 +720,7 @@ func discover():
 		prefs.xp += 5
 		journal.write()
 		if started and announce_left <= 0.0:
-			notify("Discovered " + place + "    +5 XP",2.5)
+			notify("Discovered " + place + "    +5 Level XP", 2.5)
 
 func finish():
 	if frozen_round:
@@ -1463,8 +1461,8 @@ func _input(e):
 		if calm > 0.0:
 			calm = maxf(calm, CALM_AGAIN)
 			return
-		# Keep a double-click on a subject from answering the question beneath it.
-		if e.double_click and last_click_page != state:
+		# A double-click must not select the next page or buy the next recipe.
+		if e.double_click and (last_click_page != state or state == "craft"):
 			return
 		last_click_page = state
 		if state == "play":
@@ -1550,9 +1548,6 @@ func advance(dt: float):
 			aim_vec = motion.normalized()
 		iso_aim_direction = aim_vec if not aim_vec.is_zero_approx() else Vector2(sin(p.heading), -cos(p.heading))
 		harvest_target = sim.workshop.target(sim, iso_aim_direction, ray_o, ray_d)
-		sim.workshop.pointed_id = harvest_target.get("id", -1)
-		if _mining_id != sim.workshop.pointed_id or not (_mouse_mining or keys.has(KEY_F)):
-			_mining_id = -1
 	else:
 		if not sim.giant_moment():
 			yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
@@ -1568,19 +1563,23 @@ func advance(dt: float):
 			# Buffer one late press with its original aim. A reset, pause or
 			# stun cancels it, and release is tied to the simulation clock.
 			var strike_aim := aim_vec
+			var harvest_id := -1
 			if is_iso:
-				if _mining_id >= 0 and p.swing <= STEP and not bow_held:
-					fire = true
-					_mining_id = -1
+				# A hold may start before we arrive. Only a fresh press or
+				# a buffered press can hit an enemy.
+				if fire or (not bow_held and (_mouse_mining or keys.has(KEY_F))):
+					harvest_id = harvest_target.get("id", -1)
 				if p.swing <= 0.0 or p.knocked_out or p.stun > 0.0:
 					_queued_strike = Vector2.INF
 				elif fire and p.swing <= STRIKE_BUFFER + STEP:
 					_queued_strike = aim_vec
+					_queued_harvest = harvest_id
 				if _queued_strike.is_finite() and p.swing <= STEP + 0.00001:
 					fire = true
 					strike_aim = _queued_strike
+					harvest_id = _queued_harvest
 					_queued_strike = Vector2.INF
-			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,strike_aim)
+			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,strike_aim,harvest_id)
 			# The tick can end the round or open a stall.
 			if (bow_held or _bow_press > 0.0) and state == "play" and not sim.done:
 				_bow_press = maxf(0.0, _bow_press - STEP)

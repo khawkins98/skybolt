@@ -725,12 +725,22 @@ static func _warning(u, at: Vector2) -> void:
 
 static func loot_labels(u) -> void:
 	var game = u.g
+	var last_reward_y := INF
 	for f in game.floaters:
 		if game.camera.is_position_behind(f.pos):
 			continue
 		var at: Vector2 = game.camera.unproject_position(f.pos) - u.margin
 		var age: float = 0.9 - f.left
-		u.txt(f.text, at.x - 112.0, at.y - 20.0 - age * 46.0, 224, 30, 23, Color(1.0, 0.84, 0.22, clampf(f.left * 3.0, 0.0, 1.0)))
+		at.y -= age * 46.0
+		if f.get("gather", false):
+			# Keep the reward clear of the player's head and the last pickup.
+			var hero: Vector2 = game.camera.unproject_position(game.sim.player.pos) - u.margin
+			at.y = minf(at.y, minf(hero.y - 80.0 - age * 46.0, last_reward_y - 29.0))
+			last_reward_y = at.y
+		var baseline := (at + Vector2(-140, 3)).round()
+		var opacity := clampf(f.left * 3.0, 0.0, 1.0)
+		u.draw_string_outline(u.TITLE, baseline, f.text, HORIZONTAL_ALIGNMENT_CENTER, 280, 23, 6, Color(INK, opacity))
+		u.draw_string(u.TITLE, baseline, f.text, HORIZONTAL_ALIGNMENT_CENTER, 280, 23, Color(u.GOLD, opacity))
 
 static func item_labels(u) -> void:
 	var game = u.g

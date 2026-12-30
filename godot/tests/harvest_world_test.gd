@@ -3,10 +3,13 @@ extends SceneTree
 ## Check both seeded ore progression and the lifetime of batched scenery.
 const Track = preload("res://track.gd")
 const World = preload("res://world.gd")
+const Journal = preload("res://journal.gd")
+const Match = preload("res://match.gd")
 var checks := 0
 var errors := 0
 
 func _initialize() -> void:
+	Journal.save_path = "user://harvest_test_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
 	call_deferred("_exercise")
 
 func _check(ok: bool, label: String) -> void:
@@ -16,22 +19,60 @@ func _check(ok: bool, label: String) -> void:
 		push_error(label)
 
 func _exercise() -> void:
-	var track := Track.new("adventure", 1248)
+	var app = load("res://main.tscn").instantiate()
+	root.add_child(app)
+	app.set_process(false)
+	app.action("muted")
+	app.mode = "adventure"
+	app.prefs.route = 1248
+	app.preview()
+	await app.launch()
+	var track: Track = app.track
 	_deposits(track)
 	_deposits(Track.new("adventure", 1))
-	var world := World.new()
-	root.add_child(world)
-	world.set_process(false)
-	world.build(track)
+	_flank_spawn(track)
 	var tree := _near_spawn(track, "tree")
 	var rock := _near_spawn(track, "rubble")
 	_check(not tree.is_empty() and not rock.is_empty(), "A tree and a stone are visible at the first crossroads")
 	if not tree.is_empty() and not rock.is_empty():
-		_streaming(world, tree, rock)
-	world.queue_free()
+		_streaming(app.arena, tree, rock)
+		_clearance(app, rock)
+	app.queue_free()
 	await process_frame
+	DirAccess.remove_absolute(Journal.save_path)
 	print("Skybolt harvest scenery: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+func _flank_spawn(track: Track) -> void:
+	var m := Match.new(track)
+	# The first forward patrol appears 26 metres ahead in the left lane.
+	m.teleport(-5.0, -270.0)
+	var tree := m.workshop.target(m, Vector2.LEFT)
+	_check(tree.get("kind") == "tree", "A tree stands on the patrol's spawn point")
+	if tree.is_empty():
+		return
+	m.player.pickaxe_tier = 2
+	m.workshop.strike(m, tree)
+	m.teleport(0.0, tree.z + 26.0)
+	var patrol := m.runners[9]
+	m._place_flank_zombie(patrol)
+	_check(patrol.pos.is_equal_approx(track.ground(tree.x, tree.z)), "The patrol lands on the ground after the tree is felled")
+
+func _clearance(app, rock: Dictionary) -> void:
+	var m: Match = app.sim
+	var world: World = app.arena
+	m.teleport(4.0, rock.z)
+	m.player.pickaxe_tier = 2
+	m.workshop.strike(m, rock)
+	app._show_breaks()
+	_check(world._builder._parts.has(rock.id), "A distant rock waits for the pickaxe to land")
+	for frame in ceili(m.player.swing / Match.STEP):
+		m.tick(Match.STEP, Vector2.RIGHT, false, false)
+		app._show_breaks()
+		if m._inside(m.player.pos.x, m.player.pos.z, rock):
+			break
+	_check(m._inside(m.player.pos.x, m.player.pos.z, rock) and m.player.swing_progress() < app.ToolMotion.PICK_CONTACT, "Running reaches the opening during the swing")
+	_check(not world._builder._parts.has(rock.id) and app._mine_impact.is_empty(), "Remove the rock before the runner passes through it")
 
 func _near_spawn(track: Track, kind: String) -> Dictionary:
 	for block in track.blocks:

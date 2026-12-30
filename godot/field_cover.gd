@@ -62,7 +62,7 @@ func _objection(m, at: Vector3) -> String:
 			if t.height_at(at.x + dx, at.z + dz) == Track.VOID:
 				return "Move away from the edge"
 	var point := Vector2(at.x, at.z)
-	if absf(at.z) > t.respawn_z - 5.0 or Vector2(at.x, absf(at.z) - t.flag_z).length() < 5.0:
+	if absf(at.z) >= t.respawn_z - 5.0 or Vector2(at.x, absf(at.z) - t.flag_z).length() < 5.0:
 		return "Leave room around the flag and castle start"
 	for flag in m.flags.values():
 		if flag.state == "dropped" and point.distance_to(Vector2(flag.pos.x, flag.pos.z)) < 4.0:
@@ -86,8 +86,28 @@ func _objection(m, at: Vector3) -> String:
 		return "Aim at a spot you can see"
 	return ""
 
+## Sweep the entire flight step. A diagonal shot can cross a corner without
+## either endpoint touching it, even on the short path out of the weapon.
+func intercept(from: Vector3, to: Vector3, padding := 0.0) -> Dictionary:
+	var nearest := {}
+	var best := INF
+	var half := WIDTH * 0.5 + padding
+	# The plinth extends below ground to meet the slope of a bridge.
+	var size := Vector3(half * 2.0, HEIGHT + 0.3, half * 2.0)
+	for block in blocks:
+		var low := Vector3(block.x - half, block.y - 0.3, block.z - half)
+		var hit: Variant = AABB(low, size).intersects_segment(from, to)
+		if hit != null and from.distance_squared_to(hit) < best:
+			best = from.distance_squared_to(hit)
+			nearest = {"pos": hit, "left": block.left}
+	return nearest
+
+## A runner's hit radius can reach around a corner before the shot gets there.
+func protects(target: Runner, shot: Vector3) -> bool:
+	return not blocks.is_empty() and not intercept(shot, target.pos + Vector3.UP).is_empty()
+
 ## Combine the handful of touched cells with the original geometry once per
-## placement or expiry. Movement, projectiles and bot queries reuse the arrays.
+## placement or expiry. Movement, camera and bot queries reuse the arrays.
 func _rebuild(track: Track) -> void:
 	_cells.clear()
 	_rows.clear()

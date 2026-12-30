@@ -13,6 +13,8 @@ func _init() -> void:
 	var track := Track.new("flag", 1248)
 	_placement(track)
 	_combat(track)
+	_corner_shots(track)
+	_roof(track)
 	_crossing(track)
 	_crossing(Track.new("flag", 7))
 	_supply(track)
@@ -33,6 +35,9 @@ func _placement(t: Track) -> void:
 			Vector2(-8, 5), Vector2(0, 28), Vector2(0, 85), Vector2(5.5, 76)]:
 		p.reset_to(t.ground(goal.x, goal.y + Cover.REACH))
 		check(not m.cover.place(m, Vector2.UP), "Protect goals, pads, pickups, walls and edges at %s" % goal)
+	m.runners[3].reset_to(t.ground(0, 246))
+	p.reset_to(t.ground(0, t.respawn_z - 5.0 - Cover.REACH))
+	check(not m.cover.place(m, Vector2.DOWN), "An absent guard's respawn stays clear")
 	p.reset_to(t.ground(0, 4.0 + Cover.REACH))
 	m.runners[1].reset_to(t.ground(0, 4))
 	check(not m.cover.place(m, Vector2.UP), "A block cannot trap a runner")
@@ -81,6 +86,64 @@ func _combat(t: Track) -> void:
 	p.pos.y += 2.0
 	foe.pos.y += 2.0
 	check(m._can_hit_from(p, foe), "A clear shot overhead is still possible")
+
+func _corner_shots(t: Track) -> void:
+	# Both trajectories clip the corner between consecutive simulation ticks.
+	for arrow in [true, false]:
+		var m := Match.new(t)
+		var p := m.player
+		var foe := m.runners[4]
+		p.reset_to(t.ground(0, 4.0 + Cover.REACH))
+		check(m.cover.place(m, Vector2.UP), "Build corner cover")
+		var x := 2.89 if arrow else 3.02
+		p.reset_to(t.ground(x, 6.2 - x))
+		foe.reset_to(t.ground(x - 5.0, 11.2 - x))
+		var aim := (foe.flat() - p.flat()).normalized()
+		check(not m._can_hit_from(p, foe), "Diagonal line of sight crosses cover")
+		p.arrows = 1
+		check(m.shoot(aim) if arrow else m._fire_bolt(p, aim), "Fire at the corner")
+		for i in 15:
+			m._update_shots(STEP)
+			m._update_bolts(STEP)
+		check(foe.hp == 3, "A diagonal %s cannot slip through a corner" % ("arrow" if arrow else "bolt"))
+		# A rival hugging the wall has a hit radius that reaches around it.
+		x = 2.74 if arrow else 3.02
+		p.reset_to(t.ground(x, 6.2 - x))
+		foe.reset_to(t.ground(0.58, 5.62))
+		p.arrows = 1
+		check(m.shoot(aim) if arrow else m._fire_bolt(p, aim), "Fire at a rival beside cover")
+		for i in 6:
+			m._update_shots(STEP)
+			m._update_bolts(STEP)
+		check(foe.hp == 3, "The hit radius cannot reach around cover")
+		# Stand so close that the weapon itself crosses the corner.
+		p.reset_to(t.ground(1.62, 4.76))
+		p.arrows = 1
+		if arrow:
+			check(m.shoot(aim) and m.shots.back().stuck, "An arrow stops between the bow and its launch point")
+		else:
+			check(m._fire_bolt(p, aim) and m.bolts.is_empty(), "A bolt cannot emerge beyond cover")
+
+func _roof(t: Track) -> void:
+	var m := Match.new(t)
+	var p := m.player
+	p.reset_to(t.ground(-9.5, 186.0 + Cover.REACH))
+	check(m.cover.place(m, Vector2.UP), "Build over a stealth bush")
+	m.cover.advance(t, Cover.DURATION - 0.2)
+	p.arrows = 1
+	m.shoot(Vector2.UP)
+	for i in 9:
+		m.tick(STEP, Vector2.ZERO, false, false)
+	check(m.shots.size() == 1 and m.shots[0].stuck, "An arrow sticks shortly before expiry")
+	m.teleport(-9.5, 186.0)
+	m._update_stealth()
+	check(not p.hidden, "Standing on the roof above a bush leaves the runner visible")
+	for i in 3:
+		m.tick(STEP, Vector2.ZERO, false, false)
+	check(m.cover.blocks.is_empty() and m.shots.is_empty(), "Lodged arrows disappear with their block")
+	for i in 25:
+		m.tick(STEP, Vector2.ZERO, false, false)
+	check(p.hidden and p.air == 0.0, "The bush hides the runner after landing")
 
 func _crossing(t: Track) -> void:
 	var m := Match.new(t, false)
