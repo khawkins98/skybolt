@@ -635,6 +635,7 @@ func exercise():
 	await process_frame
 	_check_weapon_motion()
 	_check_crafting()
+	await _check_workshop_inputs()
 	var puddle: Dictionary = app.track.oil_puddles[0]
 	app.sim.player.pos = Vector3(puddle.x, app.track.height_at(puddle.x, puddle.z), puddle.z)
 	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "An Adventure oil puddle classifies as oil surface")
@@ -761,16 +762,39 @@ func _check_crafting() -> void:
 	var m = app.sim
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
 	m.teleport(-4.3, -33)
 	app.align_camera()
+	m.player.begin_swing("sword", 0.32, Vector2.RIGHT)
+	m.player.advance_timers(0.26)
+	click.pressed = true
+	click.position = app.camera.unproject_position(m.player.pos + Vector3(5, 0.5, 0))
+	app._input(click)
+	click.pressed = false
+	app._input(click)
+	app.advance(1.0 / 60.0)
+	app.iso_mouse_pos = app.camera.unproject_position(app.track.ground(-7.2, -33) + Vector3.UP)
+	for frame in 5:
+		app.advance(1.0 / 60.0)
+	check(app.harvest_target.get("kind") == "tree" and m.workshop.damage.is_empty() and m.player.swing > 0.0, "Hovering over a tree cannot redirect an earlier queued swing")
+	m.player.advance_timers(m.player.swing)
+	m.teleport(-0.2, -33)
+	app.align_camera()
+	click.pressed = true
 	click.position = app.camera.unproject_position(app.track.ground(-7.2, -33) + Vector3.UP)
 	app._input(click)
+	key(KEY_W)
+	key(KEY_A)
+	app.advance(1.0 / 60.0)
+	check(app.harvest_target.is_empty(), "Start holding before the tree is in reach")
+	for frame in 14:
+		app.advance(1.0 / 60.0)
+	key(KEY_W, false)
+	key(KEY_A, false)
 	for frame in 24:
 		app.advance(1.0 / 30.0)
 	click.pressed = false
 	app._input(click)
-	check(m.workshop.materials.wood == 2 and app.harvest_target.is_empty(), "Hold click to fell a tree and clear its target")
+	check(m.workshop.materials.wood == 2 and app.harvest_target.is_empty(), "Walking into reach while holding click fells the tree and clears its target")
 	m.teleport(4.0, -33)
 	app.align_camera()
 	app.iso_mouse_pos = app.camera.unproject_position(app.track.ground(7.2, -33) + Vector3.UP)
@@ -786,6 +810,44 @@ func _check_crafting() -> void:
 	app.action("craft_sword")
 	key(KEY_C)
 	check(app.state == "play" and m.player.sword_tier == 2 and m.workshop.xp == 4, "Equip a crafted sword and return with C")
+
+func _check_workshop_inputs() -> void:
+	var m = app.sim
+	var bag = m.workshop
+	m.teleport(0.0, -213.0)
+	check(not bag.can_craft(m) and bag.rest_hint(m.player.pos.z).contains("1 m back"), "A missed checkpoint is only one metre back")
+	m.teleport(0.0, -212.0)
+	check(bag.can_craft(m), "Following the backward hint reaches crafting range")
+	m.teleport(0.0, -286.5)
+	check(not bag.can_craft(m) and bag.rest_hint(m.player.pos.z).contains("2 m ahead"), "Round up to reach the next checkpoint")
+	m.teleport(0.0, -288.5)
+	check(bag.can_craft(m), "Following the forward hint reaches crafting range")
+	# Enough for two upgrades. Only a fresh click should buy the second.
+	bag.materials.wood = 4
+	bag.materials.stone = 4
+	var start_xp: int = bag.xp
+	key(KEY_C)
+	await process_frame
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets["craft_armor"].get_center() + app.ui.margin
+	for second in [false, true]:
+		click.pressed = true
+		click.double_click = second
+		app._input(click)
+		click.pressed = false
+		app._input(click)
+		await process_frame
+	check(m.player.armor_tier == 1 and bag.materials.wood == 2 and bag.materials.stone == 2 and bag.xp == start_xp + 2, "Double-clicking buys just one armor upgrade")
+	check(app.encounter_banner.contains("Iron Armor") and app.encounter_banner.contains("+2 Craft XP"), "Double-clicking keeps the reward visible")
+	click.double_click = false
+	click.pressed = true
+	app._input(click)
+	click.pressed = false
+	app._input(click)
+	check(m.player.armor_tier == 2 and bag.materials.wood == 0 and bag.materials.stone == 0, "A new click can buy the next tier")
+	key(KEY_C)
 
 func _adventure_controls() -> void:
 	var player = app.sim.player

@@ -325,7 +325,7 @@ func shoot(aim: Vector2) -> bool:
 		return false
 	player.fire_cd = BOW_REST
 	if player.arrows <= 0:
-		cue.emit("bow_empty", "No arrows! Beat monsters or find a quiver." if mode == "adventure" else "No bow yet! Look on the mountains.", player)
+		cue.emit("bow_empty", "No arrows! Press C to craft more or find a quiver." if mode == "adventure" else "No bow yet! Look on the mountains.", player)
 		return false
 	player.arrows -= 1
 	var dir := aim.normalized() if aim.length_squared() > 0.001 else Vector2(sin(player.heading), -cos(player.heading))
@@ -373,15 +373,28 @@ func loose(a: Runner, dir: Vector2, mark: Runner = null) -> void:
 		if absf(rise) < 6.0:
 			flight.y = rise / 16.0
 	var damage := 2 if a == player and player.sword_tier >= 3 else 1
-	shots.append({"pos": from, "vel": flight.normalized() * ARROW_SPEED, "owner": a.id, "damage": damage, "life": _arrow_life(), "stuck": false, "mark": mark.id if mark != null and mode == "flag" else -1})
+	var shot := {"pos": from, "vel": flight.normalized() * ARROW_SPEED, "owner": a.id, "damage": damage, "life": _arrow_life(), "stuck": false, "mark": mark.id if mark != null and mode == "flag" else -1}
+	_stick_to_cover(shot, a.pos + Vector3.UP * 1.15, from)
+	shots.append(shot)
 	a.begin_swing("bow", 0.34, Vector2(flight.x, flight.z))
 	cue.emit("bow", "", a)
+
+func _stick_to_cover(shot: Dictionary, from: Vector3, to: Vector3) -> bool:
+	if cover == null or cover.blocks.is_empty():
+		return false
+	var hit := cover.intercept(from, to)
+	if hit.is_empty():
+		return false
+	shot.pos = hit.pos
+	shot.stuck = true
+	shot.life = minf(ARROW_STUCK, hit.left)
+	return true
 
 func _update_shots(dt: float) -> void:
 	for i in range(shots.size() - 1, -1, -1):
 		var shot := shots[i]
 		shot.life -= dt
-		if shot.life <= 0.0:
+		if shot.life <= EPS or (shot.stuck and smashed_blocks.has(shot.get("stuck_id", -1))):
 			shots.remove_at(i)
 			continue
 		if shot.stuck:
@@ -394,6 +407,8 @@ func _update_shots(dt: float) -> void:
 			if off > 0.001 and off < 1.2:
 				shot.vel = heading_now.slerp(wanted.normalized(), minf(1.0, FLAG_ARROW_TURN * dt / off)) * ARROW_SPEED
 		var to: Vector3 = from + shot.vel * dt
+		if _stick_to_cover(shot, from, to):
+			continue
 		var hit := _shot_target(Vector2(from.x, from.z), Vector2(to.x, to.z), to.y)
 		if hit != null:
 			var flight: Vector3 = shot.vel
@@ -406,10 +421,13 @@ func _update_shots(dt: float) -> void:
 			continue
 		shot.pos = to
 		var wall := to.y <= track.height_at(to.x, to.z)
-		for b in blocks_at(to.x, to.z):
+		for b in track.blocks_at(to.x, to.z):
 			if smashed_blocks.has(b.get("id", -1)) or to.y > b.y + b.h:
 				continue
-			wall = wall or (absf(to.x - b.x) < b.w * 0.5 and absf(to.z - b.z) < b.d * 0.5)
+			if absf(to.x - b.x) < b.w * 0.5 and absf(to.z - b.z) < b.d * 0.5:
+				wall = true
+				shot.stuck_id = b.id
+				break
 		if wall:
 			shot.stuck = true
 			shot.life = ARROW_STUCK
@@ -418,7 +436,13 @@ func _shot_target(from: Vector2, to: Vector2, y: float) -> Runner:
 	for z in runners:
 		if not _is_mark(z) or y < z.pos.y - 0.4 or y > z.pos.y + (5.4 if z.giant else 2.5):
 			continue
-		if Geometry2D.get_closest_point_to_segment(z.flat(), from, to).distance_to(z.flat()) <= (1.7 if z.giant else 0.95):
+		var nearest := Geometry2D.get_closest_point_to_segment(z.flat(), from, to)
+		if nearest.distance_to(z.flat()) > (1.7 if z.giant else 0.95):
+			continue
+		# A target's hit radius can overlap a trunk at point-blank range.
+		if mode == "adventure" and not _has_los(from, z.flat(), y, y):
+			continue
+		if cover == null or not cover.protects(z, Vector3(nearest.x, y, nearest.y)):
 			return z
 	return null
 
@@ -777,7 +801,7 @@ func teleport(x: float,z: float) -> void:
 	player.last_pad = Vector2.INF
 	player.pad_lock = 0
 
-func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, crouch: bool = false, aim: Vector2 = Vector2.ZERO) -> void:
+func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, crouch: bool = false, aim: Vector2 = Vector2.ZERO, harvest_id := -1) -> void:
 	# Bounded substeps keep both dashing collision checks and bot steering
 	# consistent across different desktop refresh rates.
 	while dt > EPS and not done:
@@ -803,8 +827,8 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 				_fire_bolt(player, fire_dir)
 		elif fire and mode == "run" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
 			_manual_swing(player, aim)
-		elif fire and mode == "adventure" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
-			_manual_swing(player, aim)
+		elif mode == "adventure" and (fire or harvest_id >= 0) and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
+			_manual_swing(player, aim, harvest_id, not fire)
 		if player.knocked_out:
 			_move(player, Vector2.ZERO, false, false, 0.0, step)
 			if not explore and mode == "run" and player.ko_timer >= 3.0 and active_encounter.get("kind", "") == "jailbreak":
@@ -928,7 +952,7 @@ func _revive_all_mates() -> int:
 
 func _lift_above_blocks(pos: Vector3) -> Vector3:
 	for b in track.blocks_at(pos.x, pos.z):
-		if _inside(pos.x, pos.z, b):
+		if not smashed_blocks.has(b.id) and _inside(pos.x, pos.z, b):
 			pos.y = maxf(pos.y, b.y + b.h)
 	return pos
 
@@ -1302,7 +1326,7 @@ func upgrade_runner_armor(actor: Runner) -> Dictionary:
 	cue.emit("forge", "Netherite Armor recharged! +5 coins!" if is_p else ("%s recharged Netherite! +5 coins!" % actor.name), actor)
 	return {"upgraded": false, "tier": 4, "name": "Netherite Armor", "maxed": true}
 
-func _try_smash_blocks(actor: Runner, reach: float, award_gold: bool) -> int:
+func _try_smash_blocks(actor: Runner, reach: float, forward := Vector2.ZERO, target_id := -1) -> int:
 	var checked := {}
 	var smashed := 0
 	var start_bin := floori((actor.pos.z - (reach + 2.0)) / Track.BIN_SIZE)
@@ -1314,7 +1338,7 @@ func _try_smash_blocks(actor: Runner, reach: float, award_gold: bool) -> int:
 			if not b.has("id"):
 				continue
 			var bid := int(b.id)
-			if checked.has(bid) or smashed_blocks.has(bid):
+			if (target_id >= 0 and bid != target_id) or checked.has(bid) or smashed_blocks.has(bid):
 				continue
 			checked[bid] = true
 			var bkind := str(b.get("kind", ""))
@@ -1332,11 +1356,15 @@ func _try_smash_blocks(actor: Runner, reach: float, award_gold: bool) -> int:
 			var dx := clampf(px, bx - hw, bx + hw) - px
 			var dz := clampf(pz, bz - hd, bz + hd) - pz
 			if dx * dx + dz * dz <= reach * reach:
+				var offset := Vector2(dx, dz)
+				if target_id < 0 and offset.dot(forward) < 0.0:
+					continue
+				if not _has_los(actor.flat(), actor.flat() + offset):
+					continue
 				smashed_blocks[bid] = true
 				smashed_count += 1
 				coins += 2
-				if award_gold:
-					run_gold += 6 if is_cracked else 2
+				run_gold += 6 if is_cracked else 2
 				if workshop and b.has("resource"):
 					workshop.collect(self, b)
 				recent_smashes.append(Vector3(px + dx, by + bh * 0.5, pz + dz))
@@ -1398,28 +1426,37 @@ func sword_can_hit(actor: Runner, z: Runner, forward: Vector2) -> bool:
 	var reach := 6.2 + 0.65 * float(maxi(0, actor.sword_tier - 1))
 	if offset.length_squared() > reach * reach:
 		return false
-	return offset.length_squared() <= 2.8 * 2.8 or offset.normalized().dot(forward) >= cos(deg_to_rad(75.0))
+	if offset.length_squared() > 2.8 * 2.8 and offset.normalized().dot(forward) < cos(deg_to_rad(75.0)):
+		return false
+	return _can_hit_from(actor, z)
 
-func _manual_swing(actor: Runner, aim: Vector2 = Vector2.ZERO) -> void:
+func _manual_swing(actor: Runner, aim: Vector2 = Vector2.ZERO, harvest_id := -1, mining_only := false) -> void:
 	if mode == "adventure":
-		if aim.length_squared() > 0.001:
-			actor.heading = atan2(aim.x, -aim.y)
-		var fwd := Vector2(sin(actor.heading), -cos(actor.heading))
+		var fwd := aim.normalized() if aim.length_squared() > 0.001 else Vector2(sin(actor.heading), -cos(actor.heading))
+		if not mining_only:
+			actor.heading = atan2(fwd.x, -fwd.y)
 		var did_slash := false
 		if actor.sword_tier > 0 or actor.sword > 0.0:
 			var s_tier := maxi(1, int(actor.sword_tier))
 			var damage := 1 if s_tier <= 1 else (2 if s_tier <= 3 else 3)
 			for z in runners:
 				if sword_can_hit(actor, z, fwd):
+					if mining_only:
+						return
 					_adventure_strike(actor, z, (z.flat() - actor.flat()).normalized(), damage)
 					did_slash = true
+		# Check the highlighted resource again at contact. An expired hold
+		# cannot turn into a swing at a different block or an auto-attack.
+		var target := {} if did_slash else workshop.target(self, fwd, Vector3.ZERO, Vector3.ZERO, harvest_id)
+		var target_id: int = target.get("id", -1)
+		if mining_only and target_id != harvest_id:
+			return
 		var smashed := 0
 		if actor.pickaxe_tier > 0 or actor.pickaxe > 0.0:
 			var p_reach := 4.8 + 0.4 * float(maxi(0, maxi(1, actor.pickaxe_tier) - 1))
-			smashed = _try_smash_blocks(actor, p_reach, true)
+			smashed = _try_smash_blocks(actor, p_reach, fwd, target_id)
 		# Combat takes priority. Walking past a tree never spends a swing.
 		if not did_slash and smashed == 0:
-			var target := workshop.target(self, fwd)
 			if not target.is_empty():
 				workshop.strike(self, target)
 				return
@@ -1477,7 +1514,7 @@ func _run_tools() -> void:
 		if player.knocked_out or player.away_from_ground > 0.0 or track.is_safe_camp(player.pos.z):
 			return
 		if player.pickaxe_tier > 0 or player.pickaxe > 0.0:
-			var smashed := _try_smash_blocks(player, 1.85, true)
+			var smashed := _try_smash_blocks(player, 1.85)
 			if smashed > 0:
 				_auto_swing(player, "pickaxe", _smash_direction(player, smashed))
 		return
@@ -1736,6 +1773,9 @@ func _in_bush(a: Runner) -> bool:
 	if a.air > 0.12:
 		return false
 	for bush in track.bushes_near(a.pos.z):
+		# A runner on top of a block is above the foliage.
+		if a.pos.y > float(bush.y) + 1.2:
+			continue
 		var br: float = float(bush.r) + 0.35
 		if a.flat().distance_squared_to(Vector2(float(bush.x), float(bush.z))) <= br * br:
 			return true
@@ -1836,14 +1876,16 @@ func _fire_bolt(a: Runner, dir: Vector2) -> bool:
 				best_dot = dot
 				assisted = to_rival
 		aim_dir = assisted
-	bolts.append({
-		"pos": a.pos + Vector3(aim_dir.x * 0.9, 1.15, aim_dir.y * 0.9),
-		"vel": aim_dir * BOLT_SPEED,
-		"rise": _bolt_rise(a, aim_dir),
-		"side": a.side,
-		"owner_id": a.id,
-		"life": BOLT_LIFE,
-	})
+	var muzzle := a.pos + Vector3(aim_dir.x * 0.9, 1.15, aim_dir.y * 0.9)
+	if cover.blocks.is_empty() or cover.intercept(a.pos + Vector3.UP * 1.15, muzzle, 0.15).is_empty():
+		bolts.append({
+			"pos": muzzle,
+			"vel": aim_dir * BOLT_SPEED,
+			"rise": _bolt_rise(a, aim_dir),
+			"side": a.side,
+			"owner_id": a.id,
+			"life": BOLT_LIFE,
+		})
 	cue.emit("bolt", "", a)
 	return true
 
@@ -1922,8 +1964,11 @@ func _update_bolts(dt: float) -> void:
 		var vel: Vector2 = b.vel
 		var pos: Vector3 = b.pos
 		var next_pos := pos + Vector3(vel.x * dt, float(b.get("rise", 0.0)) * dt, vel.y * dt)
+		if not cover.blocks.is_empty() and not cover.intercept(pos, next_pos, 0.15).is_empty():
+			bolts.remove_at(i)
+			continue
 		var blocked := false
-		for blk in blocks_at(next_pos.x, next_pos.z):
+		for blk in track.blocks_at(next_pos.x, next_pos.z):
 			if float(blk.h) < 1.5 or next_pos.y > float(blk.y) + float(blk.h):
 				continue
 			if absf(next_pos.x - float(blk.x)) < float(blk.w) * 0.5 + 0.15 and absf(next_pos.z - float(blk.z)) < float(blk.d) * 0.5 + 0.15:
@@ -1940,7 +1985,7 @@ func _update_bolts(dt: float) -> void:
 				continue
 			if absf(next_pos.y - (rival.pos.y + 1.0)) > 2.2:
 				continue
-			if b_flat.distance_to(rival.flat()) <= BOLT_RADIUS:
+			if b_flat.distance_to(rival.flat()) <= BOLT_RADIUS and not cover.protects(rival, next_pos):
 				hit_rival = rival
 				break
 		if hit_rival != null:
@@ -2493,7 +2538,7 @@ func _duel(a: Runner, dt: float) -> void:
 		if a.windup > 0.0:
 			return
 		var target := runners[a.windup_at]
-		if _can_strike(a, target) and a.flat().distance_to(target.flat()) <= _strike_reach(a) + STRIKE_LUNGE:
+		if _can_strike(a, target) and a.flat().distance_to(target.flat()) <= _strike_reach(a) + STRIKE_LUNGE and _can_hit_from(a, target):
 			_land_blow(a, target)
 		a.stun = maxf(a.stun, 0.45)
 		return
@@ -2505,7 +2550,7 @@ func _duel(a: Runner, dt: float) -> void:
 		var near := a.flat().distance_to(target.flat())
 		# Rear up early for someone running straight in, so they still get the warning.
 		var soon := a.flat().distance_to(target.flat() + target.velocity * warning) if near < 9.0 else INF
-		if minf(near, soon) < _strike_reach(a) + 0.8 and near < best:
+		if minf(near, soon) < _strike_reach(a) + 0.8 and near < best and _can_hit_from(a, target):
 			best = near
 			a.windup = warning
 			a.windup_at = i

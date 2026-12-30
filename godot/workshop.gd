@@ -6,6 +6,7 @@ const Kit = preload("res://actors/kit.gd")
 const Track = preload("res://track.gd")
 const Runner = preload("res://runner.gd")
 const MAX_XP := 14
+const REST_RADIUS := 12
 const REACH := 4.6
 const XP_NEEDED := [0, 0, 0, 6, MAX_XP]
 const METAL := ["", "stone", "stone", "copper", "iron"]
@@ -16,23 +17,24 @@ var materials := {"wood": 0, "stone": 0, "copper": 0, "iron": 0}
 var xp := 0
 var damage := {}
 var last_hit: Dictionary = {}
-# Mouse selection may prefer the canopy over the ground under the cursor.
-# Range and line of sight are still checked at the instant of the swing.
-var pointed_id := -1
 
 func can_craft(m) -> bool:
 	if m.player.knocked_out or m.done or not m.active_encounter.is_empty():
 		return false
 	var z: float = m.player.pos.z
-	return m.explore or m.track.is_safe_camp(z) or distance_to_rest(z) <= 12
+	return m.explore or m.track.is_safe_camp(z) or absf(_rest_offset(z)) <= REST_RADIUS
 
-# There is an Adventure rally point every 100 metres outside a village.
-func distance_to_rest(z: float) -> int:
-	return ceili(absf(z - roundf(z / 100.0) * 100.0))
+# Negative Z leads down the road. A positive offset means the stop is ahead.
+func _rest_offset(z: float) -> float:
+	return z - roundf(z / 100.0) * 100.0
 
 func rest_hint(z: float) -> String:
-	var distance := ceili(100.0 - fposmod(-z, 100.0))
-	return "Follow the road %d m to the next checkpoint. Press C there to craft." % distance
+	var offset := _rest_offset(z)
+	var distance := ceili(absf(offset)) - REST_RADIUS
+	if distance <= 0:
+		return "Press C at a checkpoint to craft."
+	var direction := "back" if offset < 0.0 else "ahead"
+	return "Go %d m %s along the road. Press C when Bag turns to Craft." % [distance, direction]
 
 func recipes(m) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
@@ -49,6 +51,8 @@ func recipes(m) -> Array[Dictionary]:
 			benefit = "Mine in fewer swings"
 		elif key == "armor":
 			benefit = "Block %d hit%s" % [level, "" if level == 1 else "s"]
+			if tier >= 4:
+				benefit = "%d / %d plates left" % [p.armor_plates, tier]
 		list.append({"id": key, "tier": level, "name": "%s %s" % [Kit.ARMOR_TIERS[level].short, key.capitalize()],
 			"cost": price, "xp": XP_NEEDED[level], "maxed": tier >= 4, "detail": benefit})
 	var refill := mini(8, m.QUIVER - p.arrows)
@@ -66,7 +70,7 @@ func craft(m, key: String) -> Dictionary:
 		if recipe.maxed:
 			return {"ok": false, "msg": "Your quiver is full!" if key == "arrows" else "Already at the top tier!"}
 		if xp < recipe.xp:
-			return {"ok": false, "msg": "Gather blocks for %d more crafting XP." % (recipe.xp - xp)}
+			return {"ok": false, "msg": "Gather blocks for %d more Craft XP." % (recipe.xp - xp)}
 		for mat in recipe.cost:
 			var shortfall: int = recipe.cost[mat] - materials[mat]
 			if shortfall > 0:
@@ -85,7 +89,7 @@ func craft(m, key: String) -> Dictionary:
 		for mat in recipe.cost:
 			materials[mat] -= recipe.cost[mat]
 		xp += 2
-		return {"ok": true, "msg": "Made %s!   +2 crafting XP" % recipe.name}
+		return {"ok": true, "msg": "Made %s!   +2 Craft XP" % recipe.name}
 	return {"ok": false, "msg": "Choose a recipe."}
 
 func strength(b: Dictionary) -> int:
@@ -104,7 +108,7 @@ func face(b: Dictionary, pos: Vector3) -> Vector3:
 
 # Check the few cells within arm's reach. In the overhead view a tree top
 # projects onto ground several metres beyond its trunk, so also try the ray.
-func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO) -> Dictionary:
+func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO, pointed_id := -1) -> Dictionary:
 	var p: Runner = m.player
 	if p.knocked_out or p.away_from_ground > 0.0:
 		return {}
@@ -131,7 +135,7 @@ func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO) -> Dic
 						score = -10.0 + gap
 				elif b.id == pointed_id:
 					score = -10.0 + gap
-				if score >= best or (score >= 0.0 and dot < 0.45 and gap > 0.95):
+				if score >= best or (score >= 0.0 and dot < 0.45 and not is_zero_approx(gap)):
 					continue
 				if not m._has_los(at, at + offset):
 					continue
@@ -165,4 +169,4 @@ func collect(m, b: Dictionary) -> void:
 	materials[b.resource] += count
 	xp += 1
 	last_hit = b
-	m.cue.emit("gather", "+%d %s   +1 XP" % [count, b.resource], m.player)
+	m.cue.emit("gather", "+%d %s   +1 Craft XP" % [count, b.resource], m.player)

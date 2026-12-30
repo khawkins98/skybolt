@@ -2,6 +2,7 @@ extends "res://interface.gd"
 const HUD = preload("hud.gd")
 const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
+const LEAVE_ADVENTURE := "Puzzle rewards and discoveries stay. Gear, blocks, Craft XP and unbanked coins reset."
 
 const BOARD := Rect2(94,150,620,350)
 const Tiles = preload("lessons/tiles.gd")
@@ -28,6 +29,8 @@ func _draw():
 		"quit":
 			panel("Leave the match?",660,355)
 			var message := "Your classroom rewards and discoveries are safe. Finish a round to collect its coins."
+			if g.mode == "adventure":
+				message = LEAVE_ADVENTURE
 			if not journal.profile.saved:
 				message = "Progress isn't saving. Keep playing or return to the menu."
 			paragraph(message,435,350,570,98)
@@ -36,7 +39,11 @@ func _draw():
 		"confirm_quit":
 			panel("Quit Skybolt?",660,355)
 			var qmsg := "Your progress is saved. Are you sure you want to close the game?"
-			if g.sim and not g.exploring:
+			if not journal.profile.saved:
+				qmsg = "Progress isn't saving. Closing the game will lose your new progress."
+			elif g.sim and g.mode == "adventure" and not g.frozen_round:
+				qmsg = LEAVE_ADVENTURE
+			elif g.sim and not g.exploring:
 				qmsg = "Your classroom rewards and discoveries are safe, but this round will end. Are you sure you want to quit?"
 			paragraph(qmsg,435,344,570,108)
 			btn("quit_app","Quit game",475,485,214,58,"dark")
@@ -93,6 +100,8 @@ func pause_panel():
 	btn("settings","Settings",729,518,229,59)
 	if g.exploring:
 		btn("collect","Bank coins & finish",482,602,476,65,"teal")
+		if g.mode == "adventure":
+			txt("Finishing clears your gear, blocks and Craft XP.", 458, 676, 524, 40, 21, PALE, BODY)
 	else:
 		btn("quit","Leave match",482,602,476,65,"dark")
 
@@ -185,7 +194,7 @@ func classroom():
 		var max_p: int = int(t_spec.plates)
 		var rim_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else CYAN)
 		slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
-		var status_txt: String = "Netherite Armor MAX!" if a_tier == 4 else ("Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit")
+		var status_txt: String = "Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit"
 		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
 		if a_tier < 4:
 			var adv_forge: bool = g.mode == "adventure"
