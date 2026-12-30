@@ -28,26 +28,26 @@ func _draw():
 		"pause": pause_panel()
 		"quit":
 			panel("Leave the match?",660,355)
-			var message := "Your classroom rewards and discoveries are safe. Finish a round to collect its coins."
+			var message := "Keep puzzle rewards and discoveries. Lose this round’s coins."
 			if g.mode == "adventure":
 				message = LEAVE_ADVENTURE
 			if not journal.profile.saved:
 				message = "Progress isn't saving. Keep playing or return to the menu."
 			paragraph(message,435,350,570,98)
 			btn("home","Leave",475,485,214,58,"dark")
-			btn("close","Keep playing",710,485,260,58,"gold")
+			btn("close","Stay",710,485,260,58,"gold")
 		"confirm_quit":
 			panel("Quit Skybolt?",660,355)
-			var qmsg := "Your progress is saved. Are you sure you want to close the game?"
+			var qmsg := "Progress saved."
 			if not journal.profile.saved:
 				qmsg = "Progress isn't saving. Closing the game will lose your new progress."
 			elif g.sim and g.mode == "adventure" and not g.frozen_round:
 				qmsg = LEAVE_ADVENTURE
-			elif g.sim and not g.exploring:
-				qmsg = "Your classroom rewards and discoveries are safe, but this round will end. Are you sure you want to quit?"
+			elif g.sim and not g.frozen_round:
+				qmsg = "Unbanked coins will be lost. Puzzle rewards and discoveries stay."
 			paragraph(qmsg,435,344,570,108)
-			btn("quit_app","Quit game",475,485,214,58,"dark")
-			btn("close","Keep playing",710,485,260,58,"gold")
+			btn("quit_app","Quit",475,485,214,58,"dark")
+			btn("close","Stay",710,485,260,58,"gold")
 		"finish": results()
 		"classroom": classroom()
 		"stall": stall_panel()
@@ -69,7 +69,7 @@ func _draw():
 	if g.calm > 0.0 and g.state in ["encounter", "stall", "classroom"]:
 		# The screen brightens once it is ready for a click.
 		draw_rect(Rect2(-margin, size), Color(0.02, 0.08, 0.22, 0.62 * minf(1.0, g.calm / 0.35)))
-	if g.danger_flash > 0.0:
+	if g.danger_flash > 0.0 and g.state != "question":
 		var a: float = clampf(g.danger_flash, 0.0, 1.0)
 		draw_rect(Rect2(-margin, size), Color(0.92, 0.06, 0.14, a * 0.24))
 		var edge := Color(1.0, 0.10, 0.18, a * 0.56)
@@ -89,10 +89,14 @@ func _draw():
 
 func pause_panel():
 	panel("Game paused",600,670)
-	btn("resume","Resume",482,190,476,70,"gold",32)
-	btn("classroom","Classroom    E",482,282,476,64,"purple")
+	if not g.sim.active_encounter.is_empty():
+		btn("resume","Resume    E",482,190,476,70,"gold",32)
+		_year_buttons(286)
+	else:
+		btn("resume","Resume",482,190,476,70,"gold",32)
+		btn("classroom","Classroom    E",482,282,476,64,"purple")
 	btn("map","World map    M",482,363,476,59)
-	var view_label := "Switch to " + ("third" if data.first else "first") + " person"
+	var view_label := "Third person" if data.first else "First person"
 	if g.mode == "adventure":
 		view_label = "Zoom out" if g.iso_zoom else "Zoom in"
 	btn("view","V     " + view_label,482,440,476,59)
@@ -107,7 +111,7 @@ func pause_panel():
 
 func options():
 	panel("Settings",735,722)
-	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"Graphics","music":"Music","voice":"Announcer & reading","muted":"Mute all sound","fullscreen":"Full screen"}
+	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"Graphics","music":"Music","voice":"Voice","muted":"Mute all","fullscreen":"Full screen"}
 	var i := 0
 	for k in names:
 		var y = 159+i*58
@@ -140,18 +144,26 @@ func guide():
 		var following: bool = g.mode == "adventure" and g.marked_place >= 0 and pair[0] == "Hold Q"
 		txt("Follow pin" if following else pair[1],x+161,y,223,53,24,WHITE,TITLE,0)
 	var goal: String = spec.controls_goal
-	if g.mode == "adventure" and g.exploring:
-		goal = "Walk anywhere with WASD. Press M and pick a star, then hold Q to follow your pin. Without a pin, Q takes you back to the main road. Pick a blue district to travel there."
+	if g.sim and g.sim.boss_rush:
+		goal = "Run to the Deep Warden, then the Ender Dragon. Solve puzzles to hit the boss and free your friends."
+	elif g.mode == "adventure" and g.exploring:
+		goal = "Pick a star on the map. Hold Q to follow it or return to the road. Visit a district to unlock fast travel."
 	elif g.exploring:
-		goal = "Explore the islands alone. Find star coins and visit every district. Return to any discovered place on the map."
+		goal = "Collect stars and explore. Use the map to revisit districts."
 	paragraph(goal,314,525,812,92,24)
-	var hint := "Gold strips boost speed. Green pads launch you. A book opens the classroom."
-	if g.mode == "adventure":
+	var hint := "Gold speeds you up. Green launches you. Press E for puzzles anywhere."
+	if g.sim and g.sim.boss_rush:
+		hint = "Take your time. You can pick the same subject again."
+	elif g.mode == "adventure":
 		hint = "Hold left-click or F near trees, rocks or houses to mine. Press C to craft."
 	elif g.mode == "flag":
 		hint = "Press B to place cover. Gold strips boost speed and green pads launch you."
 	txt(hint,294,623,852,35,20,PALE,BODY)
-	btn("close","Got it",588,674,264,50,"gold",25)
+	btn("close","OK",588,674,264,50,"gold",25)
+
+func _year_buttons(y: int) -> void:
+	for year in [3,4]:
+		btn("year"+str(year),"Year "+str(year),517+(year-3)*210,y,193,54,"gold" if data.year==year else "dark")
 
 func classroom():
 	panel("Classroom",950,640)
@@ -162,32 +174,38 @@ func classroom():
 		for i in range(1, mini(g.sim.squad, g.sim.runners.size())):
 			if g.sim.runners[i].name in jailed:
 				jailed_ids.append(i)
-	var subtitle: String = ("Game paused. " if g.sim else "") + ("Solve a puzzle to power up & restore +1 heart!" if (g.sim and not g.exploring and g.mode in ["run", "adventure"]) else "Solve a puzzle to power up Blue Team!")
+	var subtitle := "Pick a puzzle. Take your time."
+	if g.sim:
+		subtitle = "Game paused. Take your time."
+		if not g.exploring and g.mode in ["run", "adventure"] and g.sim.player.hp < g.sim.player.max_hp:
+			subtitle = "Game paused. Solve one to heal a heart."
 	if not jailed.is_empty():
-		subtitle = "Game paused. Solve a puzzle to free %s from Sky Jail!" % ", ".join(jailed)
+		subtitle = "Solve one to free %s!" % ", ".join(jailed)
 		txt(subtitle,288,180,864,30,23,GOLD,BODY)
 		var start_x: float = 720.0 - float(jailed_ids.size() - 1) * 26.0
 		for idx in jailed_ids.size():
 			runner_avatar(start_x + idx * 52.0, 236.0, 44.0, jailed_ids[idx], true)
 	else:
 		txt(subtitle,288,193,864,48,28,WHITE,BODY)
-	for year in [3,4]:
-		btn("year"+str(year),"Year "+str(year),517+(year-3)*210,263,193,54,"gold" if data.year==year else "dark")
+	_year_buttons(263)
 	var i = 0
 	for key in journal.POWERS:
 		var x = 288+i*291
 		var color = POWER_COLORS[key]
-		var r = Rect2(x,359,280,230)
+		var r = Rect2(x,338,280,183)
 		var is_hot = interact(key,r)
 		slab(r,BLUE if is_hot else Color("153f86"),25,WHITE if is_hot else color,4)
-		draw_texture_rect_region(SUBJECT_ART,Rect2(x+102,372,76,76),Rect2(float(i)*256.0,0.0,256.0,256.0))
-		txt(journal.SUBJECTS[key],x,450,280,38,32)
-		txt(journal.POWERS[key],x,486,280,28,23,color)
-		txt(["Move faster in dungeons","Block mob hits & grabs","Higher vault & dodge"][i] if g.mode == "adventure" else ["Run faster","Block every hit","Leap over rivals"][i] if g.mode == "run" else ["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
-		slab(Rect2(x+52,544,176,36),NAVY,18)
-		var rest = ceili(data.boosts[key])
-		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,544,176,36,21,color)
+		draw_texture_rect_region(SUBJECT_ART,Rect2(x+107,348,66,66),Rect2(float(i)*256.0,0.0,256.0,256.0))
+		txt(journal.SUBJECTS[key],x,414,280,38,32)
+		txt("Earn %ds of %s" % [journal.SECONDS[key], journal.POWERS[key]],x+7,451,266,32,22,color)
+		var left := ceili(data.boosts[key])
+		var detail: String = ["Run faster","Block hits","Jump higher"][i]
+		txt(("%ds left" % left) if left > 0 else detail,x+7,484,266,27,19,WHITE,BODY)
 		i+=1
+	# Keep the three quick starts adjacent in keyboard order.
+	var browse := ["Maths topics", "Reading & spelling", "Science topics"]
+	for n in browse.size():
+		btn("browse_" + journal.POWERS.keys()[n], browse[n], 288+n*291, 535, 280, 50, "dark", 22)
 	if g.sim and not g.exploring and g.mode in ["run", "adventure"]:
 		var a_tier: int = clampi(int(g.sim.player.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
@@ -209,9 +227,9 @@ func classroom():
 		if g.encounter_banner != "":
 			slab(Rect2(288, 594, 864, 30), Color("4a2e00eb"), 10, GOLD, 2)
 			txt(g.encounter_banner, 300, 594, 840, 30, 17, GOLD, BODY)
-		btn("close", g.return_label(), 852, 628, 300, 58, "dark")
+		btn("close", "Back", 852, 628, 300, 58, "dark")
 	else:
-		btn("close",g.return_label(),546,628,348,58,"dark")
+		btn("close","Back",546,628,348,58,"dark")
 
 func stall_panel() -> void:
 	if not g.sim or g.sim.active_stall.is_empty():
@@ -227,7 +245,7 @@ func stall_panel() -> void:
 		slab(Rect2(256, 186, 224, 44), NAVY, 16, GOLD, 2)
 		sprite(3, 258, 186, 42)
 		txt("Run Gold: %d" % gold, 300, 186, 170, 44, 21, GOLD, TITLE, 0)
-		txt("Upgrade gear with Gold or solve 1 puzzle for a Free Forge!", 496, 186, 688, 44, 20, PALE, BODY, 0)
+		txt("Pay with Gold or solve a puzzle.", 496, 186, 688, 44, 20, PALE, BODY, 0)
 		var bs_defs: Array[Dictionary] = [
 			{"id": "armor", "title": "Armor", "tier": clampi(int(p.armor_tier), 0, 4), "names": armor_names, "color": Color("ff9f43"), "desc": "Blocks zombie hits & grabs"},
 			{"id": "sword", "title": "Sword", "tier": clampi(int(p.sword_tier), 0, 4), "names": tool_names, "color": CYAN, "desc": "Hits harder and reaches further"},
@@ -251,15 +269,15 @@ func stall_panel() -> void:
 			if tier < 4:
 				var price: int = int(g.sim.blacksmith_price(str(item.id)))
 				btn("buy_bs_" + str(item.id), "Forge • %d Gold" % price, cx + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
-				btn("quiz_bs_" + str(item.id), "Free Forge (1 Puzzle)", cx + 18, cy + 264, 260, 54, "purple", 19)
+				btn("quiz_bs_" + str(item.id), "Solve to forge", cx + 18, cy + 264, 260, 54, "purple", 19)
 			else:
 				slab(Rect2(cx + 28, cy + 224, 240, 62), Color("3c1d59"), 16, Color("ff6b2b"), 3)
 				txt("MAX TIER", cx + 28, cy + 224, 240, 62, 26, GOLD)
 		if g.encounter_banner != "":
 			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
 			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
-		btn("craft", "Craft with blocks", 389, 648, 320, 56, "teal", 24)
-		btn("close_stall", "Back to village", 731, 648, 320, 56, "dark", 24)
+		btn("craft", "Craft", 389, 648, 320, 56, "teal", 24)
+		btn("close_stall", "Back", 731, 648, 320, 56, "dark", 24)
 	elif kind == "trader":
 		panel(str(stall.get("name", "Arrow Trader")), 1020, 650, "close_stall")
 		var arrows: int = p.arrows
@@ -285,7 +303,7 @@ func stall_panel() -> void:
 		if arrows < quiver:
 			var price: int = int(g.sim.trader_price("arrows"))
 			btn("buy_tr_arrows", "10 Arrows • %d Gold" % price, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
-			btn("quiz_tr_arrows", "Free Arrows (1 Puzzle)", cx0 + 18, cy + 264, 260, 54, "teal", 20)
+			btn("quiz_tr_arrows", "Solve for arrows", cx0 + 18, cy + 264, 260, 54, "teal", 20)
 		else:
 			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
 			txt("QUIVER FULL", cx0 + 28, cy + 224, 240, 62, 22, GREEN)
@@ -315,7 +333,7 @@ func stall_panel() -> void:
 		if g.encounter_banner != "":
 			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
 			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
-		btn("close_stall", "Back to village", 546, 648, 348, 56, "dark", 24)
+		btn("close_stall", "Back", 546, 648, 348, 56, "dark", 24)
 	else:
 		var camp: int = int(stall.get("camp", maxi(0, g.track.camp_index(p.pos.z))))
 		var tips: Array[String] = [
@@ -334,13 +352,13 @@ func stall_panel() -> void:
 			slab(Rect2(304, 464, 832, 44), Color("0a3f4a"), 14, CYAN, 2)
 			txt(g.encounter_banner, 318, 464, 804, 44, 20, GOLD, BODY)
 		if not riddle_done:
-			btn("quiz_scout_riddle", "Scout Riddle (+25 Gold)", 330, 528, 370, 58, "gold", 23)
-			btn("close_stall", "Back to village", 720, 528, 360, 58, "dark", 23)
+			btn("quiz_scout_riddle", "Riddle • +25 Gold", 330, 528, 370, 58, "gold", 23)
+			btn("close_stall", "Back", 720, 528, 360, 58, "dark", 23)
 		else:
 			if g.encounter_banner == "":
 				slab(Rect2(330, 598, 780, 38), Color("124c38"), 12, GREEN, 2)
-				txt("Scout Riddle complete! (+25 Gold earned)", 344, 598, 752, 38, 19, GREEN, BODY)
-			btn("close_stall", "Back to village", 546, 528, 348, 58, "gold", 23)
+				txt("Riddle solved! +25 Gold", 344, 598, 752, 38, 19, GREEN, BODY)
+			btn("close_stall", "Back", 546, 528, 348, 58, "gold", 23)
 
 func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 	if not g.sim:
@@ -366,7 +384,7 @@ func encounter_panel() -> void:
 	var title: String = enc.get("name", "Challenge")
 	var kind: String = enc.get("kind", "barrier")
 	if kind == "checkpoint_rally":
-		title = "Regroup & Push On!"
+		title = "Regroup"
 	panel(title, 960, 704, "")
 	if kind == "boss":
 		var hp: int = enc.hp
@@ -374,8 +392,13 @@ func encounter_panel() -> void:
 		txt("Boss HP   %d / %d" % [hp, max_hp], 288, 158, 290, 36, 25, Color("ff7ef8"), TITLE, 0)
 		progress(float(hp) / float(max_hp), 580, 162, 568, 28, Color("ff3af2"))
 	else:
-		var sub := "Break the barrier with one puzzle!" if kind == "barrier" else ("Solve 1 puzzle to rally ~100 m back with all your gear!" if kind == "checkpoint_rally" else ("Free the whole squad with one puzzle!" if kind == "rescue" else "Break out of Sky Jail and blast zombies away!"))
-		txt(sub, 288, 158, 864, 36, 24 if kind == "checkpoint_rally" else 25, CYAN, BODY)
+		var goal: String = {
+			"barrier": "Solve one to open the gate.",
+			"checkpoint_rally": "Return to the checkpoint with your gear.",
+			"rescue": "Solve one to free your team.",
+			"jailbreak": "Solve one to escape Sky Jail.",
+		}.get(kind, "Pick a puzzle.")
+		txt(goal, 288, 158, 864, 36, 25, CYAN, BODY)
 	_squad_strip(288, 198, 864, 64)
 	if g.encounter_banner != "":
 		paragraph(g.encounter_banner, 288, 268, 864, 52, 23, GOLD)
@@ -388,14 +411,12 @@ func encounter_panel() -> void:
 		slab(r, BLUE if is_hot else Color("153f86"), 25, WHITE if is_hot else color, 4)
 		draw_texture_rect_region(SUBJECT_ART, Rect2(x + 102, 344, 76, 76), Rect2(float(i) * 256.0, 0.0, 256.0, 256.0))
 		txt(journal.SUBJECTS[key], x, 424, 280, 38, 32)
-		txt(journal.POWERS[key], x, 460, 280, 28, 23, color)
-		var note: String = "Strike boss + free mate" if kind == "boss" else ("Rally ~100 m back + full hearts" if kind == "checkpoint_rally" else ("Open gate + full hearts" if kind == "barrier" else "Break free + blast"))
-		txt(note, x + 10, 490, 260, 28, 18 if kind == "checkpoint_rally" else 19, WHITE, BODY)
-		slab(Rect2(x + 48, 522, 184, 34), NAVY, 17)
-		txt("Untimed puzzle", x + 48, 522, 184, 34, 18, PALE, BODY)
+		txt("Hit the boss" if kind == "boss" else "Solve one", x, 480, 280, 36, 24, color)
 		i += 1
-	var hint_text := "Wrong choices send a standing teammate to Sky Jail — use Hint & Example to free them!" if kind == "boss" else ("Keep all your gold and gear! Use Hint and Example anytime." if kind == "checkpoint_rally" else "Take your time. Hints, examples and Read together are ready.")
-	txt(hint_text, 270, 576, 900, 36, 20, PALE, BODY)
+	var hint := "No timer. Hints are free."
+	if kind == "boss":
+		hint = "No timer. Pick the same subject as often as you like."
+	txt(hint, 270, 576, 900, 36, 22, PALE, BODY)
 	btn("pause", "Pause", 546, 626, 348, 56, "dark")
 
 func drop_zone() -> Rect2:
@@ -409,8 +430,10 @@ func quiz_prize() -> String:
 		"boss":
 			var jailed: Array[String] = g.sim.jailed_names()
 			if jailed.is_empty():
-				return "Strike Boss"
-			return "Strike + free %s" % (jailed[0] if jailed.size() < 3 else "all")
+				return "Hit the boss"
+			if jailed.size()>1 and g.sim.active_encounter.hp==1:
+				return "Hit to free everyone"
+			return "Hit to free %s" % jailed[0]
 		"barrier": return "Unlock Gate"
 		"rescue": return "Free Squad!"
 		"jailbreak": return "Break Free!"
@@ -418,7 +441,7 @@ func quiz_prize() -> String:
 		"blacksmith": return "Free Forge!"
 		"trader": return "Free Arrows!"
 		"scout_riddle": return "+25 Gold!"
-	return "%s  +%ds" % [journal.POWERS[journal.power], journal.SECONDS[journal.power]]
+	return "Earn %ds of %s" % [journal.SECONDS[journal.power], journal.POWERS[journal.power]]
 
 ## One button offers the hint first and then the worked example.
 func next_help() -> String:
@@ -439,7 +462,7 @@ func quiz():
 	var enc: Dictionary = {}
 	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and g.sim:
 		enc = g.sim.active_encounter
-	panel(q.subject if enc.is_empty() else quiz_prize(),1340,762)
+	panel("Year %d %s" % [q.year,q.subject] if enc.is_empty() else quiz_prize(),1340,762)
 	if enc.is_empty():
 		txt(quiz_prize(),1000,40,296,56,28,POWER_COLORS[j.power],TITLE,2)
 	else:
@@ -522,47 +545,72 @@ func _tile_answers() -> void:
 		txt(i+1,r.position.x+11,r.position.y+9,30,28,19)
 		txt(journal.answer_text(i),r.position.x+15,r.position.y+6,150,115,55,NAVY,BODY,1,false)
 	if task.preview>=0:
-		btn("check_word","Check word",813,500,466,76,"gold",31)
+		btn("check_word","Check",813,500,466,76,"gold",31)
 	else:
-		txt("Try a tile in the yellow box",755,500,584,76,28,PALE,BODY)
+		txt("Pick a tile",755,500,584,76,28,PALE,BODY)
+
+## The photo plays the target. The lower row plays the learner's own word.
+func _tile_listen(id: String, label: String, row: Rect2, button: Rect2) -> void:
+	var hot: bool = interact(id,row)
+	slab(button,CYAN if hot else Color("077875"),20,NAVY,3)
+	var ink := NAVY if hot else WHITE
+	speaker(button.position.x+29,button.get_center().y,ink)
+	txt(label,button.position.x+50,button.position.y,button.size.x-65,button.size.y,22,ink,TITLE,1,not hot)
 
 func _picture(audible: bool) -> void:
 	var q = journal.question
-	var tiles: bool = journal.is_tiles()
-	var id := picture_action()
-	var works: bool = audible or not tiles
-	var hot: bool = works and interact(id,BOARD.grow_side(SIDE_BOTTOM,30))
-	if hot:
-		slab(BOARD.grow(5),CYAN,27)
 	slab(BOARD,Color("fffefa"),22)
 	draw_set_transform(margin+BOARD.position)
-	if tiles:
-		Tiles.render(self,journal)
-	else:
-		MODELS[q.subject].render(self,q,journal.task.step)
-	draw_set_transform(margin)
-	if not works:
+	if journal.is_tiles():
+		Tiles.render(self,journal,audible)
+		draw_set_transform(margin)
+		if audible:
+			var id := picture_action()
+			_tile_listen(id,"Sound out picture" if id=="sound_out" else "Hear picture",
+				Rect2(113,162,582,178),Rect2(436,219,245,62))
+			if journal.task.preview>=0:
+				_tile_listen("hear_preview","Hear my word",Rect2(113,352,582,146),Rect2(436,443,245,49))
 		return
-	# A tab on the picture's edge names what clicking it does.
-	var label: String = {"sound_out":"Sound it out","hear_word":"Hear the word"}.get(id,"")
-	if label == "":
-		label = MODELS[q.subject].action_label(q,journal.task.step)
+	var model = MODELS[q.subject]
+	var cards: bool = MODELS.Science.has_animal_choices(q)
+	if cards:
+		model.render(self,q,journal.task.step,journal.task.order)
+	else:
+		model.render(self,q,journal.task.step)
+	draw_set_transform(margin)
+	var label: String = model.action_label(q,journal.task.step)
 	var w := TITLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+76.0
 	var tab := Rect2(BOARD.get_center().x-w*0.5,BOARD.end.y-13,w,43)
+	# Sorting cards submit an answer. Keep the experiment on its own tab.
+	var hot: bool = interact("model",tab if cards else BOARD.grow_side(SIDE_BOTTOM,30))
+	if cards:
+		_animal_choices()
+	elif hot:
+		slab(BOARD.grow(3),Color.TRANSPARENT,25,CYAN,5)
 	slab(tab,CYAN if hot else Color("077875"),21,NAVY,3)
 	var ink := NAVY if hot else WHITE
-	if tiles:
-		speaker(tab.position.x+30,tab.get_center().y,ink)
-	else:
-		draw_colored_polygon(PackedVector2Array([tab.position+Vector2(22,12),tab.position+Vector2(22,31),tab.position+Vector2(38,21.5)]),ink)
+	draw_colored_polygon(PackedVector2Array([tab.position+Vector2(22,12),tab.position+Vector2(22,31),tab.position+Vector2(38,21.5)]),ink)
 	txt(label,tab.position.x+48,tab.position.y,w-62,41,22,ink,TITLE,1,not hot)
+
+func _animal_choices() -> void:
+	for i in 3:
+		var r: Rect2 = MODELS.Science.animal_card(i,3)
+		r.position += BOARD.position
+		var missed: bool = i in journal.task.missed
+		if missed:
+			slab(r,Color("61779966"),19)
+		elif interact("answer_picture"+str(i),r):
+			slab(r,Color.TRANSPARENT,19,BLUE,4)
+		var badge := Rect2(r.position+Vector2(6,5),Vector2(32,32))
+		slab(badge,OCEAN if missed else BLUE,9)
+		txt(i+1,badge.position.x,badge.position.y,32,32,21)
 
 func _help(audible: bool) -> void:
 	var clue: String = journal.clue()
 	btn("help",next_help(),94,640,226,76,"gold",32)
 	if clue == "":
 		return
-	# An example uses other words or numbers, so say which one this is.
+	# Keep printed and spoken help tied to the same step.
 	clue = journal.task.show + ": " + clue
 	var r := Rect2(346,622,1000,112)
 	if audible:
@@ -571,68 +619,77 @@ func _help(audible: bool) -> void:
 		slab(r,NAVY,18)
 		paragraph(clue,r.position.x+18,r.position.y+5,r.size.x-36,r.size.y-10,28,Color("fff3a7"))
 
+# Keep the bank and saved history stable while using shorter classroom labels.
+const TOPIC_LABELS := {
+	"Finding clues": "Reading • Find clues",
+	"Following evidence": "Reading • Find clues",
+	"Sound tiles": "Spelling • Sounds",
+	"Reading feelings": "Reading • Feelings",
+	"Event order": "Story order",
+	"Words in context": "Word meanings",
+	"Meanings in context": "Word meanings",
+	"Build arrays": "Rows and columns",
+	"Same amount": "Fractions • Same amount",
+	"Adding and taking away": "Add and subtract",
+}
+
 func topic_list():
-	panel("Choose a topic",856,705)
-	btn("topic-1","Auto   /   Mix practice and review",369,173,702,56,"gold")
+	panel("Year %d %s" % [data.year, journal.SUBJECTS[journal.power]],856,705)
+	btn("topic-1","Mixed practice",369,173,702,56,"gold")
 	var count: int = journal.topics.size()
-	if count > 12:
-		var cols := 3
-		var rows := ceili(float(count) / cols)
-		var gap_x := 15
-		var btn_w := int((768 - gap_x * (cols - 1)) / float(cols))
-		var row_pitch := mini(66, int(400.0 / maxi(rows, 1)))
-		var btn_h := mini(54, row_pitch - 10)
-		for i in count:
-			btn("topic"+str(i),journal.topics[i],336+(btn_w+gap_x)*(i%cols),250+row_pitch*floori(i/float(cols)),btn_w,btn_h,"blue",22)
-	else:
-		for i in count:
-			btn("topic"+str(i),journal.topics[i],351+378*(i%2),250+66*floori(i/2.0),357,54,"blue",25)
-	var note := "Auto revisits questions that needed help."
+	var cols := 3 if count > 12 else 2
+	var rows := ceili(float(count) / cols)
+	var gap := 15 if cols == 3 else 21
+	var width := int((768 - gap * (cols - 1)) / float(cols)) if cols == 3 else 357
+	var pitch := mini(66, int(400.0 / maxi(rows, 1)))
+	var origin := 336 if cols == 3 else 351
+	for i in count:
+		var topic: String = journal.topics[i]
+		var label: String = TOPIC_LABELS.get(topic, topic)
+		var x := origin + (width + gap) * (i % cols)
+		var y := 250 + pitch * floori(i / float(cols))
+		btn("topic"+str(i),label,x,y,width,mini(54,pitch-10),"blue",22 if cols == 3 else 25)
+	var note := "Mixed practice brings back tricky questions."
 	if data.year==4 and journal.power=="speed":
-		note = "Percentages are a bonus. Auto skips them."
+		note = "Mixed practice skips bonus percentages."
 	txt(note,336,654,768,36,22,PALE,BODY)
-	btn("subjects","Change subject",585,697,270,46,"dark",22)
+	if g.topics_from_classroom:
+		btn("close","Back",585,697,270,46,"dark",22)
+	else:
+		btn("subjects","Subjects",585,697,270,46,"dark",22)
 
 func earned():
 	var j = journal
 	var q = j.question
 	var rescued: String = g.freed_mate_name
 	var forged: String = g.forged_armor_name
-	var healed_racer: bool = g.sim != null and not g.exploring and g.mode == "run" and g.healed
-	var show_adv_tip: bool = g.sim != null and not g.exploring and g.mode == "adventure"
-	var extras := int(rescued != "") + int(forged != "") + int(show_adv_tip)
+	var healed: bool = g.sim != null and not g.exploring and g.mode in ["run", "adventure"] and g.healed
+	var extras := int(rescued != "") + int(forged != "")
 	var panel_h := 570 + extras * 46
-	panel("Boost ready!" if g.sim and g.mode == "run" else "Team boost ready!",828,panel_h)
+	panel("Team boost ready!" if g.sim and not g.exploring and g.mode != "run" else "Boost ready!",828,panel_h)
 	txt(j.POWERS[j.power]+"    +"+str(j.SECONDS[j.power])+"s",352,245,736,52,43,POWER_COLORS[j.power])
 	slab(Rect2(357,321,726,161),NAVY,22)
 	txt(q.get("target",q.choices[int(q.correct)]),388,328,665,53,29,GOLD)
 	paragraph(q.why,382,389,676,81,25)
 	sprite(3,384,499,48)
-	txt("+5 coins  •  +20 XP  •  +1 token" + ("  •  +1 heart" if healed_racer else ""),438,501,616,50,26,GOLD)
+	txt("+5 coins  •  +20 XP  •  +1 token" + ("  •  +1 heart" if healed else ""),438,501,616,50,26,GOLD)
 	var strip_y := 551
 	var btn_y := 584
 	if rescued != "":
 		slab(Rect2(357,strip_y,726,40),Color("15494a"),14,CYAN,2)
-		txt("Freed %s from Sky Jail! (+5 bonus coins)" % rescued,369,strip_y,702,40,22,CYAN)
+		txt("%s freed! +5 coins" % rescued,369,strip_y,702,40,22,CYAN)
 		strip_y += 46
 		btn_y += 46
 	if forged != "":
 		var is_neth := forged == "Netherite Armor"
 		slab(Rect2(357,strip_y,726,40),Color("351d4a") if is_neth else Color("173a6e"),14,Color("ff6b2b") if is_neth else GOLD,2)
-		txt("Upgraded to %s!" % forged,369,strip_y,702,40,22,Color("ff9f66") if is_neth else GOLD)
+		txt("%s ready!" % forged,369,strip_y,702,40,22,Color("ff9f66") if is_neth else GOLD)
 		strip_y += 46
 		btn_y += 46
-	if show_adv_tip:
-		var tips: Array[String] = [
-			"Tip: Press R to shoot monsters from far away.",
-			"Tip: Visit stalls in every safe village camp.",
-			"Tip: Treasure Trails hide extra chests & Run Gold.",
-		]
-		slab(Rect2(357,strip_y,726,40),Color("0f4438"),14,GREEN,2)
-		txt(("+1 Heart restored! " if g.healed else "") + tips[int(data.solved) % tips.size()],369,strip_y,702,40,19,GREEN,BODY)
-		btn_y += 46
-	btn("another","One more",380,btn_y,295,60)
-	btn("close",g.return_label(),697,btn_y,365,60,"gold")
+	btn("another","One more",357,btn_y,230,60)
+	btn("topics","Topics",605,btn_y,230,60)
+	var destination: String = {"play":"Resume", "pause":"Pause", "lobby":"Lobby"}.get(g.return_page, "Back")
+	btn("close",destination,853,btn_y,230,60,"gold")
 
 func counted(amount: int, noun: String) -> String:
 	return "%d %s%s" % [amount,noun,"" if amount==1 else "s"]
@@ -666,16 +723,16 @@ func locker():
 		slab(r,BLUE if hot else NAVY,16,GOLD if i==data.scarf else NAVY,3)
 		slab(Rect2(x+19,348,147,18),[GOLD,GREEN,Color("ff50ad"),Color("aa62ff")][i],7)
 		txt(["Sun","Lime","Berry","Grape"][i] if can else str(thresholds[i])+" coins",x,370,185,30,21)
-	txt("Pick a robot skin and unlock scarf colours with coins.",299,414,842,30,19,PALE,BODY)
+	txt("Collect coins to unlock scarves.",299,414,842,30,19,PALE,BODY)
 	txt("Recently solved",293,450,854,36,29)
 	if data.history.is_empty():
-		txt("Visit the classroom to start your practice log.",291,522,858,50,23,PALE,BODY)
+		txt("Solve a puzzle to see it here.",291,522,858,50,23,PALE,BODY)
 	for i in mini(4,data.history.size()):
 		var h = data.history[-1-i]
 		var y = 494+i*42
 		slab(Rect2(311,y,818,36),NAVY,11)
 		txt("Y%d  %s"%[h.year,h.subject],330,y,210,36,21,PALE,BODY,0)
-		txt(h.topic,549,y,358,36,21,WHITE,BODY,0)
+		txt(TOPIC_LABELS.get(h.topic,h.topic),549,y,358,36,21,WHITE,BODY,0)
 		var method: String = {"Solo":"First try","Model":"With picture","Example":"With example","Hint":"With hint","Retry":"After a retry"}.get(h.support,h.support)
 		txt(method,906,y,194,36,21,GOLD,BODY,2)
 	txt("Which clue helped you work it out?",299,688,495,46,21,PALE,BODY,0)
@@ -756,7 +813,7 @@ func outfit_store() -> void:
 		btn("reset_preview", "Reset", 408, 664, 116, 58, "dark", 20)
 	else:
 		slab(Rect2(88, 664, 436, 58), Color("0e4b4d"), 16, CYAN, 2)
-		txt("Wearing this look! Click any item to try it on.", 98, 664, 416, 58, 18, WHITE, BODY)
+		txt("Pick an item to try it on.", 98, 664, 416, 58, 18, WHITE, BODY)
 	if g.store_member == 0:
 		txt("Suit: %s  ·  Hat: %s  ·  Back: %s" % [o_short, h_short, c_short], 88, 730, 436, 26, 16, PALE, BODY)
 	# Right column: 4 category tabs.
@@ -853,69 +910,64 @@ func outfit_store() -> void:
 				slab(pill, Color("1663dd") if can_buy else Color("0d1f42"), 12, GOLD if can_buy else Color("334c75"), 2 if can_buy else 1)
 				_draw_token_gem(pill.position.x + 26.0, pill.position.y + 18.0, 9.0)
 				txt("%d %s" % [cost, "token" if cost == 1 else "tokens"], pill.position.x + 38.0, pill.position.y, pill.size.x - 44.0, pill.size.y, 17, GOLD if can_buy else Color("7e97bd"))
-	txt("Click any item or Full Set to try it on live  •  +1 token/puzzle  •  +2/round or boss", 550, 730, 802, 26, 17, PALE, BODY)
+	txt("Earn tokens from puzzles, rounds and bosses.", 550, 730, 802, 26, 17, PALE, BODY)
 
 func region_map():
 	var live = g.sim != null
 	if live and g.mode == "adventure":
 		AdventureMap.render(self)
 		return
-	panel("World "+str(data.route)+("    /    Map" if live else "    /    Choose your route"),1090,744)
+	panel("World %d    •    %s" % [data.route, "Map" if live else "Preview"],1090,744)
 	var n = g.track.zones.size()
-	var caption: String = Mode.of(g.mode).map_caption
-	txt(caption+"      •      %d districts      •      %d discovered" % [n,g.travel_seen.size()],220,143,1000,45,27,PALE)
-	if live and g.exploring:
-		txt("Choose a blue district to travel. 01 takes you to the start.",210,198,1020,40,23,WHITE,BODY)
-	elif live:
-		txt("The round is paused. Free roam lets you travel between discoveries.",210,198,1020,40,22,WHITE,BODY)
+	var spec := Mode.of(g.mode)
+	var caption := "%s    •    %s" % [spec.title, spec.map_caption]
+	if live and g.sim.boss_rush:
+		caption = "Boss Battle    •    " + ("Ender Dragon" if g.sim.defeated_bosses.has("warden") else "Deep Warden")
+	txt("%s    •    %d/%d visited" % [caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
+	var hint_color := GREEN if g.map_hint_zone >= 0 else WHITE
+	# Keep Back and Play before the district list in keyboard focus order.
+	if live:
+		txt(AdventureMap.directions(g),210,198,1020,40,23,hint_color,BODY)
+		btn("resume","Back",539,662,362,65,"gold",28)
 	else:
 		btn("roll","New world",230,204,211,54)
 		btn("expedition",("Free roam    ON" if g.exploring else "Free roam    OFF"),457,204,253,54,"teal" if g.exploring else "dark")
 		slab(Rect2(732,205,329,56),NAVY,15)
-		txt("Type a world number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
+		txt("World number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
 		btn("apply","Load",1078,204,132,54,"blue",24)
+		txt(AdventureMap.directions(g),229,665,570,59,24,hint_color,BODY,0)
+		btn("play","Explore" if g.exploring else "Play",818,660,384,63,"gold",28)
 	var show_ctf_map: bool = live and g.mode == "flag" and g.map_view != null
 	if show_ctf_map:
 		slab(Rect2(227, 272, 360, 360), NAVY, 18, CYAN, 3)
 		draw_texture_rect(g.map_view.get_texture(), Rect2(233, 278, 348, 348), false)
-		txt("Live Arena Overview", 227, 636, 360, 26, 18, PALE, BODY)
-		for i: int in n:
-			var zone = g.track.zones[i]
-			var rx: int = 612
-			var ry: int = 284 + i * 116
-			var rw := 598
-			var rh := 100
-			var active = live and i == g.active_zone
-			var visited = g.travel_seen.has(zone.name)
-			var rect = Rect2(rx, ry, rw, rh)
-			var hot = live and g.exploring and visited and interact("warp" + str(i), rect)
-			slab(rect, BLUE if hot else OCEAN if visited else NAVY, 15, GOLD if active else CYAN, 3 if active or visited else 0)
-			var dot_col: Color = BLUE if i == 0 else (RED if i == n - 1 else REGION_COLORS.get(zone.kind, CYAN))
-			draw_circle(Vector2(rx + 36, ry + rh * 0.5), 14, dot_col)
-			var side_tag := "  •  Blue Base" if i == 0 else ("  •  Red Base" if i == n - 1 else "  •  Mid-field")
-			txt(("%02d    " % (i + 1)) + zone.name + side_tag, rx + 66, ry, rw - 82, rh, 26, WHITE, TITLE, 0)
-	else:
-		var rows = ceili(n/3.0) if n>8 else ceili(n/2.0)
-		var cols = 3 if n>8 else 2
-		var cw = int(994/cols)
-		var ch = int(354/rows)
-		for i in n:
-			var zone = g.track.zones[i]
-			var x = 227+i%cols*cw
-			var y = 283+floori(float(i)/cols)*ch
-			var active = live and i==g.active_zone
-			var visited = g.travel_seen.has(zone.name)
-			var rect = Rect2(x,y,cw-10,ch-10)
-			var hot = live and g.exploring and visited and interact("warp"+str(i),rect)
-			slab(rect,BLUE if hot else OCEAN if visited else NAVY,13,GOLD if active else CYAN,3 if active or visited else 0)
-			var dot_col: Color = (BLUE if i == 0 else (RED if i == n - 1 else REGION_COLORS.get(zone.kind, CYAN))) if g.mode == "flag" else REGION_COLORS.get(zone.kind, CYAN)
-			draw_circle(Vector2(x+28,y+(ch-10)*0.5),12,dot_col)
-			txt(("%02d    "%(i+1))+zone.name,x+54,y,cw-77,ch-10,23 if n>8 else 26,WHITE,TITLE,0)
-	if live:
-		btn("resume",g.return_label(),539,662,362,65,"gold",28)
-	else:
-		txt("No rivals, zombies or timer." if g.exploring else "Play with your team.",229,665,540,59,24,WHITE,BODY,0)
-		btn("play","Explore" if g.exploring else "Play this world",818,660,384,63,"gold",28)
+		txt("Arena", 227, 636, 360, 26, 18, PALE, BODY)
+	var cols := 3 if n > 8 else 2
+	var cw := int(994 / cols)
+	var ch := int(354 / ceili(float(n) / cols))
+	for i in n:
+		var zone = g.track.zones[i]
+		var rect := Rect2(227 + i % cols * cw, 283 + floori(float(i) / cols) * ch, cw - 10, ch - 10)
+		if show_ctf_map:
+			rect = Rect2(612, 284 + i * 116, 598, 100)
+		var active: bool = live and i == g.active_zone
+		var visited: bool = g.travel_seen.has(zone.name)
+		var picked: bool = i == g.map_hint_zone
+		var hot: bool = interact(AdventureMap.district_action(g, i), rect)
+		var border := GREEN if picked else GOLD if active else CYAN
+		slab(rect, BLUE if hot else OCEAN if visited else NAVY, 13, border, 3 if active or visited or picked or hot else 0)
+		var dot_col: Color = REGION_COLORS.get(zone.kind, CYAN)
+		if g.mode == "flag" and (i == 0 or i == n - 1):
+			dot_col = BLUE if i == 0 else RED
+		draw_circle(Vector2(rect.position.x + 28, rect.get_center().y), 12, dot_col)
+		var label := "%02d   %s" % [i + 1, zone.name]
+		if show_ctf_map:
+			label += ["  •  Blue Base", "  •  Midfield", "  •  Red Base"][i]
+		var width := rect.size.x - 68
+		if live and g.exploring:
+			width -= 70
+			AdventureMap.travel_badge(self, Vector2(rect.end.x - 44, rect.get_center().y), visited)
+		txt(label, rect.position.x + 50, rect.position.y, width, rect.size.y, 23 if n > 8 else 26, WHITE, TITLE, 0)
 
 func results():
 	var m = g.sim
@@ -954,10 +1006,13 @@ func results():
 			stats = "Both bosses beaten!" if m.boss_rush else "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
 	txt(stats,349,240,742,60,37,GOLD)
 	paragraph(line,373,306,694,83,27)
-	var gain_line := "+%s     •     %s" % [counted(g.reward,"coin"),counted(g.practice_count,"puzzle")]
+	var gain_line := "+%s" % counted(g.reward,"coin")
+	if g.practice_count > 0:
+		gain_line += "     •     %s this round" % counted(g.practice_count,"puzzle")
 	if g.round_tokens > 0:
 		gain_line += "     •     +%s" % counted(g.round_tokens,"token")
 	txt(gain_line,330,410,780,55,30,GREEN)
-	txt("Which shortcut or clue helped most?",360,482,720,52,22,PALE,BODY)
+	var balance := "Bank   %s   •   %s" % [counted(data.coins, "coin"), counted(data.tokens, "token")]
+	txt(balance if journal.profile.saved else "Progress isn’t saving",360,482,720,52,24,PALE,BODY)
 	btn("home","Lobby",384,570,283,66)
-	btn("play","Play again",689,570,369,66,"gold")
+	btn("boss_battle" if m.boss_rush else "play","Play again",689,570,369,66,"gold")

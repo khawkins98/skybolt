@@ -69,9 +69,14 @@ static func render(u):
 				target.z = -minf(track.race_length,(m.checkpoint+1)*track.checkpoint_spacing)
 				goal = "Next checkpoint" if m.checkpoint<17 else "Finish line!"
 				u.slab(Rect2(513,22,414,62),INK,20)
-				u.sprite(1,519,26,54)
-				u.progress(-position.z/track.race_length,585,43,222,21,u.GREEN)
-				u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
+				if m.boss_rush:
+					var second: bool = m.defeated_bosses.has("warden")
+					goal = "Ender Dragon" if second else "Deep Warden"
+					u.txt("Boss 2 of 2" if second else "Boss 1 of 2", 525, 22, 390, 62, 30, u.GOLD)
+				else:
+					u.sprite(1,519,26,54)
+					u.progress(-position.z/track.race_length,585,43,222,21,u.GREEN)
+					u.txt("%d / 18"%[m.checkpoint+1],819,27,94,49,22)
 				var gap := INF
 				var closest_giant := false
 				for a in m.runners:
@@ -89,15 +94,17 @@ static func render(u):
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
 				u.slab(Rect2(1184,141,212,43),INK,22)
 				var pursuer: String = m.giant_name() if closest_giant else ["Zombies", "Piglins", "Endermen"][m.giant_era()]
+				if m.boss_rush:
+					pursuer = "Behind"
 				var z_label := "Clear behind!" if gap == INF else ("%s   %d m" % [pursuer, roundi(gap)])
 				var z_col: Color = u.RED if (closest_giant and gap <= 15.0) else (u.GREEN if (gap == INF or gap > 10.0) else u.GOLD)
 				u.txt(z_label,1192,141,196,43,18 if closest_giant else 19,z_col)
-				var tier: int = m.zone_tier(position.z)
-				var stage_col: Color = Color("ff8c42") if tier == 2 else (Color("e07aff") if tier == 3 else u.PALE)
-				var stage_border: Color = Color("ff5c2b") if tier == 2 else (Color("d84cff") if tier == 3 else INK)
-				u.slab(Rect2(1176,189,228,34),INK,15,stage_border,2 if tier >= 2 else 0)
-				u.txt("Stage %d • %s" % [1 if tier < 2 else tier, m.TIER_NAMES[tier]],1184,189,212,34,17,stage_col)
 				if not m.boss_rush:
+					var tier: int = m.zone_tier(position.z)
+					var stage_col: Color = Color("ff8c42") if tier == 2 else (Color("e07aff") if tier == 3 else u.PALE)
+					var stage_border: Color = Color("ff5c2b") if tier == 2 else (Color("d84cff") if tier == 3 else INK)
+					u.slab(Rect2(1176,189,228,34),INK,15,stage_border,2 if tier >= 2 else 0)
+					u.txt("Stage %d • %s" % [1 if tier < 2 else tier, m.TIER_NAMES[tier]],1184,189,212,34,17,stage_col)
 					_standings(u, m)
 			"adventure":
 				var in_camp: bool = track.is_safe_camp(position.z)
@@ -221,7 +228,7 @@ static func render(u):
 				turf_col = Color("ff8096")
 				turf_border = u.RED
 				turf_bg = Color("561224eb")
-			elif p.zapped > 0.0 or p.regen_wait > 6.0:
+			elif m.boosts.shield <= 0.0 and (p.zapped > 0.0 or p.regen_wait > 6.0):
 				turf_txt = "Blue Side  •  Under fire!"
 				turf_col = Color("ff8096")
 				turf_border = u.RED
@@ -273,6 +280,12 @@ static func render(u):
 			var rp: Vector2 = game.camera.unproject_position(game.iso_aim_world) - u.margin
 			if rp.x > 40.0 and rp.x < 1400.0 and rp.y > 40.0 and rp.y < 760.0:
 				var aim_col: Color = u.GOLD if game.fire else u.CYAN
+				if game.harvest_target.is_empty():
+					var distant: String = m.workshop.distant_label(m, game.camera.global_position, game.iso_aim_world)
+					if distant != "":
+						aim_col = Color("a6b0bd")
+						u.slab(Rect2(586, 577, 268, 42), INK, 16, u.PALE, 2)
+						u.txt(distant + "  •  Step closer", 594, 577, 252, 42, 21, u.PALE)
 				u.draw_arc(rp, 16.0, 0.0, TAU, 24, Color(aim_col.r, aim_col.g, aim_col.b, 0.78), 2.5, true)
 				u.draw_circle(rp, 3.0, aim_col)
 	if not game.started:
@@ -287,14 +300,14 @@ static func render(u):
 		elif game.exploring:
 			intro = "Find every district. Use Esc to bank your coins."
 		elif m.boss_rush:
-			intro = "Boss Battle! Run ahead to Deep Warden — solve 3 puzzles to strike!"
+			intro = "Run to the boss   •   Each puzzle lands a hit"
 		u.txt(intro,418,674,604,30,18 if (m.boss_rush or game.mode == "adventure") else 19,u.PALE,u.BODY)
 	elif game.announce_left>0:
 		u.slab(Rect2(453,202,534,48),INK,21)
 		u.txt(game.announcement,470,202,500,47,24,u.GOLD)
 	elif not game.exploring and game.mode == "run" and absf(angle_difference(game.view, 0.0)) > 2.0:
 		u.slab(Rect2(453,202,534,48),INK,21,u.GOLD,2)
-		u.txt("Facing backward! Press Q to face forward",470,202,500,47,22,u.GOLD)
+		u.txt("Q to face forward",470,202,500,47,22,u.GOLD)
 	var center_y := 256.0 if game.announce_left > 0.0 else 202.0
 	if not game.exploring and game.mode in ["run", "adventure"] and p.armor_clad > 0.0 and p.armor_tier > 0:
 		var clad_tier: int = clampi(int(p.armor_tier), 0, u.Kit.ARMOR_TIERS.size() - 1)
@@ -317,11 +330,14 @@ static func render(u):
 		var spulse := 0.5 + 0.5 * sin(game.timer * 12.0)
 		var scol: Color = u.GOLD.lerp(u.RED, spulse)
 		u.slab(Rect2(420, center_y, 600, 44), Color("4f240aeb").lerp(Color("5c0f1eeb"), spulse * 0.6), 18, scol, 2)
-		u.txt("GRABBED! Press Shift to break free", 434, center_y, 572, 44, 20, scol)
+		u.txt("Grabbed! Shift to escape", 434, center_y, 572, 44, 20, scol)
 		center_y += 52.0
 	if p.knocked_out:
 		u.slab(Rect2(400, center_y, 640, 56), Color("633800eb"), 18, u.GOLD, 3)
-		u.txt("Caught in Sky Jail! Solve 1 puzzle to break free!", 416, center_y, 608, 56, 24, u.GOLD)
+		u.txt("Sky Jail   •   Solve a puzzle to escape", 416, center_y, 608, 56, 24, u.GOLD)
+	elif not game.exploring and game.mode == "flag" and m.boosts.shield > 0.0 and p.stun > 0.0:
+		u.slab(Rect2(508, center_y, 424, 48), INK, 18, u.CYAN, 3)
+		u.txt("Shield on  •  Move in %.1f s" % p.stun, 520, center_y, 400, 48, 24, u.CYAN)
 	elif not game.exploring and game.mode == "flag" and p.zapped > 0.0:
 		var pulse_z := 0.65 + 0.35 * sin(game.timer * 24.0)
 		var zap_col := Color(0.30, 0.92, 1.0, 0.20 * pulse_z)
@@ -343,7 +359,7 @@ static func render(u):
 		var stun_y := center_y
 		u.slab(Rect2(580, stun_y, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
 		u.txt("STUNNED!  %.1fs" % p.stun, 580, stun_y, 280, 44, 22, u.GOLD)
-	if not game.exploring and (game.mode == "adventure" or m.boss_rush):
+	if not game.exploring and game.mode == "adventure":
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
 		for i in range(1, mini(m.squad, m.runners.size())):
@@ -356,7 +372,7 @@ static func render(u):
 				u.runner_avatar(58 + idx * 50, 683, 46.0, jailed_ids[idx], true)
 			var tx: float = 38.0 + float(jailed_ids.size()) * 50.0 + 6.0
 			u.txt("Sky Jail: %s" % ", ".join(jailed_list), tx, 659, 496.0 - tx, 24, 18, u.GOLD, u.TITLE, 0)
-			u.txt("Grab a Book, Key, or press E to free!", tx, 685, 496.0 - tx, 22, 15, u.WHITE, u.BODY, 0)
+			u.txt("E for rescue or find a key", tx, 685, 496.0 - tx, 22, 15, u.WHITE, u.BODY, 0)
 	var real_sh: float = float(m.boosts.shield)
 	if real_sh > 0.0 and game.started:
 		var sh_frac: float = clampf(real_sh / 35.0, 0.0, 1.0)
@@ -372,10 +388,10 @@ static func render(u):
 		u.slab(Rect2(590, 668, 260, 40), INK, 16, u.CYAN, 2)
 		u.txt("SAFE  %ds" % ceili(safe_left), 602, 668, 108, 40, 18, u.CYAN, u.TITLE, 0)
 		u.progress(clampf(safe_left / 5.0, 0.0, 1.0), 716, 681, 118, 14, u.CYAN)
-	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.NAVY,3)
+	u.slab(Rect2(26,726,229,56),Color("5435bb"),18,u.GOLD if game.on_pad else u.NAVY,3)
 	u.keycap("E",41,739,41)
-	u.txt("Classroom",92,729,149,32,23)
-	u.txt("Boosts & help",92,757,149,20,14,u.PALE,u.BODY)
+	u.txt("Classroom",92,729,149,32,23,u.GOLD if game.on_pad else u.WHITE)
+	u.txt("Try a puzzle" if game.on_pad else "Boosts & help",92,757,149,20,14,u.PALE,u.BODY)
 	var chips: Array[Array] = []
 	for k in game.journal.POWERS:
 		# The shield gauge above already shows its own countdown.

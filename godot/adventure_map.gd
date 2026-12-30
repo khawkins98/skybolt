@@ -27,10 +27,15 @@ static func render(u) -> void:
 			_pin(u, place, _point(Vector2(place.pos.x, place.pos.z), origin, scale_factor), hero)
 	var hint := "Pick a star, then hold Q to follow it"
 	var reward := "+5 coins per star" if game.exploring else "+10 Gold per star"
-	if game.marked_place >= 0:
+	if complete:
+		reward = "All stars here found!"
+	if game.map_hint_zone >= 0:
+		hint = "Pick a place to revisit" if complete else "Pick a nearby star"
+		if game.marked_place >= 0:
+			hint = "Pin    •    " + track.places[game.marked_place].name
+	elif game.marked_place >= 0:
 		hint = "Hold Q for " + track.places[game.marked_place].name
 	elif complete:
-		reward = "All stars here found!"
 		if zone + 1 < track.zones.size():
 			hint = "Hold Q for " + track.zones[zone + 1].name
 		else:
@@ -177,6 +182,49 @@ static func _legend(u) -> void:
 	u.draw_line(Vector2(650, 744), Vector2(677, 744), ROAD, 9)
 	u.txt("Main road", 690, 725, 156, 38, 21, u.WHITE, u.TITLE, 0)
 
+# All maps use the same rule. A preview or an undiscovered district
+# offers directions without moving the player or replacing a star pin.
+static func district_action(game, index: int) -> String:
+	if game.sim != null and game.exploring and game.travel_seen.has(game.track.zones[index].name):
+		return "warp" + str(index)
+	return "directions_" + str(index)
+
+static func travel_badge(u, center: Vector2, visited: bool) -> void:
+	if visited:
+		u.txt("Travel", center.x - 35, center.y - 16, 70, 32, 19, u.GREEN)
+		return
+	u.draw_arc(center + Vector2(0, -3), 6, PI, TAU, 12, u.PALE, 3, true)
+	u.slab(Rect2(center.x - 10, center.y - 3, 20, 14), u.PALE, 3)
+	u.draw_circle(center + Vector2(0, 4), 2.5, u.NAVY)
+
+static func directions(game) -> String:
+	var index: int = game.map_hint_zone
+	if index < 0:
+		if game.sim == null:
+			if game.exploring:
+				return "No rivals, zombies or timer."
+			return "Race your friends." if game.mode == "run" else "Play with your team."
+		return "Visit to unlock. Click for directions." if game.exploring else "Pick a district for directions."
+	var number := "%02d" % (index + 1)
+	if game.sim == null:
+		if index == 0:
+			return "Choose Explore to start here." if game.exploring else "Choose Play to start here."
+		if game.mode == "flag":
+			return "Start at Blue. Head towards Red to reach " + number + "."
+		return "Start at 01. Follow the road to " + number + "."
+	if index == game.active_zone:
+		return "You're here!"
+	if game.mode == "flag":
+		var base := "Red" if index > game.active_zone else "Blue"
+		return "Head towards " + base + " to reach " + number + "."
+	if index < game.active_zone:
+		return "Follow the road back to " + number + "."
+	if game.mode == "adventure" and game.exploring:
+		if game.marked_place >= 0:
+			return "Clear your pin, then hold Q to reach " + number + "."
+		return "In play, hold Q to reach " + number + "."
+	return "Follow the road ahead to " + number + "."
+
 static func _districts(u, zone: int) -> void:
 	var game = u.g
 	var track = game.track
@@ -192,20 +240,24 @@ static func _districts(u, zone: int) -> void:
 		var district: Dictionary = track.zones[i]
 		var visited: bool = game.travel_seen.has(district.name)
 		var rect := Rect2(887, 172 + i * 51, 404, 45)
-		var hot: bool = game.exploring and visited and u.interact("warp" + str(i), rect)
+		var hot: bool = u.interact(district_action(game, i), rect)
+		var picked: bool = i == game.map_hint_zone
 		var fill: Color = u.OCEAN if visited else u.NAVY
 		if hot or i == zone or (game.exploring and visited):
 			fill = u.BLUE
-		u.slab(rect, fill.lightened(0.2) if hot else fill, 12, u.GOLD if zone == i else u.CYAN, 3 if zone == i or hot else 0)
+		var border: Color = u.GREEN if picked else u.GOLD if zone == i else u.CYAN
+		u.slab(rect, fill, 12, border, 3 if zone == i or hot or picked else 0)
 		var y := rect.position.y
-		var color: Color = u.WHITE if visited else u.PALE
+		var color: Color = u.WHITE if visited or hot or picked else u.PALE
 		u.txt("%02d" % (i + 1), 898, y, 34, 45, 21, u.GOLD if zone == i else color)
-		u.txt(district.name, 948, y, 236, 45, 21, color, u.TITLE, 0)
+		u.txt(district.name, 938, y, 177 if game.exploring else 245, 45, 21, color, u.TITLE, 0)
+		if game.exploring:
+			travel_badge(u, Vector2(1158, y + 23), visited)
 		star(u, Vector2(1212, y + 23), 11, u.GOLD)
 		u.txt("%d / %d" % [counts.get(i, 0), totals.get(i, 0)], 1230, y, 48, 45, 19, color)
+	u.txt(directions(game), 887, 636, 404, 49, 21, u.GREEN if game.map_hint_zone >= 0 else u.PALE, u.BODY)
 	if game.marked_place >= 0:
-		u.btn("pin_-1", "Clear pin", 887, 639, 404, 49, "dark", 22)
+		u.btn("pin_-1", "Clear pin", 887, 701, 191, 51, "dark", 22)
+		u.btn("resume", "Back", 1090, 701, 201, 51, "gold", 24)
 	else:
-		var hint := "Click a blue district to travel." if game.exploring else "World %d    •    Game paused" % int(game.prefs.route)
-		u.txt(hint, 887, 636, 404, 49, 21, u.PALE, u.BODY)
-	u.btn("resume", game.return_label(), 887, 701, 404, 51, "gold", 24)
+		u.btn("resume", "Back", 887, 701, 404, 51, "gold", 24)

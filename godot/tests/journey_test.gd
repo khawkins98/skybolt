@@ -55,6 +55,12 @@ func exercise():
 	app.ui.keyboard(KEY_TAB, true)
 	check(app.ui.selected=="play_flag","Shift Tab restores the preceding card")
 	app.action("worlds")
+	app.action("directions_1")
+	check(app.map_hint_zone == 1 and app.state == "worlds", "Selecting a preview district gives directions")
+	app.action("expedition")
+	app.action("warp0")
+	check(app.map_hint_zone == -1 and app.state == "worlds", "Free roam clears the hint and cannot teleport from a preview")
+	app.action("expedition")
 	for digit in [KEY_1,KEY_2,KEY_4,KEY_8,KEY_ENTER]:
 		key(digit)
 	check(app.track.variant == 1248 and app.prefs.route == 1248,"World number")
@@ -127,6 +133,10 @@ func exercise():
 	key(KEY_1+slot)
 	check(app.state=="success" and app.prefs.coins==bank+5,"Banked immediately")
 	check(j.data.history.back().support=="Retry","Support recorded")
+	app.action("topics")
+	check(app.state == "topics" and app.topics_from_classroom, "Topics on a reward opens the same subject")
+	key(KEY_ESCAPE)
+	check(app.state == "classroom" and app.prefs.coins == bank + 5, "A completed attempt cannot be answered twice")
 	app._process(80.0)
 	check(app.sim.elapsed==stamp and app.sim.runners[1].pos==friend and app.sim.player.pos==start,"Classroom freezes team and clock")
 	check(app.sim.boosts.speed==45,"Full reward while reading")
@@ -177,12 +187,16 @@ func exercise():
 	await process_frame
 	app.ui.click(Vector2(1146,126)+app.ui.margin)
 	check(app.state=="pause","Classroom X retains its own click target")
+	# The shield must not restart a hit or discharge the original stun.
+	app.sim.player.stun = 0.7
+	app.notify("Zapped by Blaze!")
 	key(KEY_E)
 	app.action("shield")
 	app.action("answer"+str(j.task.order.find(int(j.question.correct))))
 	if j.is_tiles():
 		app.action("check_word")
 	check(app.state=="success","Answering from pause succeeds")
+	check(app.announce_left == 0.0 and is_equal_approx(app.sim.player.stun, 0.7), "Shield replaces the stale hit warning without changing stun time")
 	key(KEY_ESCAPE)
 	app._process(30)
 	check(app.state=="pause" and app.sim.elapsed==frozen and app.sim.boosts.shield==35,"Rewards and runners wait for Resume")
@@ -196,21 +210,17 @@ func exercise():
 	app.action("expedition")
 	await app.launch()
 	check(app.sim.runners.size()==1 and not app.rear_view,"Solo run without pack")
-	var pad_clear := true
-	for p_entry in app.track.pads_near(0.0):
-		if p_entry.kind == "classroom" and Vector2(float(p_entry.x), float(p_entry.z)).length() < 9.0:
-			pad_clear = false
-	check(pad_clear, "J-02: Start Classroom pad shifted clear of Zombie Run respawn (0, 0)")
-	app.event("splash", "Jetpack rescue!", app.sim.player)
-	check(app.pad_grace > 1.0, "J-02: Jetpack rescue sets pad_grace cooldown")
+	_check_book()
 	app.sim.teleport(0,-220)
 	app._process(0.1)
 	check(app.active_zone==1 and app.travel_seen.size()==2,"Discovery persisted")
 	key(KEY_M)
+	app.action("directions_8")
+	check(app.state == "map" and app.map_hint_zone == 8 and app.active_zone == 1, "Get directions without travelling")
 	app.action("warp8")
 	check(app.state=="map" and app.active_zone==1,"Cannot warp to unknown districts")
 	app.action("warp0")
-	check(app.state=="play" and app.active_zone==0 and app.sim.player.pos==app.sim.player.spawn,"Warp back to start")
+	check(app.state=="play" and app.active_zone==0 and app.sim.player.pos==app.sim.player.spawn and app.map_hint_zone == -1,"Warp back to start and clear directions")
 	app.sim.coins = 6
 	key(KEY_ESCAPE)
 	app.action("collect")
@@ -227,6 +237,7 @@ func exercise():
 	check(app.state=="pause","Focus loss pauses")
 	app.action("home")
 	check(j.bank.size()==198,"Complete bank loaded")
+	await _check_browse()
 	var ids = {}
 	for year in [3,4]:
 		j.data.year = year
@@ -310,6 +321,8 @@ func exercise():
 	check(app.sim.player.armor_tier == 3 and app.sim.player.armor_plates == 3,"Boss Battle starts in Diamond Armor")
 	app.started = true
 	check(app.sim.player.pos.z > -2965.0,"Boss Battle leaves room to see Deep Warden first")
+	app.event("stage_shift", "Ender Dragon is chasing you!", app.sim.player)
+	check(app.announcement.contains("Deep Warden") and not app.announcement.contains("Dragon"), "Boss Battle introduces only the current boss")
 	app.sim.teleport(0, -2992.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("boss", "") == "warden","Deep Warden triggers encounter UI")
@@ -317,9 +330,24 @@ func exercise():
 	var w_slot: int = j.task.order.find(int(j.question.correct))
 	var w_wrong: int = (w_slot + 1) % 3
 	app.action("answer" + str(w_wrong))
-	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash > 0.0,"Boss wrong answer jails teammate, flashes red and shows hint")
+	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash == 0.0,"Boss miss offers a hint without a damage flash")
+	var waiting: String = app.sim.jailed_names()[0]
+	var retry_id: String = j.question.id
+	var speed_before: float = app.sim.boosts.speed
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	check(app.state == "pause" and app.ui.targets.has("year3") and app.ui.targets.has("year4") and not app.ui.targets.has("classroom"), "A paused challenge offers year choices without a second reward path")
+	key(KEY_E)
+	check(app.state == "encounter" and app.sim.jailed_names() == [waiting], "E returns to the paused Warden with the rescue pending")
+	app.action("enc_speed")
+	check(j.question.id == retry_id and j.task.missed == [w_wrong] and app.quiz_context.kind == "boss", "The same puzzle keeps its miss and boss goal")
+	app.action("answer" + str((w_slot + 2) % 3))
+	check(app.sim.jailed_names() == [waiting] and j.task.show == "Example" and app.danger_flash == 0.0, "Second miss offers an example with no extra penalty")
 	app.action("answer" + str(w_slot))
 	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
+	check(app.sim.boosts.speed == speed_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
 	for hit_num in 2:
 		app.action("enc_shield")
 		var c_slot: int = j.task.order.find(int(j.question.correct))
@@ -342,6 +370,9 @@ func exercise():
 	var race_records: Dictionary = app.prefs.records.duplicate()
 	app.finish()
 	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
+	await process_frame
+	await process_frame
+	check(app.ui.targets.has("boss_battle") and not app.ui.targets.has("play"), "Play again repeats Boss Battle instead of starting the whole race")
 	# Zombie Run barrier gate pauses play into encounter and unlocks after 1 puzzle.
 	app.action("home")
 	app.action("run")
@@ -350,6 +381,9 @@ func exercise():
 	app.sim.teleport(0, -798.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4,"Gate 4 barrier opens encounter")
+	key(KEY_ESCAPE)
+	app.action("resume")
+	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4, "Resume keeps the barrier challenge")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
@@ -480,7 +514,7 @@ func exercise():
 	check(not app.get_tree().auto_accept_quit,"Auto-accept quit disabled so close requests prompt first")
 	app._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	check(app.state == "confirm_quit","Window close request opens Quit Skybolt confirmation")
-	check(app.ui.selected == "close","J-14: Quit Skybolt defaults keyboard focus to Keep playing")
+	check(app.ui.selected == "close","Quit Skybolt defaults keyboard focus to Stay")
 	app.back()
 	check(app.state == "lobby","Cancelling close confirmation returns to lobby")
 	var cmd_q := InputEventKey.new()
@@ -682,6 +716,47 @@ func exercise():
 	quit(1 if errors else 0)
 
 # Measure the actual tip from the animated hierarchy, including the wrist.
+func _check_book() -> void:
+	var book: Dictionary = app.track.pads.filter(func(p): return p.kind == "classroom")[0]
+	app.sim.teleport(book.x, book.z)
+	app._process(0.05)
+	check(app.state == "play" and app.on_pad, "A book prompts without interrupting play")
+	key(KEY_E)
+	check(app.state == "classroom", "E still opens the classroom on a book")
+	key(KEY_ESCAPE)
+	app._process(0.05)
+	check(app.state == "play" and app.on_pad, "Resume on a book without a second pause")
+	app.sim.teleport(0, 0)
+	app._process(0.05)
+	check(not app.on_pad, "Leaving the book clears the cue")
+
+func _check_browse() -> void:
+	var j = app.journal
+	var history_size: int = j.data.history.size()
+	app.action("classroom")
+	for year in [3, 4]:
+		app.action("year" + str(year))
+		await process_frame
+		await process_frame
+		app.ui.click(app.ui.targets.browse_shield.get_center() + app.ui.margin)
+		check(app.state == "topics" and j.power == "shield", "Go straight to Reading & spelling")
+		var topic := "Finding clues" if year == 3 else "Following evidence"
+		var index: int = j.topics.find(topic)
+		check(index >= 0 and app.ui.TOPIC_LABELS[topic].begins_with("Reading"), "Reading is labelled in both years")
+		app.action("topic" + str(index))
+		check(app.state == "question" and j.question.topic == topic, "Open a reading puzzle without first playing spelling")
+		app.action("topics")
+		key(KEY_ESCAPE)
+		check(app.state == "question", "Back from Topics keeps the puzzle")
+		app.action("topics")
+		app.action("topic-1")
+		app.action("subjects")
+		app.action("browse_jump")
+		key(KEY_ESCAPE)
+		check(app.state == "classroom", "Back from browsing returns to the classroom")
+	app.back()
+	check(app.state == "lobby" and j.data.history.size() == history_size, "Browsing does not log answers or change the exit")
+
 func _check_weapon_motion():
 	var hero = app.party._rigs[0]
 	var player = app.sim.player
