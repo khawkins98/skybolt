@@ -33,7 +33,7 @@ run_godot() {
 }
 
 run_godot --import
-for suite in profile journey visual actor world match route home; do
+for suite in profile journey visual actor world flag_ai match route home; do
   # Bound a run that never reaches quit(). A frame limit alone is not success.
   args=(--script "tests/${suite}_test.gd" --quit-after 10000)
   if [[ ( $suite == match || $suite == route || $suite == home ) && $# -gt 0 ]]; then args+=(-- "$@"); fi

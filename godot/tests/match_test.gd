@@ -26,6 +26,8 @@ func _init() -> void:
 	_race()
 	_encounters_and_revives()
 	_adventure()
+	_squad_routes()
+	_pursuit_and_cover()
 	_spatial_queries()
 	_physics()
 	_support()
@@ -872,6 +874,89 @@ func _encounters_and_revives() -> void:
 	for step_i in 45:
 		sm.tick(STEP, IDLE, false, false)
 	check(absf(sg.pos.x) > 12.5, "Giant pursuer steers toward floating sky-block to chase Spark")
+
+# Straight steering used to pin both actors against these existing obstacles.
+func _squad_routes() -> void:
+	var t := Track.new("adventure", 1248)
+	var m := Match.new(t, true)
+	var pip := m.runners[1]
+	var mob := m.runners[4]
+	m.player.reset_to(t.ground(-15.3, -30.5))
+	pip.reset_to(t.ground(-19.5, -21.5))
+	var went_around := false
+	for i in 150:
+		m.elapsed += STEP
+		m._adventure_bot(pip, STEP)
+		if absf(pip.pos.x + 19.5) > 3.1:
+			went_around = true
+	check(went_around and pip.pos.z < -29.0 and pip.spawn_fade == 0.0, "Pip walks around the Oakhearth cottage without a warp")
+	for i in range(1, 4):
+		m.runners[i].knocked_out = true
+	m.player.reset_to(t.ground(-7.5, -249.0))
+	mob.reset_to(t.ground(-7.5, -239.0))
+	for i in 180:
+		m.elapsed += STEP
+		m._adventure_bot(mob, STEP)
+		if mob.pos.z < -246.0:
+			break
+	check(mob.pos.z < -246.0, "A sentry can walk around the ruin hiding its target")
+	mob.reset_to(mob.spawn)
+	check(mob.route.is_empty() and mob.pursuit_id == -1, "Respawn discards a stale chase")
+
+func _pursuit_and_cover() -> void:
+	for mode in ["adventure", "run"]:
+		var t := Track.new(mode, 1248)
+		var m := Match.new(t, true)
+		var mate := m.runners[1]
+		var mob := m.runners[4]
+		m.player.reset_to(t.ground(0.0, -250.0))
+		mate.reset_to(t.ground(4.0, -250.0))
+		mob.reset_to(t.ground(1.9, -250.0))
+		check(m._pursuit_target(mob) == m.player, mode + " first follows the closest unshielded runner")
+		mob.pos.x = 2.1
+		check(m._pursuit_target(mob) == m.player, mode + " avoids switching targets at every tiny crossing")
+		m.player.hp = 1
+		check(m._pursuit_target(mob) == mate, mode + " nearby teammate draws pressure off a Rookie on their last heart")
+		m.player.hp = m.player.max_hp
+		mob.pursuit_id = m.player.id
+		m.player.safe = 1.0
+		check(m._pursuit_target(mob) == mate, mode + " immediately releases a shielded target")
+		mate.knocked_out = true
+		check(m._pursuit_target(mob) == null, mode + " releases jailed runners")
+	var track := Track.new("adventure", 1248)
+	var sim := Match.new(track, true)
+	var pip := sim.runners[1]
+	var guard := sim.runners[4]
+	var creeper := sim.runners[6]
+	for i in range(4, sim.runners.size()):
+		sim.runners[i].reset_to(track.ground(0.0, -410.0))
+	sim.player.reset_to(track.ground(0.0, -250.0))
+	pip.reset_to(track.ground(0.0, -248.0))
+	guard.reset_to(track.ground(2.0, -248.0))
+	creeper.reset_to(track.ground(-2.8, -248.0))
+	creeper.creeper_fuse = 0.2
+	sim._adventure_bot(pip, STEP)
+	check(guard.hp == guard.max_hp and creeper.creeper_fuse == 0.0, "A helper interrupts the primed creeper first")
+	# The divider at x = -18.6 blocks a blast even though both actors are within fuse range.
+	creeper.reset_to(track.ground(-20.5, -290.0))
+	sim.player.reset_to(track.ground(-16.5, -290.0))
+	sim._adventure_bot(creeper, STEP)
+	check(creeper.creeper_fuse == 0.0, "Creepers cannot start a fuse through the Treasure Wing wall")
+	creeper.creeper_fuse = 0.1
+	sim._adventure_bot(creeper, STEP)
+	check(creeper.creeper_fuse == 0.0, "Reaching cover cancels an active fuse")
+	# Place two opponents in range. The closer one on the left poses less
+	# of a threat than the one about to tag the player in the right lane.
+	var race := Match.new(Track.new("run", 1248), true)
+	race.runners.resize(6)
+	race.player.reset_to(race.track.ground(8, -34))
+	var escort := race.runners[1]
+	escort.reset_to(race.track.ground(0, -30))
+	escort.sword = 8.0
+	race.runners[4].reset_to(race.track.ground(-4, -31))
+	race.runners[5].reset_to(race.player.pos)
+	race._race_bot(escort, STEP)
+	check(escort.velocity.x > 0.0 and escort.velocity.y < 0.0, "Sword escort intercepts a threat to the player while racing forward")
 
 func _adventure_combat(t: Track) -> void:
 	var m := Match.new(t, true)

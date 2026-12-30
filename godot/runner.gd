@@ -43,6 +43,11 @@ var giant_era := 0
 var lane := 0.0
 var role := ""
 var stalled := 0.0
+var pursuit_id := -1
+var route := PackedVector2Array()
+var route_step := 0
+var route_goal := Vector2.ZERO
+var route_retry := 0.0
 var knocked_out := false
 var ko_timer := 0.0
 var magnet := 0.0
@@ -96,6 +101,9 @@ func reset_to(spot: Vector3) -> void:
 	away_from_ground = 0.0
 	jump_buffer = 0.0
 	stalled = 0.0
+	pursuit_id = -1
+	route.clear()
+	route_retry = 0.0
 	moving = false
 	knocked_out = false
 	ko_timer = 0.0

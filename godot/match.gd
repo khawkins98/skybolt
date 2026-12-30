@@ -4,6 +4,7 @@ extends RefCounted
 ## all wait for the learner. Input and camera belong to the desktop controller.
 signal cue(key: String, msg: String, actor)
 
+const BotRoute = preload("res://bot_route.gd")
 const Runner = preload("res://runner.gd")
 const Track = preload("res://track.gd")
 const Mode = preload("res://mode.gd")
@@ -1552,7 +1553,7 @@ func _has_los(from: Vector2, to: Vector2) -> bool:
 	var end_bin := floori(maxf(from.y, to.y) / Track.BIN_SIZE)
 	for bin in range(start_bin, end_bin + 1):
 		for b in track.around(float(bin) * Track.BIN_SIZE):
-			if float(b.h) < 2.2:
+			if float(b.h) < 2.2 or smashed_blocks.has(b.id):
 				continue
 			var hx := float(b.w) * 0.5
 			var hz := float(b.d) * 0.5
@@ -1762,9 +1763,30 @@ func _tackle(attacker: Runner, victim: Runner) -> void:
 	else:
 		cue.emit("blast", "", victim)
 
+# Send one runner after a loose flag. Defenders keep their posts on an
+# attack. The home guard leaves distant recoveries to teammates upfield.
+func _flag_responder(side: int, drop: Dictionary, own: bool, busy: Runner = null) -> Runner:
+	var goal := Vector2(drop.pos.x, drop.pos.z)
+	var nearest: Runner = null
+	var best := INF
+	for bot in runners:
+		if bot.side != side or bot == player or bot == busy or bot.carry:
+			continue
+		if bot.stun > 0.0 or bot.away_from_ground > 0.0 or bot.knocked_out:
+			continue
+		if bot.id == drop.lock_id and drop.lock_timer > 0.0:
+			continue
+		var distance := bot.flat().distance_squared_to(goal)
+		if bot.role == "guard" or bot.role == "patrol":
+			if not own or (bot.role == "guard" and distance > 95.0 * 95.0):
+				continue
+		if distance < best:
+			best = distance
+			nearest = bot
+	return nearest
+
 func _flag_bot(a: Runner, dt: float) -> void:
 	var defending := a.role == "guard" or a.role == "patrol"
-	var mate := carrier(a.side)
 	var fz: float = track.flag_z
 	var target := Vector2(0, -a.side * fz)
 	var danger := false
@@ -1774,26 +1796,27 @@ func _flag_bot(a: Runner, dt: float) -> void:
 	var wing := -1.0 if a.id % 2 == 0 else 1.0
 	var opp_target: Runner = null
 	var opp_dist := INF
+	var here := a.flat()
 	for rival in runners:
-		if rival.side == a.side or rival.stun > 0:
+		if rival.side == a.side or rival.stun > 0.0 or rival.away_from_ground > 0.0:
 			continue
-		var distance := a.flat().distance_to(rival.flat())
-		var seen := _can_see(a, rival)
-		var carrier_beacon: bool = rival.carry and rival.cloak <= 0.0 and not rival.hidden and distance <= 180.0
-		if seen and a.pos.z * a.side < 0 and distance < 5.2:
+		# Attackers do not detour to chase someone returning their own flag.
+		# Filter by role and range before a line-of-sight test through scenery.
+		var stolen := rival.held_flag == a.side
+		if defending and not stolen and rival.pos.z * a.side <= -30.0:
+			continue
+		var distance := here.distance_to(rival.flat())
+		if not defending and not stolen and distance > (34.0 if a.fire_cd <= 0.0 else 18.0):
+			continue
+		if not _can_see(a, rival):
+			continue
+		if a.pos.z * a.side < 0 and distance < 5.2:
 			danger = true
-		if seen and not shield(rival) and distance >= 3.0 and distance <= 34.0 and distance < opp_dist:
+		if a.fire_cd <= 0.0 and distance >= 3.0 and distance <= 34.0 and distance < opp_dist and not shield(rival):
 			opp_dist = distance
 			opp_target = rival
-		if defending:
-			var on_guard_turf: bool = rival.pos.z * a.side > -30.0
-			if not ((seen and on_guard_turf) or carrier_beacon):
-				continue
-		else:
-			var chase_carrier: bool = (rival.carry or rival.held_flag == a.side) and distance <= 90.0 and (seen or carrier_beacon)
-			var intruding: bool = rival.pos.z * a.side > 0.0 and distance < 18.0 and seen
-			if not (chase_carrier or intruding):
-				continue
+		if not defending and not stolen and (rival.pos.z * a.side <= 0.0 or distance >= 18.0):
+			continue
 		# Guards predict a carrier's position; couriers stay focused on flags.
 		var priority := distance - (110.0 if rival.held_flag == a.side else (90.0 if rival.carry else 0.0))
 		if priority < best:
@@ -1804,13 +1827,14 @@ func _flag_bot(a: Runner, dt: float) -> void:
 	var sprint := false
 	var own_flag: Dictionary = flags[a.side]
 	var opp_flag: Dictionary = flags[-a.side]
+	var recover := _flag_responder(a.side, own_flag, true) if own_flag.state == "dropped" else null
 	if a.held_flag != 0:
 		target = Vector2(0, a.side * fz)
 		lane = 0.0
-	elif own_flag.state == "dropped" and (defending or a.flat().distance_to(Vector2(own_flag.pos.x, own_flag.pos.z)) <= 95.0):
+	elif recover == a:
 		target = Vector2(own_flag.pos.x, own_flag.pos.z)
 		lane = _lane_of(target.x)
-	elif opp_flag.state == "dropped" and not defending:
+	elif not defending and opp_flag.state == "dropped" and _flag_responder(a.side, opp_flag, false, recover) == a:
 		target = Vector2(opp_flag.pos.x, opp_flag.pos.z)
 		lane = _lane_of(target.x)
 	elif thief != null:
@@ -1821,7 +1845,7 @@ func _flag_bot(a: Runner, dt: float) -> void:
 			player.spotted = maxf(player.spotted, 0.35)
 		target = thief.flat() + thief.velocity.limit_length(22.0) * 0.17
 		lane = _lane_of(target.x)
-		if thief_dist >= 3.0 and thief_dist <= 44.0 and a.fire_cd <= 0.0 and not shield(thief) and _has_los(a.flat(), thief.flat()):
+		if thief_dist >= 3.0 and thief_dist <= 44.0 and a.fire_cd <= 0.0 and not shield(thief):
 			var lead_t := clampf(thief_dist / BOLT_SPEED, 0.0, 0.35)
 			var aim_pt := thief.flat() + thief.velocity * (lead_t * (0.55 if (easy and a.side < 0) else 0.75))
 			var to_thief := (aim_pt - a.flat()).normalized()
@@ -1838,18 +1862,20 @@ func _flag_bot(a: Runner, dt: float) -> void:
 	elif defending:
 		a.alert = 0.0
 		var post := 42.0 if a.role == "patrol" else (fz - 22.0)
-		var sweep_x := 18.0 * sin(elapsed * 0.42 + float(a.id)) if a.role == "patrol" else 6.0 * sin(elapsed * 0.52)
+		# Stay inside the central bridge and castle lanes while patrolling.
+		var sweep_x := 5.0 * sin(elapsed * 0.42 + float(a.id)) if a.role == "patrol" else 4.0 * sin(elapsed * 0.52)
 		target = Vector2(sweep_x, a.side * (post + 18.0 * sin(elapsed * 0.18)))
 		lane = 0.0
 	else:
 		a.alert = 0.0
-		if opp_target != null and a.fire_cd <= 0.0 and _has_los(a.flat(), opp_target.flat()):
+		if opp_target != null:
 			var opp_lead_t := clampf(opp_dist / BOLT_SPEED, 0.0, 0.35)
 			var opp_aim := opp_target.flat() + opp_target.velocity * (opp_lead_t * (0.55 if (easy and a.side < 0) else 0.75))
 			var to_opp := (opp_aim - a.flat()).normalized()
 			var spread := sin(elapsed * 7.3 + float(a.id) * 2.1) * (0.06 if (easy and a.side < 0) else 0.04)
 			_fire_bolt(a, to_opp.rotated(spread))
-		if mate:
+		var mate: Runner = opp_flag.owner
+		if mate and mate.side == a.side:
 			# Screen the route home. A courier near the carrier peels off to escort.
 			target = Vector2(mate.pos.x + 2.5 * wing, mate.pos.z + 11.0 * a.side)
 			target.y = clampf(target.y, -(fz - 10.0), fz - 10.0)
@@ -1912,6 +1938,10 @@ func _waypoint(a: Runner, goal: Vector2, preferred: float) -> Vector2:
 		return goal
 	if absf(here.y - street) < 2.5 and absf(preferred - here.x) > 0.58:
 		return Vector2(preferred,street)
+	# A target on a parallel bridge can be level with us before we reach
+	# a junction. Finish the turn via the cross street instead of oscillating.
+	if lane != preferred and preferred == _lane_of(goal.x) and track.zone_index(goal.y) == track.zone_index(here.y):
+		return Vector2(lane,street)
 	if absf(goal.y-here.y)<4.0 and absf(goal.x-here.x)>10.0:
 		return Vector2(lane,street)
 	return Vector2(lane,here.y + direction*12.0)
@@ -2128,6 +2158,36 @@ func _respawn_dungeon_mob(a: Runner, ahead: float) -> void:
 	a.spawn_fade = 0.75
 	a.stun = 0.0
 
+# Hold a chase until a different target is clearly closer. A shield, jail,
+# safe village or leaving detection range still ends a pursuit immediately.
+func _pursuit_target(a: Runner) -> Runner:
+	var target: Runner = null
+	var best := INF
+	var origin := a.flat()
+	for i in mini(4, runners.size()):
+		var candidate := runners[i]
+		if candidate.knocked_out or shield(candidate):
+			continue
+		var distance := origin.distance_to(candidate.flat())
+		if mode == "adventure":
+			if distance >= (28.0 if a.giant else 24.0) or track.is_safe_camp(candidate.pos.z):
+				continue
+		elif i != 0 and (candidate.pos.z >= -25.0 or distance > 22.0):
+			continue
+		var score := distance - (1.25 if candidate.id == a.pursuit_id else 0.0)
+		# On the last Rookie heart, let a nearby teammate draw pursuit.
+		# This affects target choice only, never reach, damage or speed.
+		if easy and candidate == player and player.hp <= 1:
+			score += 5.0
+		if score < best:
+			best = score
+			target = candidate
+	var picked := target.id if target else -1
+	if a.pursuit_id != picked:
+		a.pursuit_id = picked
+		a.route.clear()
+	return target
+
 func _adventure_bot(a: Runner, dt: float) -> void:
 	if a.knocked_out:
 		return
@@ -2185,12 +2245,12 @@ func _adventure_bot(a: Runner, dt: float) -> void:
 		if a.creeper:
 			if not player.knocked_out and not shield(player) and absf(player.pos.y - a.pos.y) <= 2.4:
 				var pdist := a.flat().distance_to(player.flat())
-				if a.creeper_fuse <= 0.0 and pdist <= 5.2:
+				if a.creeper_fuse <= 0.0 and pdist <= 5.2 and _has_los(a.flat(), player.flat()):
 					a.creeper_fuse = 0.90
 					cue.emit("creeper_hiss", "Sss... Creeper! Dodge or slash away!", a)
 			if a.creeper_fuse > 0.0:
 				a.creeper_fuse -= dt
-				if a.flat().distance_to(player.flat()) > 7.2 or player.knocked_out:
+				if a.flat().distance_to(player.flat()) > 7.2 or player.knocked_out or not _has_los(a.flat(), player.flat()):
 					a.creeper_fuse = 0.0
 				elif a.creeper_fuse <= 0.0:
 					cue.emit("creeper_boom", "", a)
@@ -2199,29 +2259,14 @@ func _adventure_bot(a: Runner, dt: float) -> void:
 					if hit_p:
 						_damage_run_player(a, "Creeper")
 					return
-		# 360° dungeon aggro vs patrol.
-		var aggro_r := 28.0 if a.giant else 24.0
-		var target_actor: Runner = null
-		var best_d := aggro_r
-		if not player.knocked_out and not shield(player):
-			var pd := a.flat().distance_to(player.flat())
-			if pd < best_d:
-				best_d = pd
-				target_actor = player
-		for i in range(1, mini(4, runners.size())):
-			var mate := runners[i]
-			if not mate.knocked_out and not shield(mate) and not track.is_safe_camp(mate.pos.z):
-				var md := a.flat().distance_to(mate.flat())
-				if md < best_d:
-					best_d = md
-					target_actor = mate
+		var target_actor := _pursuit_target(a)
 		var dir := Vector2.ZERO
 		var m_pace := (7.8 if easy else 9.0) if a.giant else _zombie_pace(a) * 0.92
 		if a.creeper and a.creeper_fuse > 0.0:
 			m_pace *= 0.35
 		if a.slip_timer > 0.0:
 			m_pace *= 0.45
-		if target_actor != null and best_d > 1.1:
+		if target_actor != null and a.flat().distance_to(target_actor.flat()) > 1.1:
 			dir = (target_actor.flat() - a.flat()).normalized()
 		else:
 			var ang := elapsed * 0.8 + float(a.id) * 1.9
@@ -2236,6 +2281,8 @@ func _adventure_bot(a: Runner, dt: float) -> void:
 				dir += off.normalized() * 0.65
 		if dir.length_squared() > 0.01:
 			dir = dir.normalized()
+		if target_actor and (a.stalled > 0.12 or not a.route.is_empty()):
+			dir = BotRoute.steer(track, smashed_blocks, a, elapsed, target_actor.flat(), dir)
 		_move(a, dir, false, false, m_pace, dt)
 		# Combat contact checks.
 		if not player.knocked_out and (player.dash > 0.0 or shield(player)):
@@ -2301,14 +2348,21 @@ func _adventure_mate(a: Runner, camp_hold: bool, dt: float) -> void:
 		elif a.sword_tier > 0:
 			var target: Runner = null
 			var nearest := 7.5
+			var best_score := INF
 			for z in runners:
 				if not z.zombie or z.flung > 0.0 or z.stun > 0.0 or z.spawn_fade > 0.0:
 					continue
 				var distance := a.flat().distance_to(z.flat())
-				if distance >= nearest or absf(a.pos.y - z.pos.y) > 2.4:
+				if distance >= 7.5 or absf(a.pos.y - z.pos.y) > 2.4:
 					continue
-				# Defend yourself anywhere, but never abandon the player to chase.
-				if distance <= 3.6 or z.flat().distance_to(player.flat()) <= 7.0:
+				# Use an available swing first. Protect the player from an
+				# armed creeper before chasing another similar target.
+				var close := distance <= 3.6
+				if not close and z.flat().distance_to(player.flat()) > 7.0:
+					continue
+				var score := distance - (5.0 if close else 0.0) - (4.0 if z.creeper_fuse > 0 else 0.0)
+				if score < best_score and (not close or _has_los(a.flat(), z.flat())):
+					best_score = score
 					nearest = distance
 					target = z
 			if target != null:
@@ -2324,34 +2378,17 @@ func _adventure_mate(a: Runner, camp_hold: bool, dt: float) -> void:
 				else:
 					delta = to_target
 	var direction := delta.normalized() if delta.length() > 1.4 else Vector2.ZERO
+	if direction == Vector2.ZERO:
+		a.route.clear()
+	elif a.stalled > 0.12 or not a.route.is_empty():
+		direction = BotRoute.steer(track, smashed_blocks, a, elapsed, a.flat() + delta, direction)
+		dash = false
 	_move(a, direction, false, dash, pace, dt)
 
 func _race_bot(a: Runner, dt: float) -> void:
 	if a.knocked_out:
 		return
 	var course_len := track.course_length()
-	if mode == "adventure" and a.zombie:
-		if track.is_safe_camp(a.pos.z):
-			a.creeper_fuse = 0.0
-			a.flung = 0.0
-			a.knock_vel = Vector3.ZERO
-			var out_z := maxf(-course_len + 45.0, _adv_camp_north(a.pos.z) - 28.0 - float(a.id % 5) * 12.0)
-			a.reset_to(_lift_above_blocks(track.ground(0.0 if a.giant else a.flank_side * 9.5, out_z)))
-			a.heading = 0.0
-			return
-		if track.is_safe_camp(player.pos.z):
-			a.creeper_fuse = 0.0
-			var camp_north := _adv_camp_north(player.pos.z)
-			if a.pos.z > camp_north - 25.0:
-				a.flung = 0.0
-				a.knock_vel = Vector3.ZERO
-				var wait_z := maxf(-course_len + 45.0, camp_north - 30.0 - float(a.id % 5) * 14.0)
-				a.reset_to(_lift_above_blocks(track.ground(0.0 if a.giant else a.flank_side * 9.5, wait_z)))
-				a.heading = 0.0
-			else:
-				a.velocity = Vector2.ZERO
-				a.moving = false
-			return
 	var gap := a.pos.z - player.pos.z
 	var direction := Vector2.ZERO
 	var pace := 12.8 + a.id * 0.6
@@ -2364,8 +2401,6 @@ func _race_bot(a: Runner, dt: float) -> void:
 		pace = (8.6 if easy else 10.0) + float(district) * 0.15
 		if gap > 65.0:
 			var rz := minf(9.0, player.pos.z + 28.0)
-			if mode == "adventure" and track.is_safe_camp(rz):
-				rz = maxf(-course_len + 45.0, _adv_camp_north(rz) - 28.0)
 			a.reset_to(_lift_above_blocks(track.ground(clampf(player.pos.x, -6.0, 6.0), rz)))
 			a.spawn_fade = 0.5
 			a.heading = 0.0
@@ -2417,27 +2452,11 @@ func _race_bot(a: Runner, dt: float) -> void:
 					if hit_p:
 						_damage_run_player(a, "Creeper")
 					return
-		var target_actor: Runner = null
-		var best_dist := INF
-		var candidates: Array[Runner] = []
-		if not player.knocked_out and not shield(player):
-			candidates.append(player)
-		for i in range(1, mini(4, runners.size())):
-			var mate := runners[i]
-			if mate.pos.z < -25.0 and not mate.knocked_out and not shield(mate):
-				if a.flat().distance_to(mate.flat()) <= 22.0:
-					candidates.append(mate)
-		for cand in candidates:
-			var d := a.flat().distance_to(cand.flat())
-			if d < best_dist:
-				best_dist = d
-				target_actor = cand
+		var target_actor := _pursuit_target(a)
 		pace = _zombie_pace(a)
 		if a.creeper and a.creeper_fuse > 0.0:
 			pace *= 0.35
-		if mode == "adventure" and a.slip_timer > 0.0:
-			pace *= 0.45
-		if target_actor == null or best_dist < 1.2:
+		if target_actor == null or a.flat().distance_to(target_actor.flat()) < 1.2:
 			direction = Vector2(-a.flank_side * 0.2, -1.0)
 		else:
 			var tx := clampf(target_actor.pos.x + (a.id - 5.5) * 1.1, -12.5, 12.5)
@@ -2453,39 +2472,7 @@ func _race_bot(a: Runner, dt: float) -> void:
 	else:
 		# Independent smart teammates: keep racing, seek items, dodge zombies, wait actively at locked gates.
 		var gate_stop_z := _next_locked_gate_z() + 8.0
-		var camp_hold := mode == "adventure" and track.is_safe_camp(player.pos.z)
-		var rescuing_player := false
-		if mode == "adventure" and not camp_hold and not player.knocked_out:
-			var near_mobs := 0
-			for z in runners:
-				if z.zombie and z.flung <= 0.0 and absf(z.pos.y - player.pos.y) <= 2.4 and z.flat().distance_squared_to(player.flat()) <= 36.0:
-					near_mobs += 1
-			rescuing_player = player.slow_timer > 0.0 or near_mobs >= 2
-		if camp_hold:
-			var target_pt := Vector2(clampf(a.lane, -10.5, 10.5), player.pos.z - 4.0)
-			var delta_p := target_pt - a.flat()
-			if delta_p.length() > 1.2:
-				direction = delta_p.normalized()
-				pace = minf(pace, 11.5)
-			else:
-				direction = Vector2.ZERO
-		elif rescuing_player:
-			var to_p := player.flat() - a.flat()
-			var p_dist := to_p.length()
-			if p_dist <= 4.5:
-				var blasted := blast_zombies(player.pos, 7.0)
-				var was_slowed := player.slow_timer > 0.0
-				player.slow_timer = 0.0
-				if was_slowed or blasted > 0:
-					a.begin_swing(a.held_kind(), 0.32, to_p)
-					cue.emit("mate_save", "%s knocked the zombies off you!" % a.name, a)
-				direction = Vector2.ZERO
-			else:
-				direction = to_p / p_dist
-				pace = maxf(pace, 18.5)
-				if a.cooldown <= 0.0 and p_dist > 4.5:
-					wants_dash = true
-		elif a.pos.z <= -course_len - 2.0:
+		if a.pos.z <= -course_len - 2.0:
 			direction = Vector2.ZERO
 		elif a.pos.z <= gate_stop_z:
 			var patrol_x := a.lane + 5.5 * sin(elapsed * 0.9 + float(a.id) * 2.0)
@@ -2505,13 +2492,19 @@ func _race_bot(a: Runner, dt: float) -> void:
 			var desired_x := clampf(a.lane + 2.4 * sin(elapsed * 0.55 + float(a.id) * 2.1), -11.5, 11.5)
 			var hunted_zombie := false
 			if a.sword > 0.0:
-				var best_zd := 14.0
+				# Prefer intercepting a pursuer near the player over chasing
+				# a slightly closer mob in a different lane.
+				var best_score := INF
 				for z in runners:
-					if not z.zombie or z.flung > 0.0 or z.pos.z > a.pos.z + 3.0:
+					if not z.zombie or z.flung > 0.0 or z.stun > 0.0 or z.pos.z > a.pos.z + 3.0:
 						continue
-					var zd := a.flat().distance_to(z.flat())
-					if zd < best_zd:
-						best_zd = zd
+					var distance := a.flat().distance_to(z.flat())
+					if distance >= 14.0:
+						continue
+					var threat := not player.knocked_out and z.flat().distance_squared_to(player.flat()) <= 36.0
+					var score := distance - (7.0 if threat else 0.0)
+					if score < best_score:
+						best_score = score
 						desired_x = clampf(z.pos.x, -12.0, 12.0)
 						hunted_zombie = true
 			if not hunted_zombie:
@@ -2563,7 +2556,7 @@ func _race_bot(a: Runner, dt: float) -> void:
 	var mate_reach := 2.15 if a.giant else 1.65
 	for i in range(1, mini(4, runners.size())):
 		var mate := runners[i]
-		if mate.knocked_out or shield(mate) or mate.pos.z >= -25.0 or (mode == "adventure" and track.is_safe_camp(mate.pos.z)):
+		if mate.knocked_out or shield(mate) or mate.pos.z >= -25.0:
 			continue
 		if absf(mate.pos.y - a.pos.y) <= 1.6 and a.flat().distance_to(mate.flat()) < mate_reach:
 			if mate.armor_plates > 0:
@@ -2577,8 +2570,6 @@ func _race_bot(a: Runner, dt: float) -> void:
 			mate.velocity = Vector2.ZERO
 			cue.emit("jailed", "%s caught in Sky Jail! Press E to free them!" % mate.name, mate)
 	if a.creeper or player.knocked_out or shield(player) or absf(player.pos.y - a.pos.y) > 1.6:
-		return
-	if mode == "adventure" and a.slip_timer > 0.0 and a.stun > 0.0:
 		return
 	var player_reach := 2.05 if a.giant else 1.55
 	if a.flat().distance_to(player.flat()) < player_reach:
