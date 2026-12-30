@@ -102,19 +102,19 @@ static func waterfall(b: Bld, x: float, y: float, z: float, width: float, depth:
 				width * b.randf_range(0.13, 0.40), 1.27, 0.28, 0x9deaff, Bld.Layer.FAR)
 	b.end_group()
 
-static func windmill(b: Bld, x: float, y: float, z: float, s: float) -> void:
-	b.box(x, y, z, s * 4.6, s * 8.6, s * 4.6, 0xffe6bc, Bld.Layer.FAR)
-	b.box(x, y + 8.6 * s, z, 5.6 * s, 0.6 * s, 5.6 * s, Pal.TIMBER, Bld.Layer.FAR)
+static func windmill(b: Bld, x: float, y: float, z: float, s: float, layer := Bld.Layer.FAR) -> void:
+	b.box(x, y, z, s * 4.6, s * 8.6, s * 4.6, 0xffe6bc, layer)
+	b.box(x, y + 8.6 * s, z, 5.6 * s, 0.6 * s, 5.6 * s, Pal.TIMBER, layer)
 	for j in 4:
 		var w := (5.62 - j * 1.2) * s
-		b.box(x, y + (9.2 + j * 0.81) * s, z, w, s * 0.81, w, 0xe3342d, Bld.Layer.FAR)
+		b.box(x, y + (9.2 + j * 0.81) * s, z, w, s * 0.81, w, 0xe3342d, layer)
 	b.begin_group(x, y + 7.61 * s, z + 2.55 * s, "spin")
 	for j in 4:
 		var t := j * PI / 2.0
-		b.box(cos(t) * s * 3.6, s * (sin(t) * 3.6 - 0.12), 0.0, s * 7.2, s * 0.24, s * 0.35, Pal.TIMBER, Bld.Layer.FAR, t)
-		b.box(cos(t) * s * 4.84, s * (sin(t) * 4.84 - 0.75), 0.0, s * 4.58, s * 1.55, s * 0.21, Pal.WHITE, Bld.Layer.FAR, t)
-	b.box(0.0, -0.83 * s, 0.0, 1.66 * s, 1.66 * s, s, Pal.NAVY, Bld.Layer.FAR)
-	b.box(0.0, -0.56 * s, 0.0, 1.12 * s, 1.12 * s, s * 1.35, Pal.HONEY, Bld.Layer.FAR)
+		b.box(cos(t) * s * 3.6, s * (sin(t) * 3.6 - 0.12), 0.0, s * 7.2, s * 0.24, s * 0.35, Pal.TIMBER, layer, t)
+		b.box(cos(t) * s * 4.84, s * (sin(t) * 4.84 - 0.75), 0.0, s * 4.58, s * 1.55, s * 0.21, Pal.WHITE, layer, t)
+	b.box(0.0, -0.83 * s, 0.0, 1.66 * s, 1.66 * s, s, Pal.NAVY, layer)
+	b.box(0.0, -0.56 * s, 0.0, 1.12 * s, 1.12 * s, s * 1.35, Pal.HONEY, layer)
 	b.end_group()
 
 static func balloon(b: Bld, x: float, y: float, z: float, s: float, c: int) -> void:
@@ -211,6 +211,17 @@ static func oil_puddle(b: Bld, puddle: Dictionary) -> void:
 		var at := Vector2(cos(ang), sin(ang)) * r * 1.14
 		floor_disc(b, x + at.x, y + at.y * slope, z + at.y, 0.34, 0x5f4ea0, 0.062, slope)
 	b.motes(Bld.Mote.SPARKLE, Vector3(x, y + 0.1, z), Vector3(r * 0.6, 0.0, r * 0.6), 7, 0.11, [0x8ff4ff, 0xe0a8ff], 0.8, 0.2)
+
+static func road_arrow(b: Bld, x: float, z: float, forward: Vector2, gold := false) -> void:
+	var slope := b.slope_at(z)
+	var y := b.height_at(x, z) + 0.11
+	var across := Vector2(-forward.y, forward.x)
+	var tint := 0xffca2f if gold else 0x46f5dd
+	for i in range(-2, 3):
+		var offset := 0.44 * (across * float(i) + forward * float(1 - absi(i)))
+		var py := y + offset.y * slope
+		b.box(x + offset.x, py, z + offset.y, 0.78, 0.03, 0.78, Pal.NAVY, Bld.Layer.PAVE, 0.0, slope)
+		b.box(x + offset.x, py + 0.034, z + offset.y, 0.52, 0.02, 0.52, tint, Bld.Layer.GLOW, 0.0, slope)
 
 static func chest_pad(b: Bld, chest: Dictionary, pal: Dictionary) -> void:
 	var p: Vector3 = chest.pos

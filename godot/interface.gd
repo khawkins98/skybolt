@@ -63,6 +63,35 @@ func click(pos):
 	if pointed != "":
 		g.action(pointed)
 
+func _lobby_neighbor(code: Key) -> String:
+	var current := selected if selected in targets else pointed
+	if current not in targets:
+		current = "play_" + g.mode
+	if current not in targets:
+		return "play_flag"
+	var origin: Rect2 = targets[current]
+	var horizontal := code in [KEY_LEFT, KEY_RIGHT]
+	var direction := -1.0 if code in [KEY_LEFT, KEY_UP] else 1.0
+	var best := current
+	var nearest := INF
+	var alignment := INF
+	# Follow the drawn rows. Left/right stay on one row, and up/down
+	# select the best aligned button in the adjacent row.
+	for id in targets:
+		var rect: Rect2 = targets[id]
+		var offset := rect.get_center() - origin.get_center()
+		var same_row := absf(offset.y) < minf(origin.size.y, rect.size.y) * 0.5
+		if horizontal != same_row:
+			continue
+		var distance := direction * (offset.x if horizontal else offset.y)
+		if distance <= 0.0:
+			continue
+		if distance < nearest or (distance == nearest and absf(offset.x) < alignment):
+			nearest = distance
+			alignment = absf(offset.x)
+			best = id
+	return best
+
 func keyboard(code,shift):
 	var ids = targets.keys()
 	if ids.is_empty():
@@ -76,9 +105,10 @@ func keyboard(code,shift):
 			ids.erase("dismiss")
 			ids.append("dismiss")
 		var idx = ids.find(selected)
-		if idx < 0 and g.state == "lobby" and code in [KEY_DOWN,KEY_UP]:
-			idx = ids.find("play_" + g.mode)
-		selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
+		if g.state == "lobby" and code != KEY_TAB:
+			selected = _lobby_neighbor(code)
+		else:
+			selected = ids[posmod(idx+move,ids.size()) if idx>=0 else (0 if move>0 else -1)]
 		pointed = ""
 		if selected != prev_selected:
 			if selected != "" and g and g.audio:
@@ -99,7 +129,7 @@ func interact(id:String,r:Rect2):
 	return pointed==id or selected==id
 
 func slab(r:Rect2,c:Color,radius:int=18,border:Color=NAVY,width:int=0):
-	var key := "%s-%d-%s-%d" % [c.to_html(),radius,border.to_html(),width]
+	var key := Vector4i(c.to_rgba32(), radius, border.to_rgba32(), width)
 	if not paints.has(key):
 		if paints.size() > 128:
 			paints.clear()
@@ -285,8 +315,7 @@ func lobby():
 	var flag_spec: Dictionary = Mode.of("flag")
 	var run_spec: Dictionary = Mode.of("run")
 	var adv_spec: Dictionary = Mode.of("adventure")
-	# Insertion order stays play_flag -> play_run -> store -> play_adventure so
-	# existing keyboard checks stay green while visually forming a 2x2 grid.
+	# Tab cycles clockwise through the cards. Arrows use their hit rectangles.
 	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, Rect2(46.0, 396.0, 332.0, 132.0), Color("136de4"), CYAN, 0)
 	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, Rect2(396.0, 396.0, 332.0, 132.0), Color("104e9e"), GREEN, 1)
 	lobby_card("store", "Outfit Store", "Outfits, hats & wings", Rect2(396.0, 550.0, 332.0, 132.0), Color("0a7a78"), GOLD, 2)

@@ -31,4 +31,8 @@ void fragment() {
 		energy *= 0.86 + 0.20 * sin(TIME * 1.9 + trait.z * 0.4);
 	}
 	ALBEDO = col * energy;
+	// Pigments are authored in sRGB. Vulkan and D3D12 light them in linear space.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = pow(ALBEDO, vec3(2.2));
+	}
 }

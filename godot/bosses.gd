@@ -18,8 +18,11 @@ var _armour := ShaderMaterial.new()
 func build(track: RefCounted) -> void:
 	_armour.shader = PAINT
 	if track.mode == "adventure":
-		_build_warden(Vector3(0, track.height_at(0, -1608.0), -1608.0))
-		_build_dragon(Vector3(0, track.height_at(0, -1800.0) + 17.2, -1800.0))
+		# Keep both bosses in view from the isometric approach to their gates.
+		var finish: float = -track.adventure_length
+		var gate: float = finish + track.checkpoint_spacing
+		_build_warden(Vector3(0, track.height_at(0, gate), gate))
+		_build_dragon(Vector3(0, track.height_at(0, finish) + 6.5, finish))
 		return
 	for gate in Track.BARRIER_GATES:
 		var z: float = -float(gate) * track.checkpoint_spacing

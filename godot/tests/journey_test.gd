@@ -31,13 +31,29 @@ func exercise():
 	await process_frame
 	await process_frame
 	key(KEY_DOWN)
-	check(app.ui.selected=="play_run","One Down from Capture the Flag reaches Zombie Run")
+	check(app.ui.selected=="play_adventure","Down from Capture the Flag reaches Adventure")
+	key(KEY_RIGHT)
+	check(app.ui.selected=="store","Right from Adventure reaches Outfit Store")
+	key(KEY_UP)
+	check(app.ui.selected=="play_run","Up from Outfit Store reaches Zombie Run")
+	key(KEY_LEFT)
+	check(app.ui.selected=="play_flag","Left from Zombie Run reaches Capture the Flag")
+	key(KEY_RIGHT)
+	check(app.ui.selected=="play_run","Right from Capture the Flag reaches Zombie Run")
 	key(KEY_DOWN)
-	check(app.ui.selected=="store","Second Down reaches Outfit Store")
+	check(app.ui.selected=="store","Down from Zombie Run reaches Outfit Store")
+	key(KEY_LEFT)
+	check(app.ui.selected=="play_adventure","Left from Outfit Store reaches Adventure")
+	key(KEY_DOWN)
+	check(app.ui.selected=="controls","Down from Adventure reaches the footer")
 	key(KEY_UP)
-	check(app.ui.selected=="play_run","Up returns to Zombie Run")
+	check(app.ui.selected=="play_adventure","Up from Controls returns to Adventure")
 	key(KEY_UP)
-	check(app.ui.selected=="play_flag","Up returns to Capture the Flag")
+	check(app.ui.selected=="play_flag","Up from Adventure returns to Capture the Flag")
+	key(KEY_TAB)
+	check(app.ui.selected=="play_run","Tab preserves clockwise card order")
+	app.ui.keyboard(KEY_TAB, true)
+	check(app.ui.selected=="play_flag","Shift Tab restores the preceding card")
 	app.action("worlds")
 	for digit in [KEY_1,KEY_2,KEY_4,KEY_8,KEY_ENTER]:
 		key(digit)
@@ -54,6 +70,13 @@ func exercise():
 		app._process(0.1)
 	check(app.sim.player.pos.z < app.track.respawn_z - 15.0,"Physical W advances the player")
 	check(app.map_view != null and app.map_camera != null,"Overview 3D camera active in CTF")
+	_check_inset(app.map_view, 15)
+	key(KEY_F3)
+	check(app.show_fps and app.state == "play", "Frame counter never pauses play")
+	key(KEY_F3, false)
+	key(KEY_F3)
+	key(KEY_F3, false)
+	check(not app.show_fps, "Frame counter hides on the second press")
 	key(KEY_F)
 	app._process(0.02)
 	check(app.sim.bolts.size() >= 1,"F fires a Bolt Blaster shot in CTF")
@@ -200,6 +223,7 @@ func exercise():
 	app.action("expedition")
 	await app.launch()
 	check(app.rear_view!=null and app.sim.runners[4].zombie,"Chase and pack monitor enabled")
+	_check_inset(app.rear_view, 30)
 	key(KEY_W)
 	app._process(0.1)
 	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
@@ -488,6 +512,9 @@ func exercise():
 	var map_right: Vector3 = app.map_camera.global_basis.x
 	check(absf(map_right.dot(app.camera.global_basis.x)) > 0.99,"The overview turns with the isometric view")
 	check(app.rear_view == null and app.map_view != null and app.map_camera != null,"Adventure drops rear-view mirror and enables dungeon minimap")
+	_check_inset(app.map_view, 15)
+	_adventure_controls()
+	await _visit_village()
 	# J-01: Classroom forge_armor in Adventure Mode uses Run Gold and reports shortfalls.
 	app.sim.run_gold = 5
 	app.prefs.coins = 50
@@ -527,6 +554,9 @@ func exercise():
 	app.danger_flash = 0.0
 	app.event("jailed", "Pip caught", app.sim.runners[1])
 	check(app.danger_flash == 0.0,"A caught teammate does not flash the hurt warning")
+	# Teammates would step in to protect the last heart, so face this one alone.
+	for i in range(1, 4):
+		app.sim.runners[i].knocked_out = true
 	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0.0, 0.4))
 	for wait_i in 30:
 		if app.state == "play":
@@ -597,6 +627,7 @@ func exercise():
 	await process_frame
 	await process_frame
 	await process_frame
+	_check_weapon_motion()
 	app.sim.oil_slicks.append({"x": app.sim.player.pos.x, "y": app.sim.player.pos.y, "z": app.sim.player.pos.z, "r": 4.0, "life": 8.0, "max_life": 8.0})
 	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "Adventure oil slick classifies as oil surface")
 	app.sim.oil_slicks.clear()
@@ -621,6 +652,7 @@ func exercise():
 	app.track.zones[0].night = false
 	app.arena.update_atmosphere(5.0, "village")
 	check(is_zero_approx(app.arena._mood.night_sky) and app.arena.sun.light_energy > night_sun, "Day village returns to sunlight")
+	_check_boss_framing()
 	app.action("home")
 	app.action("play_run")
 	await process_frame
@@ -640,3 +672,166 @@ func exercise():
 	DirAccess.remove_absolute(Journal.save_path)
 	print("Skybolt integration: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+# Measure the actual tip from the animated hierarchy, including the wrist.
+func _check_weapon_motion():
+	var hero = app.party._rigs[0]
+	var player = app.sim.player
+	const Motion = preload("res://actors/tool_motion.gd")
+	var sword_mesh = hero.held_tool.mesh
+	for kind in ["sword", "pickaxe"]:
+		player.begin_swing(kind, 0.32, Vector2.UP)
+		var tip: Vector3 = Motion.SWORD_TIP if kind == "sword" else Motion.PICK_TIP
+		var points: Array[Vector3] = []
+		for phase in [0.20, 0.35, 0.56]:
+			player.advance_timers((phase - player.swing_progress()) * 0.32)
+			hero.pose(0.05, 0.0, app.sim, app.camera, false)
+			points.append(hero.to_local(hero.held_tool.to_global(tip)))
+		if kind == "sword":
+			check(points[0].x > 1.0 and points[1].z < -2.0 and points[2].x < -1.0, "Sword cuts right to left through the space in front of the player")
+		else:
+			check(hero.held_tool.mesh != sword_mesh, "Mining swaps the actual mesh in the hand")
+			check(points[0].y > 2.5 and points[2].y < 0.8 and points[2].z < -1.5, "Pickaxe goes overhead and strikes low in front")
+		check(hero._tool_trail.visible, "A moving %s leaves a short trail" % kind)
+		player.advance_timers(player.swing)
+		hero.pose(0.1, 0.0, app.sim, app.camera, false)
+		check(not hero._tool_trail.visible and hero.held_tool.mesh == sword_mesh, "Guard returns cleanly after %s" % kind)
+
+	# One click during recovery queues exactly one more strike, even at 30 fps.
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.camera.unproject_position(player.pos + Vector3(5, 0.5, 0))
+	click.pressed = true
+	app._input(click)
+	app.advance(1.0 / 30.0)
+	check(absf(angle_difference(player.swing_heading, PI / 2.0)) < 0.05, "Click aims east without a preceding mouse motion")
+	for i in 6:
+		app.advance(1.0 / 30.0)
+	key(KEY_F)
+	key(KEY_F, false)
+	app.advance(1.0 / 30.0)
+	app.iso_mouse_pos = app.camera.unproject_position(player.pos + Vector3(-5, 0.5, 0))
+	for i in 3:
+		app.advance(1.0 / 30.0)
+	check(absf(angle_difference(player.swing_heading, PI / 2.0)) < 0.05, "Moving the cursor cannot retarget a queued strike")
+	check(player.swing > 0.25 and not app.fire, "Late F queues one strike through recovery")
+	for i in 11:
+		app.advance(1.0 / 30.0)
+	check(player.swing <= 0.0, "Queued attacks do not repeat")
+	player.begin_swing("sword", 0.32, Vector2.UP)
+	player.advance_timers(0.26)
+	app._input(click)
+	app.advance(1.0 / 60.0)
+	player.reset_to(player.pos)
+	app.advance(1.0 / 60.0)
+	check(player.swing == 0.0 and not app._queued_strike.is_finite(), "A queued attack is cancelled on respawn")
+	# The simulation has already removed these obstacles. Debris and the
+	# visible wall wait for the pick, unless we dash into the opening.
+	player.begin_swing("pickaxe", 0.32, Vector2.UP)
+	app.sim.recent_smashes.append(player.pos + Vector3.FORWARD * 2.0)
+	app._show_breaks()
+	check(not app.sim.recent_smashes.is_empty(), "A distant block waits for the pickaxe downswing")
+	player.advance_timers(0.16)
+	app._show_breaks()
+	check(app.sim.recent_smashes.is_empty(), "Debris appears as the pickaxe lands")
+	player.begin_swing("pickaxe", 0.32, Vector2.UP)
+	app.sim.recent_smashes.append(player.pos + Vector3.FORWARD)
+	player.dash = 0.2
+	app._show_breaks()
+	check(app.sim.recent_smashes.is_empty(), "Dashing into a break clears the view immediately")
+	player.reset_to(player.pos)
+
+func _adventure_controls() -> void:
+	var player = app.sim.player
+	var initial_camera: bool = app.prefs.first
+	var initial_height: float = app.camera.position.y
+	var start: Vector3 = player.pos
+	var guide = app.Guide
+	var village: Dictionary = guide.objective(app.track, start, {})
+	check(village.name == app.track.zones[1].name and guide.screen_angle(app.camera, start, village.target) > 0.3, "The village road points up and right in isometric view")
+	check(guide.detour(app.sim).name == "Village Scout", "First stop leads to the scout")
+	check(guide.objective(app.track, Vector3(0, 0, -1545), {}).name == "Deep Warden", "Warden objective stays visible in the last stretch")
+	check(guide.objective(app.track, Vector3(0, 0, -1660), {"warden": true}).name == "Ender Dragon", "Dragon objective follows the Warden")
+	key(KEY_Q)
+	for frame in 15:
+		app.advance(1.0 / 30.0)
+	check(app.started and player.pos.z < start.z - 3.0 and absf(player.pos.x) < 0.2, "Holding Q follows the village road")
+	key(KEY_D)
+	for frame in 8:
+		app.advance(1.0 / 30.0)
+	check(player.pos.x > 1.0, "Manual steering overrides road following")
+	key(KEY_D, false)
+	key(KEY_Q, false)
+	check(not app.keys.has(KEY_Q), "Releasing Q cancels road following")
+	key(KEY_P)
+	key(KEY_V)
+	check(app.state == "pause" and app.iso_zoom and app.camera.position.y < initial_height and app.prefs.first == initial_camera, "Paused V zooms the Adventure camera without changing other modes")
+	app.action("view")
+	check(not app.iso_zoom and app.prefs.first == initial_camera, "Pause menu restores the wide camera")
+	app.back()
+
+func _check_boss_framing() -> void:
+	# Leave vertical room for the objective panel above and controls below.
+	for gate in [1600, 1800]:
+		app.sim.teleport(0.0, -gate + 20.0)
+		for close in [false, true]:
+			app.iso_zoom = close
+			app.align_camera()
+			var center: Vector2 = app.camera.get_viewport().get_visible_rect().get_center()
+			var face: Vector2 = app.camera.unproject_position(Vector3(0, 8, -gate + 1))
+			var feet: Vector2 = app.camera.unproject_position(app.sim.player.pos)
+			check(face.y > center.y - 245 and feet.y < center.y + 305 and face.y < feet.y,
+					"Boss and player clear the controls at gate %d, zoom %s" % [gate, close])
+
+func _visit_village() -> void:
+	key(KEY_M)
+	await process_frame
+	await process_frame
+	check(app.state == "map" and app.ui.targets.has("pin_0") and app.ui.targets.has("pin_2"), "Adventure map offers both side trips")
+	if not app.ui.targets.has("pin_0"):
+		app.back()
+		return
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets["pin_0"].get_center() + app.ui.margin
+	click.pressed = true
+	app._input(click)
+	check(app.state == "play" and app.marked_place == 0, "Clicking Willow Woods pins its star and resumes")
+	var pin: Dictionary = app.Guide.objective(app.track, app.sim.player.pos, {}, app.marked_place)
+	check(pin.name == "Willow Woods" and pin.target == app.track.places[0].pos, "The main arrow follows the chosen map pin")
+	key(KEY_Q)
+	for frame in 200:
+		app.advance(1.0 / 30.0)
+		if app.marked_place < 0 or app.state != "play":
+			break
+	check(app.sim.found_places.has(0) and app.sim.player.pos.x < -55.0, "Hold Q walks west to the marked star")
+	check(app.marked_place == -1 and not app.keys.has(KEY_Q), "Arriving stops the walk and clears the pin")
+	key(KEY_Q, false)
+	key(KEY_M)
+	app.action("pin_2")
+	key(KEY_M)
+	await process_frame
+	await process_frame
+	check(app.ui.targets.has("pin_-1"), "A pinned destination can be cleared")
+	app.action("pin_-1")
+	check(app.state == "play" and app.marked_place == -1, "Clearing a destination resumes play")
+
+func _check_inset(view: SubViewport, per_second: int) -> void:
+	check(app.party.extra_camera == (app.map_camera if app.map_camera else app.rear_camera),
+			"Pickup visibility includes the extra camera in " + app.mode)
+	var original_state: String = app.state
+	app.change("pause")
+	check(view.render_target_update_mode == SubViewport.UPDATE_DISABLED and not app._update_inset(1.0),
+			"A paused view stays frozen in " + app.mode)
+	app.change(original_state)
+	for rate in [60, 120]:
+		var updates := 0
+		for i in rate:
+			# Model the automatic reset after a single render without needing a GPU.
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			app._update_inset(1.0 / rate)
+			if view.render_target_update_mode == SubViewport.UPDATE_ONCE:
+				updates += 1
+		check(updates == per_second, "%s auxiliary camera requested %d redraws at %d Hz" % [app.mode, updates, rate])
+	app.follow(0.25)
+	check(view.render_target_update_mode == SubViewport.UPDATE_ONCE, "Warp snaps both cameras in " + app.mode)

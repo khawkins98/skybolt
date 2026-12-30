@@ -33,10 +33,10 @@ run_godot() {
 }
 
 run_godot --import
-for suite in profile journey visual match; do
+for suite in profile journey visual actor world flag_ai match route home; do
   # Bound a run that never reaches quit(). A frame limit alone is not success.
   args=(--script "tests/${suite}_test.gd" --quit-after 10000)
-  if [[ $suite == match && $# -gt 0 ]]; then args+=(-- "$@"); fi
+  if [[ ( $suite == match || $suite == route || $suite == home ) && $# -gt 0 ]]; then args+=(-- "$@"); fi
   run_godot "${args[@]}"
   if ! grep -E '^Skybolt .* 0 failures\.[[:space:]]*$' "$log"; then
     echo "Missing success summary from ${suite}_test.gd" >&2

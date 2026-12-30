@@ -3,6 +3,8 @@ shader_type sky;
 uniform float night_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float nether_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float end_mix : hint_range(0.0, 1.0) = 0.0;
+// Set where the renderer expects linear light, so the sky keeps its deep colours.
+uniform bool to_linear = false;
 
 // Layer two altitude bands of sunlit cumulus above a pale horizon. Blend smoothly
 // into crimson-amber Nether skies and star-lit obsidian-violet End void skies.
@@ -103,5 +105,5 @@ void sky() {
 		base = mix(base, e_col, end_mix);
 	}
 
-	COLOR = base;
+	COLOR = to_linear ? pow(base, vec3(2.2)) : base;
 }

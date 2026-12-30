@@ -2,22 +2,43 @@ extends Node3D
 
 ## A runner's pose is derived from the distance travelled and the physics
 ## state. Waiting, jumping, landing, turning and carrying all blend together.
+const Runner = preload("res://runner.gd")
+const Match = preload("res://match.gd")
+const Track = preload("res://track.gd")
+const ToolMotion = preload("tool_motion.gd")
 const Kit = preload("kit.gd")
 const PAINT = preload("paint.gdshader")
 const CLOTH = preload("cloth.gdshader")
 const SHADOW = preload("shadow.gdshader")
 const BUBBLE = preload("bubble.gdshader")
 
-var runner
+class Limb:
+	var sign: int
+	var arm: MeshInstance3D
+	var glove: MeshInstance3D
+	var thigh: MeshInstance3D
+	var boot: MeshInstance3D
+
+	func _init(side: int, upper: MeshInstance3D, hand: MeshInstance3D, leg: MeshInstance3D, foot: MeshInstance3D) -> void:
+		sign = side
+		arm = upper
+		glove = hand
+		thigh = leg
+		boot = foot
+
+
+var runner: Runner
 var torso: MeshInstance3D
 var helmet: MeshInstance3D
 var eyes: MeshInstance3D
-var limbs := []
+var limbs: Array[Limb] = []
 var shadow: MeshInstance3D
 var shield: MeshInstance3D
 var grip: Node3D
 var armor_overlay: MeshInstance3D
 var held_tool: MeshInstance3D
+var _tool_motion := ToolMotion.new()
+var _tool_trail: MeshInstance3D
 var outfit_node: MeshInstance3D
 var hat_node: MeshInstance3D
 var cape_node: MeshInstance3D
@@ -45,7 +66,7 @@ var _creeper_legs: Array[MeshInstance3D] = []
 var _piglin_root: Node3D
 var _piglin_torso: MeshInstance3D
 var _piglin_head: MeshInstance3D
-var _piglin_limbs: Array = []
+var _piglin_limbs: Array[Limb] = []
 var _dragon_root: Node3D
 var _dragon_wings: Array[Node3D] = []
 var _creeper_base_scale := Vector3.ONE
@@ -69,7 +90,7 @@ static var _cape_cache: Dictionary = {}
 static var _clasp_cache: Dictionary = {}
 
 
-func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
+func build(actor: Runner, kit: Kit, gear: Dictionary = {}) -> void:
 	runner = actor
 	scale = kit.body_scale
 	_creeper_base_scale = kit.body_scale
@@ -94,7 +115,7 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 			var glove := kit.make(shoulder, &"glove", Vector3(0,-.289,0), armour, hand)
 			var thigh := kit.make(torso, &"thigh", Vector3(.191*hand,-.285,0), armour)
 			var boot := kit.make(thigh, &"boot", Vector3(0,-.282,0), armour, hand)
-			limbs.append({"arm": shoulder, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+			limbs.append(Limb.new(hand, shoulder, glove, thigh, boot))
 			if hand == 1:
 				grip = Node3D.new()
 				glove.add_child(grip)
@@ -102,11 +123,13 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 				held_tool = MeshInstance3D.new()
 				held_tool.material_override = armour
 				held_tool.position = Vector3(0.06, -0.02, -0.04)
-				held_tool.rotation = Vector3(-0.85, 0.0, -0.18)
-				held_tool.scale = Vector3(1.32, 1.32, 1.32)
 				held_tool.visible = false
 				held_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				grip.add_child(held_tool)
+				if not runner.zombie:
+					_tool_trail = MeshInstance3D.new()
+					_tool_trail.visible = false
+					add_child(_tool_trail)
 	if runner.giant:
 		_build_giant_forms()
 	armor_overlay = MeshInstance3D.new()
@@ -329,7 +352,7 @@ func _build_giant_forms() -> void:
 		boot.material_override = armour
 		boot.position = Vector3(0, -0.28, 0)
 		thigh.add_child(boot)
-		_piglin_limbs.append({"arm": arm, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+		_piglin_limbs.append(Limb.new(hand, arm, glove, thigh, boot))
 	_dragon_root = Node3D.new()
 	_dragon_root.visible = false
 	_dragon_root.position = Vector3(0, 1.65, 0)
@@ -350,7 +373,7 @@ func _build_giant_forms() -> void:
 		_dragon_wings.append(wp)
 
 
-func _contact(track: RefCounted, p: Vector3) -> void:
+func _contact(track: Track, p: Vector3) -> void:
 	var y: float = track.height_at(p.x,p.z)
 	shadow.visible = y > -80 and p.y >= y-.15
 	if not shadow.visible:
@@ -362,7 +385,7 @@ func _contact(track: RefCounted, p: Vector3) -> void:
 	shadow.global_transform = Transform3D(Basis(Vector3.RIGHT,slope).scaled(Vector3.ONE*radius), Vector3(p.x,y+.056,p.z))
 
 
-func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -> void:
+func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> void:
 	var p: Vector3 = runner.pos
 	var lens := camera.global_position
 	var previous := visible
@@ -493,19 +516,9 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			else:
 				armor_overlay.visible = false
 		if held_tool:
-			var tool_kind := ""
-			var tool_tier := a_tier
-			if sim.mode == "adventure":
-				var s_tier: int = clampi(int(runner.sword_tier), 0, 4)
-				var pk_tier: int = clampi(int(runner.pickaxe_tier), 0, 4)
-				if s_tier > 0:
-					tool_kind = "sword"
-					tool_tier = s_tier
-				elif pk_tier > 0:
-					tool_kind = "pickaxe"
-					tool_tier = pk_tier
-			else:
-				tool_kind = "sword" if runner.sword > 0.0 else ("pickaxe" if runner.pickaxe > 0.0 else "")
+			var tool_kind: String = runner.held_kind()
+			var tool_tier: int = runner.tool_tier(tool_kind)
+			_tool_motion.sample(tool_kind, runner.swing_progress())
 			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 			if tool_key != _last_tool_key:
 				_last_tool_key = tool_key
@@ -552,19 +565,25 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	var slipping: bool = z and runner.slip_timer > 0.0 and not flung_now and not ko
 	var slow_heavy: bool = not z and not ko and runner.slow_timer > 0.0 and runner.oiled <= 0.0
 	var slip_side := 1.0 if who % 2 == 0 else -1.0
+	var holding_tool: bool = not z and held_tool.visible
+	var striking: bool = holding_tool and runner.swing > 0.0 and not ko and not flung_now
+	var facing: float = -runner.heading
+	if striking:
+		# Commit to the aim during the cut, then blend back into the stride.
+		facing = lerp_angle(-runner.swing_heading, facing, smoothstep(0.61, 1.0, _tool_motion.phase))
 	if flung_now:
 		rotation.x += dt * 7.5
 		rotation.z += dt * 5.2
 	else:
-		var turn: float = angle_difference(rotation.y,-runner.heading)
-		rotation.y += turn * (1.0 - exp(-dt*19.0))
+		var turn: float = angle_difference(rotation.y, facing)
+		rotation.y += turn * (1.0 - exp(-dt * (47.0 if striking else 19.0)))
 		if slipping:
 			rotation.x = -0.10 * sin(t * 11.0 + who)
 			rotation.z = 0.28 * sin(t * 15.0)
 		else:
 			rotation.x = 0.0
 			rotation.z = 0.0
-	var turn_angle: float = 0.0 if flung_now else angle_difference(rotation.y, -runner.heading)
+	var turn_angle: float = 0.0 if flung_now else angle_difference(rotation.y, facing)
 	var phase: float = runner.stride
 	var sway := sin(phase) * running
 	var step_now := floori(phase/PI)
@@ -592,6 +611,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		if slipping:
 			torso.rotation.z += 0.14 * slip_side
 			helmet.rotation.z += 0.22 * sin(t * 18.0 + who)
+	if striking:
+		var twist := _tool_motion.chest()
+		torso.rotation += twist
+		helmet.rotation -= twist * 0.72
+		torso.position.y -= (0.105 if _tool_motion.pick else 0.055) * _tool_motion.follow * (1.0 - leap)
 	if runner.zapped > 0.0:
 		torso.rotation.z += 0.14 * sin(t * 36.0)
 		helmet.rotation.z += 0.36 * sin(t * 24.0)
@@ -611,7 +635,6 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			cape_fabric.set_shader_parameter("wind", wind)
 			cape_node.visible = fade > .33
 			cape_node.rotation = Vector3(-torso.rotation.x + 0.08, -0.18 * tilt, 0.05 * sin(t * 5.2 + who))
-	var holding_tool: bool = (not z) and ((runner.sword_tier > 0 or runner.pickaxe_tier > 0) if sim.mode == "adventure" else (runner.sword > 0.0 or runner.pickaxe > 0.0))
 	for pair in limbs:
 		var s: int = pair.sign
 		var leg_swing := s*sway
@@ -619,12 +642,11 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var jump_leg := 1.35 if s == 1 else -.56
 		if slipping:
 			var flail := sin(t * 22.0 + float(who) * 1.3) * float(s)
-			pair.thigh.rotation.x = 0.85 * flail - 0.15
-			pair.thigh.rotation.z = 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0))
+			pair.thigh.rotation = Vector3(0.85 * flail - 0.15, 0.0, 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0)))
 			pair.boot.rotation.x = -0.35 - maxf(0.0, -flail) * 0.85
 		else:
-			pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
-			pair.thigh.rotation.z = .04*s*(leap+running)
+			var thigh_pitch := lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
+			pair.thigh.rotation = Vector3(thigh_pitch, 0.0, .04*s*(leap+running))
 			pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
 		var arm_y := .03*s
@@ -651,31 +673,16 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)
 		elif s == 1 and holding_tool:
-			if runner.swing > 0.0:
-				var sp := clampf(1.0 - float(runner.swing) / 0.32, 0.0, 1.0)
-				if sp < 0.25:
-					var k := sp / 0.25
-					arm_swing = lerpf(0.45, 2.05, k)
-					arm_y = lerpf(-0.18, 0.35, k)
-					arm_z = lerpf(0.32, 0.58, k)
-					elbow = lerpf(0.30, 0.72, k)
-				elif sp < 0.72:
-					var k := (sp - 0.25) / 0.47
-					arm_swing = lerpf(2.05, 0.05, k)
-					arm_y = lerpf(0.35, -0.78, k)
-					arm_z = lerpf(0.58, -0.10, k)
-					elbow = lerpf(0.72, 0.14, k)
-				else:
-					var k := (sp - 0.72) / 0.28
-					arm_swing = lerpf(0.05, 0.45, k)
-					arm_y = lerpf(-0.78, -0.18, k)
-					arm_z = lerpf(-0.10, 0.32, k)
-					elbow = lerpf(0.14, 0.30, k)
-			else:
-				arm_swing = 0.45 + 0.07 * breath
-				arm_y = -0.18
-				arm_z = 0.32
-				elbow = 0.30
+			var shoulder := _tool_motion.shoulder(breath)
+			arm_swing = shoulder.x
+			arm_y = shoulder.y
+			arm_z = shoulder.z
+			elbow = _tool_motion.elbow()
+		elif striking:
+			# The free arm braces for a chop and counterbalances a slash.
+			arm_swing = lerpf(arm_swing, 0.54, _tool_motion.wind) - 0.58 * _tool_motion.follow
+			arm_z -= 0.36 * _tool_motion.drive
+			elbow += 0.56 * _tool_motion.drive
 		elif s == 1 and runner.carry:
 			arm_swing = .22 + .02*sway
 			elbow = 1.16
@@ -684,6 +691,16 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			elbow = lerpf(elbow,.51,leap)
 		pair.arm.rotation = Vector3(arm_swing, arm_y, arm_z)
 		pair.glove.rotation.x = elbow
+	if holding_tool:
+		_tool_motion.position_tool(held_tool, grip, self)
+	if striking:
+		var tier: int = runner.tool_tier(runner.swing_kind)
+		var tint: Color = Kit.ARMOR_TIERS[tier].blade_glow
+		if _tool_motion.pick:
+			tint = tint.lerp(Kit.GOLD, 0.8)
+		_tool_motion.draw_trail(_tool_trail, to_local(held_tool.global_position), tint)
+	elif _tool_trail:
+		_tool_trail.visible = false
 	if runner.creeper and _creeper_legs.size() == 4:
 		for li in 4:
 			var s_diag := 1.0 if (li == 0 or li == 3) else -1.0

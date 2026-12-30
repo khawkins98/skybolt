@@ -5,7 +5,9 @@ const Track = preload("track.gd")
 const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
+const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
+const ToolMotion = preload("actors/tool_motion.gd")
 const StorePreview = preload("store_preview.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const STEP := 1.0 / 60.0
@@ -14,6 +16,9 @@ const STEP := 1.0 / 60.0
 const CALM := 0.7
 const CALM_AGAIN := 0.35
 const ISO_OFFSET := Vector3(19.5, 26.5, 27.0)
+const MAP_PERIOD := 1.0 / 15.0
+const REAR_PERIOD := 1.0 / 30.0
+const STRIKE_BUFFER := 0.10
 
 var journal := Journal.new()
 var prefs: Dictionary = journal.data
@@ -32,6 +37,8 @@ var rear_view: SubViewport
 var rear_camera: Camera3D
 var map_view: SubViewport
 var map_camera: Camera3D
+var _inset_delay := 0.0
+var show_fps := false
 var stage: Node3D
 var started := false
 var travel_seen: Array = []
@@ -39,6 +46,7 @@ var keys := {}
 var jump := false
 var dash := false
 var fire := false
+var _queued_strike := Vector2.INF
 var yaw := 0.0
 var view := 0.0
 var pitch := -0.22
@@ -86,10 +94,14 @@ var store_preview_skin := 0
 var store_dragging := false
 var store_drag_x := 0.0
 var round_tokens := 0
+var marked_place := -1
+var _road_guide := Guide.new()
 var iso_zoom := false
+var _boss_framing := 0.0
 var iso_mouse_pos := Vector2(720.0, 405.0)
 var iso_aim_world := Vector3.ZERO
 var iso_aim_valid := false
+var iso_aim_direction := Vector2.ZERO
 var iso_cam_pos := Vector3.ZERO
 var pad_grace := 0.0
 var calm := 0.0
@@ -154,6 +166,7 @@ func apply_preferences():
 	journal.write()
 
 func change(page: String) -> void:
+	_road_guide.cancel()
 	keys.clear()
 	drag_slot = -1
 	if page == "play" and state != "loading":
@@ -161,9 +174,18 @@ func change(page: String) -> void:
 		for code: Key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
 			if Input.is_physical_key_pressed(code):
 				keys[code] = true
+		if mode == "adventure" and Input.is_physical_key_pressed(KEY_Q):
+			keys[KEY_Q] = true
 	dash = false
 	jump = false
 	fire = false
+	_queued_strike = Vector2.INF
+	if page != "play":
+		if map_view:
+			map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if rear_view:
+			rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_inset_delay = 0.0
 	state = page
 	store_dragging = false
 	if store_preview:
@@ -221,13 +243,16 @@ func launch():
 	round_tokens = 0
 	pad_grace = 0.0
 	iso_zoom = false
+	marked_place = -1
+	_boss_framing = 0.0
 	iso_aim_valid = false
+	iso_aim_direction = Vector2.ZERO
 	iso_cam_pos = Vector3.ZERO
 	stage = Node3D.new()
 	add_child(stage)
 	audio.bind_stage(stage)
 	camera = Camera3D.new()
-	camera.far = 590
+	camera.far = 180.0 if mode == "adventure" else 590.0
 	_update_camera_near()
 	stage.add_child(camera)
 	camera.current = true
@@ -251,7 +276,7 @@ func launch():
 	if Mode.of(mode).has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
-		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(rear_view)
 		rear_camera = Camera3D.new()
 		rear_view.add_child(rear_camera)
@@ -261,13 +286,14 @@ func launch():
 	if exploring or Mode.of(mode).has_minimap:
 		map_view = SubViewport.new()
 		map_view.size = Vector2i(360, 360)
-		map_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(map_view)
 		map_camera = Camera3D.new()
 		map_camera.fov = 52.0
-		map_camera.far = 380.0
+		map_camera.far = 160.0
 		map_view.add_child(map_camera)
 		map_camera.current = true
+	party.extra_camera = map_camera if map_camera else rear_camera
 	if rush_start:
 		sim.boss_rush = true
 		sim.player.armor_tier = 3
@@ -304,7 +330,7 @@ func align_camera():
 	arena.focus_on(sim.player.pos)
 	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
 	follow(0.25)
-	party.update(0.2,camera,prefs.first)
+	party.update(0.2,camera,prefs.first and not Mode.of(mode).get("isometric", false))
 	if bosses:
 		bosses.update(0.0, sim)
 
@@ -318,6 +344,13 @@ func screen_heading() -> float:
 	return atan2(-ISO_OFFSET.x, ISO_OFFSET.z) if bool(Mode.of(mode).get("isometric", false)) else view
 
 func toggle_view():
+	if sim and Mode.of(mode).get("isometric", false):
+		iso_zoom = not iso_zoom
+		follow(0.25)
+		party.update(0.0, camera, false)
+		notify("Close view" if iso_zoom else "Wide view", 1.2)
+		ui.queue_redraw()
+		return
 	prefs.first = not prefs.first
 	pitch = -0.075 if prefs.first else -0.22
 	pitch_view = pitch
@@ -337,7 +370,34 @@ func notify(message: String, life := 2.2):
 	announce_left = life
 	headline = 1.6 if life > 2.2 else 0.0
 
+# The simulation awards a break immediately. Keep the wall in view until
+# the pick reaches it, then drop the mesh, debris and impact sound together.
+func _show_breaks() -> void:
+	if sim.recent_smashes.is_empty():
+		return
+	var mining: bool = mode == "adventure" and sim.player.swing_kind == "pickaxe"
+	if mining and sim.player.dash <= 0.0 and sim.player.swing_progress() < ToolMotion.PICK_CONTACT:
+		# An automatic break can happen at arm's length. Clear the path early
+		# if the player is about to run through a wall during the wind-up.
+		var clearance: float = 0.65 + sim.player.velocity.length() * STEP
+		var approaching := false
+		for point in sim.recent_smashes:
+			if sim.player.flat().distance_to(Vector2(point.x, point.z)) <= clearance:
+				approaching = true
+				break
+		if not approaching:
+			return
+	arena.sync_smashed(sim.smashed_blocks)
+	for point in sim.recent_smashes:
+		party.burst_at(point, 26, Color("ff9e38"))
+	sim.recent_smashes.clear()
+	if mining:
+		audio.fx("smash")
+		shake = maxf(shake, 0.22)
+
 func event(key: String, message: String, actor):
+	if key == "smash" and mode == "adventure" and actor == sim.player and not sim.recent_smashes.is_empty():
+		return # _show_breaks plays the contact cue.
 	var is_other: bool = actor != null and sim != null and actor != sim.player
 	if key in ["star","dash","tag","jumpFX","splash","bolt","shock","cloak","slash","smash","forge","armor_block","sword_get","pickaxe_get","shield_bump"]:
 		if is_other:
@@ -412,6 +472,11 @@ func event(key: String, message: String, actor):
 				party.oil_burst(actor.pos)
 			else:
 				party.burst_at(actor.pos + Vector3.UP * 0.4, 24, Color("c45cff"))
+	elif key == "discovery":
+		audio.fx("reward")
+		if party:
+			party.shockwave_ring(actor.pos, 5.0, Kit.GOLD)
+			party.burst_at(actor.pos + Vector3.UP, 32, Kit.GOLD)
 	elif key == "chest_open":
 		audio.fx("chest_open")
 		if party:
@@ -498,7 +563,7 @@ func event(key: String, message: String, actor):
 			party.shockwave_ring(actor.pos, 10.0 if mode == "flag" else 20.0, Kit.CYAN)
 		if key == "forge":
 			party.clad_burst(actor)
-		elif key in ["slash", "smash"]:
+		elif key == "slash":
 			party.slash_arc(actor)
 		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
@@ -517,6 +582,12 @@ func event(key: String, message: String, actor):
 			yaw = 0.0
 
 func discover():
+	if marked_place >= 0:
+		var pos: Vector3 = track.places[marked_place].pos
+		if sim.player.flat().distance_to(Vector2(pos.x, pos.z)) <= Track.SITE_RADIUS:
+			# Wait for a fresh Q press before setting off for the road again.
+			keys.erase(KEY_Q)
+			marked_place = -1
 	var n = track.zone_index(sim.player.pos.z)
 	if n == active_zone:
 		return
@@ -1029,10 +1100,16 @@ func action(id: String):
 				_sync_store_preview(false)
 			elif id.begins_with("pick_item"):
 				_pick_store_item(int(id.substr(9)))
+			elif id.begins_with("pin_") and state == "map" and mode == "adventure" and sim:
+				var entry := id.substr(4)
+				if entry.is_valid_int() and int(entry) >= -1 and int(entry) < track.places.size():
+					marked_place = int(entry)
+					back()
 			elif id.begins_with("warp") and exploring:
 				var zone = track.zones[int(id.substr(4))]
 				if travel_seen.has(zone.name):
 					var dest: Vector3 = sim.player.spawn if zone == track.zones[0] else track.safe_point(zone.z)
+					marked_place = -1
 					sim.teleport(dest.x,dest.z)
 					align_camera()
 					discover()
@@ -1174,14 +1251,12 @@ func _input(e):
 			match key:
 				KEY_E: classroom()
 				KEY_M: action("map")
-				KEY_V:
-					if Mode.of(mode).get("isometric", false):
-						iso_zoom = not iso_zoom
-						notify("Close isometric" if iso_zoom else "Wide isometric", 1.2)
-					else:
-						toggle_view()
+				KEY_V: toggle_view()
+				KEY_F3: show_fps = not show_fps
 				KEY_Q:
-					if not Mode.of(mode).get("isometric", false):
+					if Mode.of(mode).get("isometric", false):
+						keys[key] = true
+					else:
 						yaw += PI
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
@@ -1267,6 +1342,8 @@ func _input(e):
 				else:
 					dash = true
 			elif e.button_index == MOUSE_BUTTON_LEFT:
+				if mode == "adventure":
+					iso_mouse_pos = e.position
 				if mode in ["flag", "adventure"] or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
 					fire = true
 				else:
@@ -1323,6 +1400,10 @@ func advance(dt: float):
 		var cam_right := Vector2(camera.global_basis.x.x, camera.global_basis.x.z)
 		cam_right = cam_right.normalized() if cam_right.length_squared() > 0.0001 else Vector2(1.0, 0.0)
 		motion = (cam_right * float(axis(KEY_D, KEY_A) + axis(KEY_RIGHT, KEY_LEFT)) + cam_fwd * float(axis(KEY_W, KEY_S) + axis(KEY_UP, KEY_DOWN))).limit_length()
+		if motion.is_zero_approx() and keys.has(KEY_Q):
+			motion = _road_guide.follow_road(sim, marked_place)
+		else:
+			_road_guide.cancel()
 		var ray_o := camera.project_ray_origin(iso_mouse_pos)
 		var ray_d := camera.project_ray_normal(iso_mouse_pos)
 		iso_aim_valid = absf(ray_d.y) > 0.001
@@ -1338,6 +1419,7 @@ func advance(dt: float):
 				aim_vec = delta_aim.normalized()
 		if aim_vec == Vector2.ZERO and motion.length_squared() > 0.01:
 			aim_vec = motion.normalized()
+		iso_aim_direction = aim_vec if not aim_vec.is_zero_approx() else Vector2(sin(p.heading), -cos(p.heading))
 	else:
 		yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
 		view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
@@ -1348,16 +1430,27 @@ func advance(dt: float):
 	started = started or motion.length_squared()>0.0 or jump or dash or fire
 	accumulator += dt
 	while accumulator >= STEP:
-		if started:
-			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,aim_vec)
+		if started and state == "play":
+			# Buffer one late press with its original aim. A reset, pause or
+			# stun cancels it, and release is tied to the simulation clock.
+			var strike_aim := aim_vec
+			if is_iso:
+				if p.swing <= 0.0 or p.knocked_out or p.stun > 0.0:
+					_queued_strike = Vector2.INF
+				elif fire and p.swing <= STRIKE_BUFFER + STEP:
+					_queued_strike = aim_vec
+				if _queued_strike.is_finite() and p.swing <= STEP + 0.00001:
+					fire = true
+					strike_aim = _queued_strike
+					_queued_strike = Vector2.INF
+			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,strike_aim)
 			dash = false
 			jump = false
 			fire = false
 		accumulator -= STEP
 	arena.focus_on(p.pos)
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
-	if mode in ["run", "adventure"] and not sim.smashed_blocks.is_empty():
-		arena.sync_smashed(sim.smashed_blocks)
+	_show_breaks()
 	follow(dt)
 	party.update(dt,camera,prefs.first if not is_iso else false,audio)
 	if bosses:
@@ -1365,6 +1458,8 @@ func advance(dt: float):
 	discover()
 	if sim.done:
 		finish()
+		return
+	if state != "play":
 		return
 	var touching := false
 	for pad in track.pads_near(p.pos.z):
@@ -1375,10 +1470,45 @@ func advance(dt: float):
 		calm = CALM
 	on_pad = touching
 
+# Refresh a small 3D view less often than the main scene. The HUD still
+# updates every frame against the camera that produced the cached texture.
+func _update_inset(dt: float) -> bool:
+	var inset := map_view if map_view else rear_view
+	if not inset or state not in ["play", "loading"]:
+		return false
+	var period := MAP_PERIOD if map_view else REAR_PERIOD
+	if _inset_delay > 0.0:
+		_inset_delay -= dt
+	if _inset_delay > 0.000001:
+		return false
+	# Carry fractional time across frames, without catching up missed renders
+	# after a teleport, hitch or opening the map.
+	_inset_delay = period if dt >= period else period + _inset_delay
+	inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
+
 func follow(dt: float):
+	var refresh_inset := _update_inset(dt)
 	var p = sim.player
 	if bool(Mode.of(mode).get("isometric", false)):
-		var dist_scale := 0.72 if iso_zoom else 1.0
+		# Ease up the screen as the boss comes into view. Keep the same
+		# camera axes for steering and aiming, including at the closer zoom.
+		var approach := 0.0
+		if bosses:
+			var finish: float = -track.adventure_length
+			var gate: float = finish + track.checkpoint_spacing
+			if not sim.defeated_bosses.has("warden"):
+				approach = 1.0 - smoothstep(21.0, 47.0, absf(p.pos.z - gate))
+			if not sim.defeated_bosses.has("dragon"):
+				approach = maxf(approach, 1.0 - smoothstep(21.0, 47.0, absf(p.pos.z - finish)))
+			approach *= 1.0 - smoothstep(8.0, 20.0, absf(p.pos.x))
+		_boss_framing = approach if dt >= 0.2 else lerpf(_boss_framing, approach, 1.0 - exp(-6.0 * dt))
+		var dist_scale := (0.72 if iso_zoom else 1.0) + _boss_framing * 0.16
+		# The HUD stays in an 810-unit band when a narrower window expands
+		# vertically. Leave room inside that band for both the hero and boss.
+		var screen_height := camera.get_viewport().get_visible_rect().size.y
+		var framing_scale := maxf(1.0, screen_height / (810.0 * 1.15))
+		dist_scale *= lerpf(1.0, framing_scale, _boss_framing)
 		var iso_offset := ISO_OFFSET * dist_scale
 		var lead := Vector3(p.velocity.x, 0.0, p.velocity.y) * 0.14
 		if lead.length() > 2.5:
@@ -1389,6 +1519,7 @@ func follow(dt: float):
 		camera.position = iso_cam_pos
 		camera.near = 0.5
 		camera.look_at(look_target)
+		camera.position += camera.global_basis.y * _boss_framing * 7.8
 		camera.fov = lerpf(camera.fov, 43.0 if iso_zoom else 41.0, 1.0 - exp(-10.0 * dt))
 		if shake > 0.0:
 			var s2_i: float = shake * shake
@@ -1397,7 +1528,7 @@ func follow(dt: float):
 		else:
 			camera.h_offset = 0.0
 			camera.v_offset = 0.0
-		if map_camera:
+		if refresh_inset and map_camera:
 			# Turn the overview with the main view, so up means up on both.
 			var turn := -screen_heading()
 			map_camera.position = p.pos + Vector3(0.0, 62.0, 20.0).rotated(Vector3.UP, turn)
@@ -1417,7 +1548,7 @@ func follow(dt: float):
 			var d = i*0.25
 			var pos = target-look*d
 			var blocked = pos.y < track.height_at(pos.x,pos.z)+0.4 or pos.y > arena.camera_limit(pos.x,pos.z)
-			for b in track.around(pos.z):
+			for b in track.blocks_at(pos.x, pos.z):
 				if pos.y<b.y+b.h+0.32 and absf(pos.x-b.x)<b.w/2+0.34 and absf(pos.z-b.z)<b.d/2+0.34:
 					blocked=true
 					break
@@ -1442,6 +1573,8 @@ func follow(dt: float):
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
 
+	if not refresh_inset:
+		return
 	if rear_camera:
 		var target_pos: Vector3 = p.pos + Vector3(0, 0, 14.0)
 		var best_gap := INF

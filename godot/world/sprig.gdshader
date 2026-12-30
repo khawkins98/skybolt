@@ -18,5 +18,9 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb * mix(0.62, 1.12, tip);
+	// Pigments are authored in sRGB. Vulkan and D3D12 light them in linear space.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = pow(ALBEDO, vec3(2.2));
+	}
 	ROUGHNESS = 1.0;
 }
