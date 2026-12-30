@@ -86,6 +86,12 @@ var slip_timer := 0.0
 var hit_flash := 0.0
 var windup := 0.0
 var windup_at := 0
+## Zombie Run and Capture the Flag.
+var look := "zombie"    # What a monster is: zombie, creeper, piglin, blaze or enderman.
+var strike_cd := 0.0    # Time before a rival picks another fight.
+var blink := 0.0        # Time before an Enderman teleports.
+var rod := 0            # Fireballs left on a blaze rod.
+var guard := 0.0        # Time left behind a Capture the Flag shield.
 
 func _init(index: int, start: Vector3 = Vector3.ZERO) -> void:
 	id = index
@@ -186,6 +192,10 @@ func held_kind() -> String:
 		return swing_kind
 	if archer:
 		return "bow"
+	if rod > 0:
+		return "rod"
+	if pickaxe > 0.0 and pickaxe_tier == 0 and sword <= 0.0:
+		return "pickaxe"
 	if sword_tier > 0 or sword > 0.0:
 		return "sword"
 	return "pickaxe" if pickaxe_tier > 0 or pickaxe > 0.0 else ""
@@ -226,5 +236,6 @@ func advance_timers(dt: float) -> void:
 	slow_timer = maxf(0.0, slow_timer - dt)
 	slip_timer = maxf(0.0, slip_timer - dt)
 	hit_flash = maxf(0.0, hit_flash - dt)
+	guard = maxf(0.0, guard - dt)
 	say_left = maxf(0.0, say_left - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0

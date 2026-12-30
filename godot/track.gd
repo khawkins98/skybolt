@@ -59,6 +59,9 @@ var pickups: Array[Dictionary] = []
 var items: Array[Dictionary] = []
 var bushes: Array[Dictionary] = []
 var sky_blocks: Array[Dictionary] = []
+## Zombie Run's floating Nether fortresses. They are scenery with piglins on
+## patrol, well above or beside anywhere a runner can reach.
+var fortresses: Array[Dictionary] = []
 var chests: Array[Dictionary] = []
 var places: Array[Dictionary] = []
 var trails: Array[Dictionary] = []
@@ -427,8 +430,8 @@ func _bush(x: float, z: float, r: float = 2.7) -> void:
 	bushes.append(entry)
 	_index(_bush_bins, z, r + 1.0, entry)
 
-func _item(x: float, z: float, kind: String) -> void:
-	var p := {"pos": ground(x, z) + Vector3.UP * 1.25, "kind": kind, "taken": false, "id": items.size()}
+func _item(x: float, z: float, kind: String, lift := 1.25) -> void:
+	var p := {"pos": ground(x, z) + Vector3.UP * lift, "kind": kind, "taken": false, "id": items.size()}
 	items.append(p)
 	_index(_item_bins, z, 2.0, p)
 
@@ -511,6 +514,13 @@ func _build_islands() -> void:
 			_item(0.0, bz_mid, "shockwave" if i == 0 else "turbo")
 			_item(-SIDE_LANE, bz_mid, "cloak")
 			_item(SIDE_LANE, bz_mid, "cloak" if i == 1 else "turbo")
+		for f in [-1, 1]:
+			_item(26.0 * f, z, "apple" if f == 1 else "bread")
+	# Lives only come back with food, so some waits on the middle road too.
+	for f in [-1, 1]:
+		_item(0.0, 62.0 * f, "apple")
+		_item(0.0, 148.0 * f, "bread")
+	_build_mountains()
 	# Glowing walkthrough stealth bushes placed after solid blocks and pads.
 	for i in range(count):
 		var z: float = zones[i].z
@@ -532,6 +542,29 @@ func _build_islands() -> void:
 			if home:
 				_bush(f * 10.5, side * (base_z - 19.0))
 				_bush(f * 22.0, side * (base_z - 33.0))
+
+# Little mountains to climb and fight on. Each step is an easy jump, and the
+# best gear waits on top. They stand clear of the lanes that runners follow.
+func _build_mountains() -> void:
+	var mirror := 1.0 if variant % 2 == 0 else -1.0
+	var edge := base_z - 140.0
+	_mountain(22.0 * mirror, edge, 12.0, 3, "sword")
+	_mountain(-22.0 * mirror, edge, 12.0, 3, "bow")
+	_mountain(22.0 * mirror, 51.0, 13.4, 4, "guard")
+	_mountain(-22.0 * mirror, -51.0, 13.4, 4, "chicken")
+	_mountain(22.0 * mirror, -edge, 12.0, 3, "bow")
+	_mountain(-22.0 * mirror, -edge, 12.0, 3, "guard")
+
+func _mountain(x: float, z: float, width: float, steps: int, prize: String) -> void:
+	const RISE := 1.45
+	const LEDGE := 1.7
+	for i in steps:
+		var span := width - LEDGE * 2.0 * i
+		_block(x, z, span, span, RISE * (i + 1), "mound")
+		if i < steps - 1:
+			# Coins lead the way up the side that faces the road.
+			_star(x - signf(x) * (span - LEDGE) * 0.5, z, false, RISE * (i + 1) + 1.1)
+	_item(x, z, prize, RISE * steps + 1.25)
 
 func _build_poi(centre_x: float, centre_z: float, width: float, depth: float, kind: String) -> void:
 	var race := false
@@ -625,8 +658,17 @@ func _build_race() -> void:
 		var side_a := 1.0 if (variant + district) % 2 == 0 else -1.0
 		_build_sky_chain(start, district, 14.0, side_a, ["forge", "sword", "pickaxe", "aegis", "turbo"][district % 5])
 		if district < 17:
-			_build_sky_chain(start, district, 168.0, -side_a, ["sword", "turbo", "forge", "key", "pickaxe"][district % 5])
+			_build_sky_chain(start, district, 168.0, -side_a, ["sword", "turbo", "forge", "chicken", "pickaxe"][district % 5])
+		if zones[district].kind == "nether":
+			_build_fortresses(start, district)
 	_surface(0,-race_length-7.5,28,15,"road")
+
+func _build_fortresses(start: int, district: int) -> void:
+	var side := 1.0 if (variant + district) % 2 == 0 else -1.0
+	# x, distance along the district, height above the road, width, length
+	for plan: Array in [[side * 4.0, 112.0, 18.0, 66.0, 11.0], [-side * 31.0, 42.0, 21.0, 12.0, 34.0], [side * 31.0, 166.0, 21.0, 12.0, 34.0]]:
+		var z: float = -float(start) - plan[1]
+		fortresses.append({"x": plan[0], "y": height_at(0.0, z) + plan[2], "z": z, "w": plan[3], "d": plan[4], "zone": district})
 
 func _build_sky_chain(start: int, _district: int, base_offset: float, side: float, reward_kind: String) -> void:
 	var z0 := -float(start) - base_offset
@@ -686,12 +728,12 @@ func _race_line(start: int,district: int) -> void:
 			_item((path-2) * 5.0 * mirror, z - 6.0, ["turbo", "aegis", "magnet"][district % 3])
 		elif row == 2:
 			_item((path-2) * 5.0 * mirror, z - 6.0, "pickaxe" if district % 2 == 0 else "sword")
-		elif row == 3 and district % 3 == 0:
-			_item((path-2) * 5.0 * mirror, z - 6.0, "forge")
+		elif row == 3:
+			_item((path-2) * 5.0 * mirror, z - 6.0, "forge" if district % 3 == 0 else ("bread" if district % 3 == 1 else "apple"))
 		elif row == 4:
 			_item((path-2) * 5.0 * mirror, z - 6.0, ["aegis", "magnet", "turbo"][district % 3])
 		elif row == 5:
-			_item((path-2) * 5.0 * mirror, z - 6.0, "key")
+			_item((path-2) * 5.0 * mirror, z - 6.0, ["apple", "chicken", "bread"][district % 3])
 	_star((path-2)*2.5*mirror,-start-188)
 	_star(0,-start-196)
 

@@ -340,6 +340,7 @@ func _flags() -> void:
 	# 3. Rookie flag carrier on Blue half gets caught and rival snatches flag without counter-tagging.
 	rm.bolts.clear()
 	rm.teleport(0.0, 140.0)
+	rm.player.hp = Match.LIVES
 	rm.player.carry = true
 	rm.player.safe = 0.0
 	rm.player.stun = 0.0
@@ -541,18 +542,18 @@ func _ctf_combat_and_stealth() -> void:
 	for step_i in 25:
 		hm.tick(STEP, IDLE, false, false)
 	check(b_rival.flat().distance_to(pre_launch) > 6.0, "Blast Wave carries rival smoothly outward over multiple ticks")
-	# Rookie player 4 HP -> KO respawn at Blue base + dropped flag.
+	# Rookie player 3 lives -> KO respawn at Blue base + dropped flag.
 	events.clear()
 	hm.teleport(0.0, 0.0)
 	hm.player.hp = hm.player.max_hp
-	check(hm.player.max_hp == 4, "Rookie player starts CTF with 4 HP")
+	check(hm.player.max_hp == 3, "Rookie player starts CTF with 3 lives")
 	hm._give_flag(-1, hm.player)
-	for hit_i in 4:
+	for hit_i in 3:
 		hm.player.safe = 0.0
 		hm.player.stun = 0.0
 		hm._bolt_hit(hm.runners[6], hm.player, Vector2.DOWN)
-		if hit_i < 3:
-			check(hm.player.hp == 3 - hit_i, "Player HP drops by 1 per hit")
+		if hit_i < 2:
+			check(hm.player.hp == 2 - hit_i, "Player loses one life per hit")
 	check("ko_player" in events and hm.player.hp == hm.player.max_hp and hm.player.pos.distance_to(hm.player.respawn) < 0.5 and hm.player.pos.z >= hm.track.flag_z + 20.0 and hm.flags[-1].state == "dropped", "Player KO at 0 HP drops flag and respawns at Blue castle behind flag with full HP")
 	# Red bot 3 HP -> KO respawn at Red castle +4 coins (+2 per hit on first 2 hits = 8 total).
 	events.clear()
@@ -568,11 +569,15 @@ func _ctf_combat_and_stealth() -> void:
 		if hit_i == 0:
 			check(is_equal_approx(target_bot.safe, 2.0), "Rookie bots keep normal bolt recovery")
 	check("ko_rival" in events and target_bot.hp == target_bot.max_hp and target_bot.pos.distance_to(target_bot.respawn) < 0.5 and target_bot.pos.z <= -(hm.track.flag_z + 20.0) and hm.coins == 8, "Bot KO at 0 HP respawns at Red castle behind flag and awards +4 KO bonus")
-	# Home castle restores full HP.
+	# The castle heals computer teammates. The player's lives come from food.
+	var home_mate := hm.runners[1]
+	home_mate.hp = 1
+	home_mate.reset_to(t.ground(3.0, hm.track.respawn_z))
 	hm.player.hp = 1
 	hm.teleport(0.0, hm.track.respawn_z)
 	hm.tick(STEP, IDLE, false, false)
-	check(hm.player.hp == hm.player.max_hp, "Home base restores full HP")
+	check(home_mate.hp == home_mate.max_hp and hm.player.hp == 1, "Home base heals teammates and leaves the player's lives to food")
+	hm.player.hp = Match.LIVES
 	# Item respawns after 24 s (1450 ticks at 60 Hz).
 	m.teleport(0, 240.0)
 	for step_i in 1460:
@@ -644,7 +649,6 @@ func _encounters_and_revives() -> void:
 	var turbo: Dictionary
 	var aegis: Dictionary
 	var magnet: Dictionary
-	var key_item: Dictionary
 	for entry in m.items:
 		if entry.kind == "turbo" and turbo.is_empty():
 			turbo = entry
@@ -652,9 +656,6 @@ func _encounters_and_revives() -> void:
 			aegis = entry
 		elif entry.kind == "magnet" and magnet.is_empty():
 			magnet = entry
-		elif entry.kind == "key" and key_item.is_empty():
-			key_item = entry
-	check(not key_item.is_empty(), "Sky Jail Key spawns on Zombie Run")
 	m.teleport(turbo.pos.x, turbo.pos.z)
 	m.runners[4].reset_to(m.player.pos + Vector3(3.0, 0, 2.0))
 	m.tick(STEP, IDLE, false, false)
@@ -664,46 +665,25 @@ func _encounters_and_revives() -> void:
 	m.runners[5].reset_to(m.player.pos + Vector3(-5.0, 0, 2.0))
 	m.tick(STEP, IDLE, false, false)
 	check(m.player.safe > 5.0 and m.runners[5].flung > 0.0 and absf(m.runners[5].knock_vel.x) > 15.0, "Blast Shield flings zombies sideways")
-	m.runners[1].knocked_out = true
 	m.teleport(magnet.pos.x, magnet.pos.z)
 	m.runners[6].reset_to(m.player.pos + Vector3(4.0, 0, -2.0))
 	m.tick(STEP, IDLE, false, false)
-	check(m.player.magnet > 9.0 and not m.runners[1].knocked_out and m.runners[6].flung > 0.0, "Team Core enables magnet, frees jailed squad and blasts zombies")
-	# Sky Jail Key awards coins + blast when free, or opens rescue encounter when squad jailed.
-	var pre_key_coins := m.coins
-	m.teleport(key_item.pos.x, key_item.pos.z)
-	m.runners[4].reset_to(m.player.pos + Vector3(4.0, 0, 2.0))
-	m.tick(STEP, IDLE, false, false)
-	check(m.coins == pre_key_coins + 5 and m.runners[4].flung > 0.0 and m.active_encounter.is_empty(), "Sky Key awards coins and blasts when nobody jailed")
-	var key_item2: Dictionary
-	for entry in m.items:
-		if entry.kind == "key" and not entry.taken:
-			key_item2 = entry
-			break
-	m.runners[2].knocked_out = true
-	m.teleport(key_item2.pos.x, key_item2.pos.z)
-	m.tick(STEP, IDLE, false, false)
-	check(m.active_encounter.get("kind", "") == "rescue", "Sky Key opens rescue encounter when teammate jailed")
-	var rescue_res := m.encounter_correct()
-	check(rescue_res.bonus_coins == 5 and m.jailed_names().is_empty(), "Sky Key rescue frees squad and awards bonus coins")
+	check(m.player.magnet > 9.0 and m.runners[6].flung > 0.0, "Coin Magnet enables the magnet and blasts zombies")
 	# Dashing into a zombie blasts it sideways off the edge.
 	m.player.safe = 0.0
 	m.player.cooldown = 0.0
 	m.runners[7].reset_to(m.player.pos + Vector3(0.8, 0, -0.8))
 	m.tick(STEP, NORTH, false, true)
 	check(m.runners[7].flung > 0.0 and absf(m.runners[7].knock_vel.x) > 15.0, "Dash blasts nearby zombie sideways")
-	# Zombie catching a teammate sends them to Sky Jail; free_jailed_mate() frees them.
+	# A zombie costs a rival one heart. Nobody has to rescue them.
 	m.teleport(0, -120.0)
 	m.runners[2].reset_to(t.safe_point(-100.0))
 	m.runners[2].safe = 0.0
 	m.runners[4].reset_to(m.runners[2].pos + Vector3(0.4, 0, 0.4))
 	m.tick(STEP, IDLE, false, false)
-	check(m.runners[2].knocked_out and m.jailed_names().has(m.runners[2].name), "Zombie sends teammate to Sky Jail")
-	var freed := m.free_jailed_mate()
-	check(freed == m.runners[2].name and not m.runners[2].knocked_out and m.revives >= 1, "free_jailed_mate frees jailed teammate")
+	check(m.runners[2].hp == 2 and not m.runners[2].knocked_out and m.jailed_names().is_empty(), "Zombie takes one heart from a rival")
 	# Player capture opens Sky Jailbreak after last heart; other zombies keep shambling forward instead of stalling.
 	m.teleport(0, -200.0)
-	m.runners[1].knocked_out = true
 	m.player.safe = 0.0
 	m.player.hp = 1
 	m.runners[4].reset_to(m.player.pos + Vector3(0.3, 0, 0.3))
@@ -715,7 +695,7 @@ func _encounters_and_revives() -> void:
 	check(m.runners[5].pos.z < z5_before - 1.0, "Other zombies keep shambling past jailed player")
 	m.runners[4].reset_to(m.player.pos + Vector3(3.0, 0, 2.0))
 	m.encounter_correct()
-	check(not m.player.knocked_out and m.player.hp == m.player.max_hp and m._standing_mates().size() == 3 and m.runners[4].flung > 0.0, "Sky Jailbreak frees everyone, restores hearts and blasts nearby zombies")
+	check(not m.player.knocked_out and m.player.hp == m.player.max_hp and m.runners[4].flung > 0.0, "Sky Jailbreak restores hearts and blasts nearby zombies")
 	# Runner separation prevents overlapping active runners.
 	m.runners[1].reset_to(t.safe_point(-240.0))
 	m.runners[2].reset_to(m.runners[1].pos)
@@ -1011,8 +991,8 @@ func _pursuit_and_cover() -> void:
 	escort.sword = 8.0
 	race.runners[4].reset_to(race.track.ground(-4, -31))
 	race.runners[5].reset_to(race.player.pos)
-	race._race_bot(escort, STEP)
-	check(escort.velocity.x > 0.0 and escort.velocity.y < 0.0, "Sword escort intercepts a threat to the player while racing forward")
+	race.race.step(race, escort, STEP)
+	check(escort.velocity.y < 0.0, "A rival with a sword races on past nearby zombies")
 
 func _adventure_combat(t: Track) -> void:
 	var m := Match.new(t, true)

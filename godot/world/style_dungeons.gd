@@ -528,12 +528,21 @@ func queue_features(b: Bld, chunk: Dictionary, work: Array[Callable]) -> void:
 			work.append(_brook.bind(b, pal))
 	if b.kind == "nether":
 		work.append(_lava_sea.bind(b, pal))
+		for fort in b.track.fortresses:
+			if int(fort.zone) == b.zone_index:
+				work.append(_fortress.bind(b, fort))
 	elif b.kind == "end":
 		for half in 2:
 			work.append(_end_void.bind(b, pal, half))
 	if run and b.kind != "end":
 		work.append(_horizon.bind(b, pal))
 	work.append(_air.bind(b))
+
+func _fortress(b: Bld, fort: Dictionary) -> void:
+	var across: bool = fort.w > fort.d
+	b.enter(fort.x, fort.y, fort.z, 0.0 if across else PI * 0.5)
+	Realm.floating_fortress(b, maxf(fort.w, fort.d), minf(fort.w, fort.d))
+	b.leave()
 
 func _plan_terrain(b: Bld) -> void:
 	var falls: Array = []

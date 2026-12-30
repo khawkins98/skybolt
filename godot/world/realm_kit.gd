@@ -184,6 +184,47 @@ static func bastion_keep(b: Bld, w: float, h: float, d: float, drop: float = 0.0
 		for i in int(d / 1.9):
 			b.vox(Bld.Mat.BRICK, s * (w * 0.5 - 0.35), h - 0.04, (float(i) + 0.5) * 1.9 - d * 0.5, 0.70, 0.90, 1.05, BLACKSTONE[i % 3])
 
+## Nether brick fortress hanging in the sky. The deck is level with y = 0, its
+## long side runs along X, and both walkways stay clear for the piglin patrol.
+static func floating_fortress(b: Bld, length: float, width: float) -> void:
+	b.vox(Bld.Mat.BRICK, 0.0, -1.1, 0.0, length, 1.1, width, NETHERBRICK[1], 0.0, 0.0)
+	b.vox(Bld.Mat.BRICK, 0.0, -1.75, 0.0, length + 1.2, 0.8, width + 1.2, BLACKSTONE[0])
+	for s in SIDES:
+		b.vox(Bld.Mat.METAL, 0.0, -0.72, s * (width * 0.5 + 0.06), length, 0.24, 0.16, GOLD)
+		var teeth := int(length / 2.1)
+		for i in teeth:
+			b.vox(Bld.Mat.BRICK, (float(i) + 0.5) * length / float(teeth) - length * 0.5, -0.05, s * (width * 0.5 - 0.3), 1.15, 0.95, 0.62, BLACKSTONE[i % 3])
+	# Hanging piers read as a broken-off piece of a bigger fortress.
+	var piers := maxi(3, int(length / 7.0))
+	for i in piers:
+		var x := (float(i) + 0.5) * length / float(piers) - length * 0.5
+		var middle := 1.0 - absf(x) / (length * 0.5)
+		var level := -1.7
+		for j in 3:
+			var tall := b.randf_range(1.5, 2.4) + middle * 1.6
+			var fit := 0.94 - float(j) * 0.27
+			b.vox(Bld.Mat.BRICK, x + b.randf_range(-0.2, 0.2), level - tall, 0.0, length / float(piers) * fit, tall + 0.05, width * fit, NETHERBRICK[(i + j) % 3])
+			level -= tall
+		if i % 2 == 0:
+			b.glow(x, level - 3.4, 0.0, 0.42, 4.6, 0.42, 0xff7a22, 1.5, Bld.Shine.FLAME)
+			b.motes(Bld.Mote.EMBER, Vector3(x, level - 5.4, 0.0), Vector3(1.2, 1.5, 1.2), 7, 0.15, [0xffb84a, 0xff7a2a], 3.0, 0.7)
+	# A roofed hall down the middle with glowing windows on both long sides.
+	var hall := length * 0.42
+	var deep := maxf(2.2, width - 6.6)
+	b.vox(Bld.Mat.BRICK, 0.0, 0.0, 0.0, hall, 4.0, deep, NETHERBRICK[0])
+	b.vox(Bld.Mat.BRICK, 0.0, 4.0, 0.0, hall + 0.7, 0.6, deep + 0.7, BLACKSTONE[0])
+	b.vox(Bld.Mat.BRICK, 0.0, 4.55, 0.0, hall * 0.82, 0.8, deep * 0.62, NETHERBRICK[2])
+	var windows := maxi(2, int(hall / 3.2))
+	for s in SIDES:
+		for i in windows:
+			var x := (float(i) + 0.5) * hall / float(windows) - hall * 0.5
+			b.glow(x, 1.1, s * (deep * 0.5 + 0.02), 0.95, 1.9, 0.10, 0xff8a34, 1.4, Bld.Shine.PULSE)
+			b.vox(Bld.Mat.PLAIN, x, 1.0, s * (deep * 0.5 + 0.10), 0.13, 2.1, 0.10, 0x2c2630, 0.0, 0.0)
+	for s in SIDES:
+		b.enter(s * (length * 0.5 + 1.0), 0.0, 0.0)
+		bastion_tower(b, 3.4, 8.2, 3.2)
+		b.leave()
+
 # --- The End: purpur temples, obsidian and crystals ---
 
 ## Obsidian pillar crowned by a caged End crystal and its beacon.

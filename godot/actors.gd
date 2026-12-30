@@ -5,6 +5,7 @@ extends Node3D
 const Match = preload("match.gd")
 const Kit = preload("actors/kit.gd")
 const Rig = preload("actors/rig.gd")
+const Creature = preload("actors/creature.gd")
 const ShapeBuilder = preload("actors/geometry.gd")
 const Mode = preload("mode.gd")
 const PAINT = preload("actors/paint.gdshader")
@@ -12,6 +13,8 @@ const CLOTH = preload("actors/cloth.gdshader")
 const CHUNK := 40.0
 const SPARK_LIMIT := 280
 const ARROW_LIMIT := 32
+const FIRE_LIMIT := 12
+const PATROL_LIMIT := 40
 
 var extra_camera: Camera3D
 var _sim: Match
@@ -39,6 +42,9 @@ var _chest_open_mesh: ArrayMesh
 var _chest_sparkle_mesh: BoxMesh
 var _chest_sparkle_mat: StandardMaterial3D
 var _arrows: MultiMesh
+var _fire: MultiMesh
+var _rods: MultiMesh
+var _patrol: Array[MultiMesh] = []
 var _bins := {}
 var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
@@ -80,6 +86,10 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 		var rig := Rig.new()
 		add_child(rig)
 		rig.build(actor, kit, gear)
+		if sim.race != null and actor.zombie and not actor.giant:
+			rig.add_forms(["blaze", "enderman"] if actor.creeper else ["piglin", "enderman"])
+		if sim.mode == "flag" and actor.id == 0:
+			rig.add_guard()
 		_rigs.append(rig)
 	_build_hands(player_kit)
 	if Mode.of(sim.mode).has_flags:
@@ -89,7 +99,8 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 	for entry in sim.items:
 		var kind: String = entry.kind
 		if not item_meshes.has(kind):
-			item_meshes[kind] = Kit.item_mesh(kind)
+			var special := Creature.item_mesh(kind)
+			item_meshes[kind] = special if special else Kit.item_mesh(kind)
 		var mesh_node := MeshInstance3D.new()
 		mesh_node.mesh = item_meshes[kind]
 		mesh_node.material_override = _armour
@@ -117,6 +128,11 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
 	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
 	_arrows = _make_batch(Kit.arrow_mesh(),_armour,ARROW_LIMIT,false)
+	if sim.race != null:
+		_fire = _make_batch(BoxMesh.new(), motes, FIRE_LIMIT * 3, true)
+		_rods = _make_batch(Creature.item_mesh("rod"), _armour, FIRE_LIMIT, false)
+		for stride: float in [-1.0, 1.0]:
+			_patrol.append(_make_batch(Creature.patrol_mesh(stride), _armour, PATROL_LIMIT, false))
 	for i in SPARK_LIMIT:
 		_sparks.append(Spark.new())
 	_sync_npcs()
@@ -183,7 +199,7 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 				_fp_tool.visible = false
 			else:
 				if not _fp_tool_cache.has(tool_key):
-					_fp_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, tool_tier)
+					_fp_tool_cache[tool_key] = Creature.part_mesh("held_rod") if tool_kind == "rod" else Kit.held_tool_mesh(tool_kind, tool_tier)
 				_fp_tool.mesh = _fp_tool_cache[tool_key]
 				_fp_tool.visible = true
 	var energized := Color.BLACK
@@ -533,6 +549,58 @@ func _update_shots() -> void:
 	_arrows.visible_instance_count = n
 
 
+## Fireballs, dropped blaze rods and the piglins on the floating fortresses.
+func _update_race(camera: Camera3D) -> void:
+	if _sim.race == null:
+		return
+	var balls: Array[Dictionary] = _sim.race.fireballs
+	var n := mini(balls.size(), FIRE_LIMIT)
+	for i in n:
+		var at: Vector3 = balls[i].pos
+		var flight: Vector3 = balls[i].vel
+		for layer in 3:
+			var size: float = [0.98, 0.72, 0.40][layer]
+			var spin := Basis.from_euler(Vector3(_time * 9.0 + layer, _time * 7.0 + layer * 2.0, 0.0))
+			_fire.set_instance_transform(i * 3 + layer, Transform3D(spin.scaled(Vector3.ONE * size), at))
+			_fire.set_instance_color(i * 3 + layer, [Color("ff5a12"), Color("ffa41f"), Color("fff3b0")][layer])
+		for k in 2:
+			_spawn(at - flight.normalized() * 0.4, Vector3(_random.randf() - 0.5, _random.randf() * 1.6, _random.randf() - 0.5) * 1.6, 0.34, 0.20, Color("ff8a1f") if k else Color("ffd84a"), -1.5)
+	_fire.visible_instance_count = n * 3
+	var drops: Array[Dictionary] = _sim.race.drops
+	n = mini(drops.size(), FIRE_LIMIT)
+	for i in n:
+		var pulse := 1.15 + 0.12 * sin(_time * 7.0)
+		_rods.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _time * 3.2).scaled(Vector3.ONE * pulse), drops[i].pos))
+		if _random.randf() < 0.5:
+			_spawn(drops[i].pos, Vector3(_random.randf() - 0.5, 1.2, _random.randf() - 0.5), 0.4, 0.12, Color("ffd84a"), 1.0)
+	_rods.visible_instance_count = n
+	_update_patrol(camera)
+
+# Piglins run laps along the battlements. Where each one is follows from the
+# clock alone, so they cost nothing until the player is near.
+func _update_patrol(camera: Camera3D) -> void:
+	var counts := [0, 0]
+	for fort in _sim.track.fortresses:
+		if absf(fort.z - camera.global_position.z) > 210.0:
+			continue
+		var along_x: bool = fort.w > fort.d
+		var reach: float = maxf(fort.w, fort.d) * 0.5 - 2.6
+		for i in 4:
+			var phase := fposmod(_time * (0.12 + 0.02 * (i % 3)) * (17.0 / reach) + i * 0.27 + fort.z * 0.013, 1.0)
+			var out := phase < 0.5
+			var run := lerpf(-reach, reach, phase * 2.0 if out else 2.0 - phase * 2.0)
+			var side: float = (minf(fort.w, fort.d) * 0.5 - 1.7) * (1.0 if (i % 2 == 0) == out else -1.0)
+			var yaw := (-PI * 0.5 if out else PI * 0.5) if along_x else (PI if out else 0.0)
+			var at := Vector3(fort.x, fort.y + 0.10 * absf(sin(_time * 9.0 + i)), fort.z) + (Vector3(run, 0, side) if along_x else Vector3(side, 0, run))
+			var which := int(_time * 5.5 + i * 0.7) % 2
+			if counts[which] >= PATROL_LIMIT:
+				continue
+			_patrol[which].set_instance_transform(counts[which], Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.5), at))
+			counts[which] += 1
+	for which in 2:
+		_patrol[which].visible_instance_count = counts[which]
+
+
 # Godot culls the MultiMesh as a whole. Project each centre into both
 # views before animating it. Pad by one metre in world space to retain a
 # spinning bonus coin (radius 0.63 m) and its bob at the screen edges.
@@ -776,10 +844,11 @@ func _update_bolts() -> void:
 		var b_pos: Vector3 = b.pos + Vector3.UP * 0.13
 		var b_vel: Vector2 = b.vel
 		var yaw := atan2(b_vel.x, b_vel.y)
-		var dir3 := Vector3(b_vel.x, 0.0, b_vel.y).normalized()
+		var dir3 := Vector3(b_vel.x, float(b.get("rise", 0.0)), b_vel.y).normalized()
 		var tint := Kit.CYAN if int(b.side) == 1 else Color("ff3b63")
 		var flare := Kit.ICE if int(b.side) == 1 else Color("fff0a0")
-		var body_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.34, 0.34, 2.15))
+		var tip := Basis(Vector3.UP, yaw).rotated(dir3.cross(Vector3.UP).normalized(), asin(dir3.y))
+		var body_basis := tip.scaled_local(Vector3(0.34, 0.34, 2.15))
 		_bolts.set_instance_transform(out, Transform3D(body_basis, b_pos))
 		_bolts.set_instance_color(out, tint)
 		out += 1
@@ -816,4 +885,5 @@ func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> vo
 	_update_chests(dt, camera)
 	_update_shots()
 	_update_bolts()
+	_update_race(camera)
 	_update_effects(dt)

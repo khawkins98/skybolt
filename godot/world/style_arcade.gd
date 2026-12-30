@@ -122,6 +122,8 @@ func render_solid(b: Bld, block: Dictionary, drop: float) -> void:
 			Props.crate_cluster(b, x, y, z, w, h, d, pal, b.kind, drop)
 		"hedge":
 			Props.hedge(b, x, y, z, w, h, d, pal, b.kind, drop)
+		"mound":
+			_mound(b, x, y, z, w, h, pal, drop)
 		_:
 			Props.hurdle_barricade(b, x, y, z, w, h, d, pal, b.kind, drop)
 
@@ -431,6 +433,42 @@ func _house(b: Bld, x: float, y: float, z: float, w: float, h: float, d: float, 
 	b.box(x, eaves + 6.0 * w * 0.095, z, w * 0.34, 0.31, d + 0.95, Pal.TIMBER)
 	b.box(x - w * 0.23, eaves + 0.81, z - 1.2, 0.95, 2.9, 0.95, 0xb8553c)
 	b.box(x - w * 0.23, eaves + 3.68, z - 1.2, 1.24, 0.44, 1.24, int(Pal.STONE[0]))
+
+## One step of a climbing mountain. The track stacks smaller, taller steps on it,
+## so only the ledge around the edge and the outer faces are ever seen.
+func _mound(b: Bld, x: float, y: float, z: float, w: float, h: float, pal: Dictionary, drop: float) -> void:
+	const RISE := 1.45
+	var tier := roundi(h / RISE)
+	var peak := w < 6.6
+	var land: Array = pal.land_arcade
+	var stones := [0xc9cfe4, 0xb3bbd6, 0xdde2f2, 0xbfc6de]
+	var top: int = Pal.WHITE if peak else int(land[0])
+	var foot := y + h - RISE - (0.6 + drop if tier == 1 else 0.05)
+	b.box(x, foot, z, w - 0.10, y + h - 0.34 - foot, w - 0.10, stones[tier % 4])
+	b.box(x, y + h - 0.36, z, w + 0.10, 0.36, w + 0.10, top)
+	# Uneven blocks and a hanging fringe break up each cliff face.
+	for side in 4:
+		var turn := float(side) * PI * 0.5
+		var out := Vector3.BACK.rotated(Vector3.UP, turn)
+		var along := Vector3.RIGHT.rotated(Vector3.UP, turn)
+		var count := maxi(3, int(w / 1.7))
+		for i in count:
+			var off := ((float(i) + 0.5) / float(count) - 0.5) * (w - 0.5)
+			var at := Vector3(x, 0.0, z) + along * off + out * (w * 0.5 - 0.05)
+			var tall := b.randf_range(0.35, 0.95)
+			var low := y + h - RISE + b.randf_range(0.0, 0.25)
+			b.box(at.x, low, at.z, 1.15 if absf(out.x) < 0.5 else 0.28, tall, 1.15 if absf(out.x) > 0.5 else 0.28, b.pick(stones))
+			if i % 2 == side % 2:
+				b.box(at.x, y + h - 0.36 - tall * 0.5, at.z, 0.8 if absf(out.x) < 0.5 else 0.30, tall * 0.5 + 0.02, 0.8 if absf(out.x) > 0.5 else 0.30, top)
+	if peak:
+		return
+	for i in 5:
+		var side := i % 4
+		var out := Vector3.BACK.rotated(Vector3.UP, float(side) * PI * 0.5)
+		var along := Vector3.RIGHT.rotated(Vector3.UP, float(side) * PI * 0.5)
+		var at := Vector3(x, 0.0, z) + out * (w * 0.5 - 0.55) + along * b.randf_range(-0.42, 0.42) * w
+		b.box(at.x, y + h - 0.02, at.z, 0.12, 0.42, 0.12, 0x3f9a3c)
+		b.box(at.x, y + h + 0.36, at.z, 0.34, 0.28, 0.34, b.pick([0xffde55, 0xff8ac0, Pal.WHITE, 0xff6b4a]))
 
 func _wall(b: Bld, x: float, y: float, z: float, w: float, h: float, d: float, drop: float = 0.0) -> void:
 	var slope: float = b.slope_at(z)

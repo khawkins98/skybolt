@@ -74,6 +74,10 @@ func setup(profile: Dictionary):
 	effects["retry"] = chime([[392.0, 0.0, 0.14], [329.63, 0.09, 0.20]])
 	effects["creeper_hiss"] = noise_sweep(0.55, 0.20, 0.85, 0.0, 0.0)
 	effects["creeper_boom"] = noise_sweep(0.42, 0.95, 0.05, 180.0, 38.0)
+	effects["fireball"] = noise_sweep(0.34, 0.85, 0.10, 330.0, 95.0)
+	effects["blink"] = chime([[1480.0, 0.0, 0.07], [988.0, 0.05, 0.10], [1318.5, 0.10, 0.16]])
+	effects["eat"] = eat_fx()
+	effects["roar"] = roar_fx()
 	effects["stage_shift"] = chime([[293.66, 0.0, 0.16], [440.0, 0.06, 0.20], [587.33, 0.12, 0.28], [880.0, 0.18, 0.34]])
 	effects["bow"] = bow_fx()
 	effects["chest_open"] = chime([
@@ -176,6 +180,39 @@ func slow_grab_fx() -> AudioStreamWAV:
 	clip.mix_rate = rate
 	clip.data = bytes
 	return clip
+
+## Three quick bites.
+func eat_fx() -> AudioStreamWAV:
+	var rate := 22050
+	var mix := PackedFloat32Array()
+	mix.resize(int(0.42 * rate))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	for i in mix.size():
+		var t := float(i) / rate
+		var bite := fmod(t, 0.14)
+		var env := minf(1.0, bite * 260.0) * exp(-bite * 42.0)
+		mix[i] = (rng.randf_range(-1.0, 1.0) * 0.55 + sin(TAU * (300.0 - 900.0 * bite) * bite) * 0.5) * env
+	return _make_wav(rate, mix)
+
+## A deep growl that swells, wobbles and dies away.
+func roar_fx() -> AudioStreamWAV:
+	var rate := 22050
+	var length := 1.5
+	var mix := PackedFloat32Array()
+	mix.resize(int(length * rate))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 88
+	var phase := 0.0
+	var breath := 0.0
+	for i in mix.size():
+		var t := float(i) / rate
+		var env := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.7, length, t))
+		phase += (lerpf(118.0, 58.0, t / length) + 9.0 * sin(TAU * 23.0 * t)) / rate
+		var saw := fposmod(phase, 1.0) * 2.0 - 1.0
+		breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.22)
+		mix[i] = clampf((saw * 0.55 + sin(TAU * phase * 0.5) * 0.5 + breath * 0.8) * env * (0.78 + 0.22 * sin(TAU * 31.0 * t)), -1.0, 1.0) * 0.85
+	return _make_wav(rate, mix)
 
 func noise_sweep(dur: float, start_gain: float, end_gain: float, boom_start := 0.0, boom_end := 0.0) -> AudioStreamWAV:
 	var rate := 22050

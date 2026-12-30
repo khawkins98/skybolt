@@ -353,18 +353,21 @@ func exercise():
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
-	# Regular Classroom solve frees a jailed teammate for +5 bonus coins and upgrades armor.
+	# A Classroom solve heals a heart and upgrades armor. Rivals who are out wait for a gate.
+	check(app.sim.player.hp == app.sim.player.max_hp,"Opening a gate refills every heart")
+	app.sim.player.hp = 1
 	app.sim.runners[1].knocked_out = true
-	app.sim.runners[3].knocked_out = true
-	var pre_free_coins: int = app.prefs.coins
+	var pre_solve_coins: int = app.prefs.coins
 	var pre_armor_tier: int = app.sim.player.armor_tier
 	key(KEY_E)
 	app.action("speed")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	check(app.state == "success" and app.freed_mate_name == "Pip, Jet" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees every jailed teammate it names for +5 bonus coins")
+	check(app.state == "success" and app.freed_mate_name == "" and app.sim.runners[1].knocked_out and app.prefs.coins == pre_solve_coins + 5,"A Classroom puzzle in the race does not claim to free a rival")
+	check(app.sim.player.hp == 2 and app.healed,"A Classroom puzzle gives one heart back")
 	check(app.sim.player.armor_tier == pre_armor_tier + 1 and app.forged_armor_name != "","Classroom puzzle upgrades armor tier")
 	key(KEY_ESCAPE)
-	check(app.state == "play" and app.sim.jailed_names().is_empty(),"Closing Classroom returns freed teammate to road")
+	check(app.state == "play","Closing Classroom returns to the race")
+	app.sim.runners[1].revive()
 	# Spend coins inside Classroom to forge all the way to Netherite Armor.
 	app.prefs.coins = maxi(app.prefs.coins, 120)
 	key(KEY_E)
@@ -382,22 +385,16 @@ func exercise():
 	app.mouse_settle = 0.0
 	app._input(warp_motion)
 	check(absf(app.yaw - start_yaw) < 0.1,"Large mouse spikes are clamped for calm steering")
-	# Sky Jail Key pickup opens rescue encounter and frees jailed teammate for +5 coins.
-	var key_item: Dictionary
+	# Food on the road gives a heart back, and there is nobody to rescue.
+	check(app.sim.items.all(func(entry): return entry.kind != "key"),"The race has no Sky Jail Keys")
+	app.sim.player.hp = 1
 	for entry in app.sim.items:
-		if entry.kind == "key" and not entry.taken:
-			key_item = entry
+		if entry.kind == "apple" and not entry.taken:
+			app.sim.teleport(entry.pos.x, entry.pos.z)
+			app._process(0.05)
+			check(entry.taken and app.sim.player.hp == 2 and app.announcement.contains("Apple"),"An apple heals one heart and says so")
 			break
-	app.sim.runners[2].knocked_out = true
-	var pre_rescue_coins: int = app.prefs.coins
-	app.sim.teleport(key_item.pos.x, key_item.pos.z)
-	app._process(0.05)
-	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "rescue","Sky Jail Key opens rescue encounter")
-	app.action("enc_jump")
-	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	if j.is_tiles():
-		app.action("check_word")
-	check(app.state == "play" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_rescue_coins + 10,"Sky Jail Key rescue frees squad and awards puzzle + bonus coins")
+	_giant_moment()
 	# Zombie catching player costs 1 heart first, flashes red, and opens Sky Jailbreak on the last heart.
 	app.danger_flash = 0.0
 	app.sim.player.safe = 0.0
@@ -474,8 +471,10 @@ func exercise():
 		run_labels.append(str(pair[1]))
 	var run_goal: String = str(app.ui.Mode.of("run").controls_goal)
 	check("Bolt Blaster" in flag_labels and "Sneak / Hide" in flag_labels,"CTF controls list Bolt Blaster and Sneak / Hide")
-	check("Dash & blast" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list Dash & blast without CTF-only actions")
-	check(run_goal.contains("Sky Jail") and not run_goal.contains("bounce and a head start"),"Zombie Run goal copy describes Sky Jail")
+	check("Shoot your bow" in flag_labels,"CTF controls list the bow")
+	check("Dash & blast" in run_labels and "Swing or throw fire" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list its own actions without CTF-only ones")
+	check(run_goal.contains("Pip, Nova and Jet") and run_goal.contains("3 hearts") and run_goal.contains("food"),"Zombie Run goal copy describes the race, hearts and food")
+	check(str(app.ui.Mode.of("flag").controls_goal).contains("3 lives"),"CTF goal copy describes the three lives")
 	app.action("home")
 	# Window close and Cmd+Q / Ctrl+Q ask before quitting instead of closing immediately.
 	check(not app.get_tree().auto_accept_quit,"Auto-accept quit disabled so close requests prompt first")
@@ -863,6 +862,38 @@ func _visit_village() -> void:
 	check(app.ui.targets.has("pin_-1"), "A pinned destination can be cleared")
 	app.action("pin_-1")
 	check(app.state == "play" and app.marked_place == -1, "Clearing a destination resumes play")
+
+## The giant catches up: the camera turns to face the player and comes back.
+func _giant_moment() -> void:
+	app.sim.unlocked_gates[4] = true
+	app.sim.teleport(0.0, -240.0)
+	app.align_camera()
+	app.follow(0.25)
+	check(app.camera.position.z > app.sim.player.pos.z,"The race camera starts behind the player")
+	app.sim.player.velocity = Vector2(0.0, -15.0)
+	app.sim.race._start_moment(app.sim)
+	var hearts: int = app.sim.player.hp
+	for frame in 40:
+		app._process(0.05)
+	var giant = app.sim.giant_zombie()
+	check(app.sim.giant_turn() == 1.0 and app.camera.position.z < app.sim.player.pos.z and giant.pos.z > app.sim.player.pos.z,"The camera faces the player with the giant behind")
+	var toward: Vector3 = (giant.pos - app.camera.position).normalized()
+	check(toward.dot(-app.camera.global_basis.z) > 0.7,"The giant is in the middle of the picture")
+	var crawler = app.party._rigs[8]
+	check(crawler.torso.rotation.x < -1.0 and crawler.scale.y > 6.0,"The giant leans down on its hands to fill the picture")
+	for i in 4:
+		var racer = app.party._rigs[i]
+		check(not racer.visible or (racer.torso.position.y > 0.6 and racer.torso.rotation.x > -0.9),"%s keeps running on two feet" % app.sim.runners[i].name)
+	check(app.party._rigs[0].visible,"The player is in the picture")
+	var facing: float = app.yaw
+	var nudge := InputEventMouseMotion.new()
+	nudge.screen_relative = Vector2(60.0, 0.0)
+	app.mouse_settle = 0.0
+	app._input(nudge)
+	check(is_equal_approx(app.yaw, facing),"Mouse movement does not turn the runner during a giant moment")
+	for frame in 90:
+		app._process(0.05)
+	check(app.sim.giant_turn() == 0.0 and app.camera.position.z > app.sim.player.pos.z and app.sim.player.hp >= hearts - 1,"The camera swings back behind the player")
 
 func _check_inset(view: SubViewport, per_second: int) -> void:
 	check(app.party.extra_camera == (app.map_camera if app.map_camera else app.rear_camera),

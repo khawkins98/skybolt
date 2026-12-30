@@ -142,11 +142,11 @@ func classroom():
 	var jailed_ids: Array[int] = []
 	var jailed: Array[String] = []
 	if g.sim and not g.exploring and g.mode in ["run", "adventure"]:
+		jailed = g.sim.jailed_names()
 		for i in range(1, mini(g.sim.squad, g.sim.runners.size())):
-			if g.sim.runners[i].knocked_out:
+			if g.sim.runners[i].name in jailed:
 				jailed_ids.append(i)
-				jailed.append(g.sim.runners[i].name)
-	var subtitle: String = ("Game paused. " if g.sim else "") + ("Solve a puzzle to power up & restore +1 heart!" if (g.sim and not g.exploring and g.mode == "adventure") else "Solve a puzzle to power up Blue Team!")
+	var subtitle: String = ("Game paused. " if g.sim else "") + ("Solve a puzzle to power up & restore +1 heart!" if (g.sim and not g.exploring and g.mode in ["run", "adventure"]) else "Solve a puzzle to power up Blue Team!")
 	if not jailed.is_empty():
 		subtitle = "Game paused. Solve a puzzle to free %s from Sky Jail!" % ", ".join(jailed)
 		txt(subtitle,288,180,864,30,23,GOLD,BODY)
@@ -167,7 +167,7 @@ func classroom():
 		draw_texture_rect_region(SUBJECT_ART,Rect2(x+102,372,76,76),Rect2(float(i)*256.0,0.0,256.0,256.0))
 		txt(journal.SUBJECTS[key],x,450,280,38,32)
 		txt(journal.POWERS[key],x,486,280,28,23,color)
-		txt(["Move faster in dungeons","Block mob hits & grabs","Higher vault & dodge"][i] if g.mode == "adventure" else ["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
+		txt(["Move faster in dungeons","Block mob hits & grabs","Higher vault & dodge"][i] if g.mode == "adventure" else ["Run faster","Block every hit","Leap over rivals"][i] if g.mode == "run" else ["Run faster together","Block tags and bumps","Leap over rivals"][i],x+7,514,266,26,18,WHITE,BODY)
 		slab(Rect2(x+52,544,176,36),NAVY,18)
 		var rest = ceili(data.boosts[key])
 		txt(("%ds   " % rest if rest>0 else "")+"+%ds" % journal.SECONDS[key],x+52,544,176,36,21,color)
@@ -330,14 +330,17 @@ func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 		return
 	var count := mini(g.sim.squad, g.sim.runners.size())
 	var cell := (w - 10.0 * (count - 1)) / float(maxi(count, 1))
+	# Friends help in a boss battle. On the road they are racing you.
+	var racing: bool = g.mode == "run" and g.sim.active_encounter.get("kind", "") != "boss"
+	var order: Array = g.sim.race.standings(g.sim) if racing else g.sim.runners.slice(0, count)
 	for i in count:
-		var actor = g.sim.runners[i]
+		var actor = order[i]
 		var down: bool = actor.knocked_out
 		var rx := x + i * (cell + 10.0)
 		slab(Rect2(rx, y, cell, h), Color("5b3700") if down else Color("0d426c"), 14, GOLD if down else CYAN, 2)
-		runner_avatar(rx + 33.0, y + h * 0.5, 52.0, i, down)
+		runner_avatar(rx + 33.0, y + h * 0.5, 52.0, actor.id, down)
 		txt(actor.name, rx + 64.0, y + 7.0, cell - 72.0, 28.0, 21, WHITE, TITLE, 0)
-		txt("JAILED" if down else "OK", rx + 64.0, y + 33.0, cell - 72.0, 24.0, 17, GOLD if down else GREEN, BODY, 0)
+		txt("JAILED" if down else (HUD.PLACES[i] if racing else "OK"), rx + 64.0, y + 33.0, cell - 72.0, 24.0, 17, GOLD if down else GREEN, BODY, 0)
 
 func encounter_panel() -> void:
 	var enc: Dictionary = g.sim.active_encounter if g.sim else {}
@@ -369,7 +372,7 @@ func encounter_panel() -> void:
 		draw_texture_rect_region(SUBJECT_ART, Rect2(x + 102, 344, 76, 76), Rect2(float(i) * 256.0, 0.0, 256.0, 256.0))
 		txt(journal.SUBJECTS[key], x, 424, 280, 38, 32)
 		txt(journal.POWERS[key], x, 460, 280, 28, 23, color)
-		var note: String = "Strike boss + free mate" if kind == "boss" else ("Rally ~100 m back + full hearts" if kind == "checkpoint_rally" else ("Unlock gate + free team" if kind == "barrier" else "Free squad + blast"))
+		var note: String = "Strike boss + free mate" if kind == "boss" else ("Rally ~100 m back + full hearts" if kind == "checkpoint_rally" else ("Open gate + full hearts" if kind == "barrier" else "Break free + blast"))
 		txt(note, x + 10, 490, 260, 28, 18 if kind == "checkpoint_rally" else 19, WHITE, BODY)
 		slab(Rect2(x + 48, 522, 184, 34), NAVY, 17)
 		txt("Untimed puzzle", x + 48, 522, 184, 34, 18, PALE, BODY)
@@ -429,8 +432,10 @@ func quiz():
 			progress(float(enc.hp) / float(maxi(1, int(enc.max_hp))), 100, 72, 240, 14, Color("ff3af2"))
 		else:
 			txt(enc.name, 96, 40, 248, 56, 21, CYAN, TITLE)
-		slab(Rect2(1034, 38, 266, 58), NAVY, 16, CYAN, 2)
-		for m_i in mini(g.sim.squad, g.sim.runners.size()):
+		var together: bool = g.mode != "run" or enc.kind == "boss"
+		if together:
+			slab(Rect2(1034, 38, 266, 58), NAVY, 16, CYAN, 2)
+		for m_i in (mini(g.sim.squad, g.sim.runners.size()) if together else 0):
 			var mate = g.sim.runners[m_i]
 			runner_avatar(1069.0 + m_i * 65.0, 67.0, 46.0, m_i, mate.knocked_out)
 	_question(audible)
@@ -576,16 +581,17 @@ func earned():
 	var q = j.question
 	var rescued: String = g.freed_mate_name
 	var forged: String = g.forged_armor_name
+	var healed_racer: bool = g.sim != null and not g.exploring and g.mode == "run" and g.healed
 	var show_adv_tip: bool = g.sim != null and not g.exploring and g.mode == "adventure"
 	var extras := int(rescued != "") + int(forged != "") + int(show_adv_tip)
 	var panel_h := 570 + extras * 46
-	panel("Team boost ready!",828,panel_h)
+	panel("Boost ready!" if g.sim and g.mode == "run" else "Team boost ready!",828,panel_h)
 	txt(j.POWERS[j.power]+"    +"+str(j.SECONDS[j.power])+"s",352,245,736,52,43,POWER_COLORS[j.power])
 	slab(Rect2(357,321,726,161),NAVY,22)
 	txt(q.get("target",q.choices[int(q.correct)]),388,328,665,53,29,GOLD)
 	paragraph(q.why,382,389,676,81,25)
 	sprite(3,384,499,48)
-	txt("+5 coins  •  +20 XP  •  +1 token",438,501,616,50,26,GOLD)
+	txt("+5 coins  •  +20 XP  •  +1 token" + ("  •  +1 heart" if healed_racer else ""),438,501,616,50,26,GOLD)
 	var strip_y := 551
 	var btn_y := 584
 	if rescued != "":
@@ -898,6 +904,11 @@ func results():
 	var m = g.sim
 	var win = m.blue==2
 	var title := "Adventure complete" if g.exploring else ("Adventure complete!" if g.mode=="adventure" else ("Finish line!" if g.mode=="run" else ("Blue Team wins!" if win else "Good game, Blue!")))
+	var race_place := 0
+	if g.mode == "run" and not g.exploring and not m.boss_rush:
+		race_place = m.race.finish_place
+	if race_place > 0:
+		title = "You won the race!" if race_place == 1 else "You came %s!" % HUD.PLACES[race_place - 1]
 	panel(title,840,580)
 	var line = "Your discoveries stay on the map."
 	var stats = "%s discovered   •   %s" % [counted(g.travel_seen.size(),"district"),counted(m.bonus,"bonus star")]
@@ -921,6 +932,8 @@ func results():
 				line = "You beat the Deep Warden and Ender Dragon! All sky islands are safe!"
 			else:
 				line = "Pip high-fives you at the line. All 18 districts cleared!"
+			if race_place > 0:
+				line = ("Faster than Pip, Nova and Jet! " if race_place == 1 else "What a race! ") + "Prize: %d coins." % m.race.PRIZES[race_place - 1]
 			stats = "Both bosses beaten!" if m.boss_rush else "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
 	txt(stats,349,240,742,60,37,GOLD)
 	paragraph(line,373,306,694,83,27)
