@@ -129,7 +129,7 @@ func interact(id:String,r:Rect2):
 	return pointed==id or selected==id
 
 func slab(r:Rect2,c:Color,radius:int=18,border:Color=NAVY,width:int=0):
-	var key := "%s-%d-%s-%d" % [c.to_html(),radius,border.to_html(),width]
+	var key := Vector4i(c.to_rgba32(), radius, border.to_rgba32(), width)
 	if not paints.has(key):
 		if paints.size() > 128:
 			paints.clear()

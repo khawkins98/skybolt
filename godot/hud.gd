@@ -619,13 +619,15 @@ static func item_labels(u) -> void:
 		"key": ["SKY KEY", u.GOLD],
 		"oil_flask": ["SLIPPERY OIL", Color("d86bff")],
 	}
-	for entry in game.sim.items:
+	var iso: bool = game.mode == "adventure"
+	var eye: Vector3 = game.sim.player.pos if iso else game.camera.global_position
+	for id in game.party.nearby_item_ids():
+		var entry: Dictionary = game.sim.items[id]
 		if entry.taken:
 			continue
 		var ipos: Vector3 = entry.pos + Vector3.UP * 1.15
-		var iso: bool = game.mode == "adventure"
-		var dist: float = game.sim.player.pos.distance_to(ipos) if iso else game.camera.global_position.distance_to(ipos)
-		if (not iso and dist < 2.5) or dist > 28.0 or game.camera.is_position_behind(ipos):
+		var distance_sq := eye.distance_squared_to(ipos)
+		if (not iso and distance_sq < 2.5 * 2.5) or distance_sq > 28.0 * 28.0 or game.camera.is_position_behind(ipos):
 			continue
 		var sp: Vector2 = game.camera.unproject_position(ipos) - u.margin
 		if sp.x < 70.0 or sp.x > 1370.0 or sp.y < 140.0 or sp.y > 670.0 or _in_hud_zone(sp, game):
