@@ -13,7 +13,6 @@ const Realm = preload("res://world/realm_kit.gd")
 const Country = preload("res://world/countryside.gd")
 const Track = preload("res://track.gd")
 const SIDES: Array[float] = [-1.0, 1.0]
-const CAMPS := [0, 3, 6]
 const EDGE_STEP := 4.0
 
 var _canopy: ShaderMaterial
@@ -188,7 +187,7 @@ func canopy() -> ShaderMaterial:
 	return _canopy
 
 func _in_camp(b: Bld) -> bool:
-	return b.mode == "adventure" and b.zone_index in CAMPS
+	return b.mode == "adventure" and b.zone_index in Track.CAMP_ZONES
 
 # --- Ground, roads and edges ---
 
@@ -501,9 +500,9 @@ func queue_features(b: Bld, chunk: Dictionary, work: Array[Callable]) -> void:
 		work.append(_gate.bind(b, pal))
 		if b.night:
 			work.append(_night_lamps.bind(b))
-		if b.origin == -100.0:
+		if b.zone_index == 0:
 			work.append(_run_start.bind(b, pal))
-		if b.origin == -3500.0:
+		if b.zone_index + 1 == b.track.finish_gate():
 			work.append(_run_finish.bind(b, b.origin - 100.0, pal))
 	else:
 		Country.queue_features(b, pal, work)
@@ -522,7 +521,7 @@ func queue_features(b: Bld, chunk: Dictionary, work: Array[Callable]) -> void:
 				work.append(_magma_crossings.bind(b, pal))
 			work.append(_dungeon_corners.bind(b, pal))
 		work.append(_gate.bind(b, pal))
-		if b.zone_index == 8:
+		if b.zone_index + 1 == b.track.finish_gate():
 			work.append(_adventure_finish.bind(b, b.origin - 100.0, pal))
 		if b.track.has_brook(b.zone_index):
 			work.append(_brook.bind(b, pal))
@@ -612,8 +611,8 @@ func _gate(b: Bld, pal: Dictionary) -> void:
 	var spring := 10.4 if run else 4.6
 	var rise := 1.8 if run else 4.2
 	# Bosses fight in the last two gateways, so those stay open to the sky.
-	var open := not run and b.zone_index in [7, 8]
-	if run or b.zone_index == 8:
+	var open: bool = not run and b.zone_index + 1 >= b.track.warden_gate()
+	if run or b.zone_index + 1 == b.track.finish_gate():
 		for i in int(half * 2.0) - 1:
 			for j in 2:
 				b.vox(Bld.Mat.PLAIN, float(i) - half + 1.1, y - 0.085, z + float(j) - 0.5, 0.98, 0.15, 0.98, 0xf4f2ea if (i + j) % 2 == 0 else 0x3a3f4c, 0.0, 0.0, -1, Bld.Layer.PAVE)

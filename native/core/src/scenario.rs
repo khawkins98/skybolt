@@ -85,29 +85,6 @@ impl Scenario {
     }
 }
 
-impl Mode {
-    /// Monster strength and the giant's appearance change at different gates.
-    pub fn tier(self, district: usize) -> i32 {
-        match self {
-            Self::Adventure => match district {
-                0..=2 => 0,
-                3..=5 => 2,
-                _ => 3,
-            },
-            Self::Run | Self::Flag => match district {
-                0..=3 => 0,
-                4..=8 => 1,
-                9..=13 => 2,
-                _ => 3,
-            },
-        }
-    }
-
-    pub fn era(self, district: usize) -> i32 {
-        (self.tier(district) - 1).max(0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,14 +119,5 @@ mod tests {
                 }
             );
         }
-    }
-
-    #[test]
-    fn dimensions_change_on_the_right_district() {
-        assert_eq!([2, 3, 5, 6].map(|d| Mode::Adventure.era(d)), [0, 1, 1, 2]);
-        assert_eq!(
-            [3, 4, 8, 9, 13, 14].map(|d| Mode::Run.tier(d)),
-            [0, 1, 1, 2, 2, 3]
-        );
     }
 }

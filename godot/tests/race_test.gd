@@ -68,6 +68,20 @@ func _match_at(t: Track, z: float, easy := true) -> Match:
 	return m
 
 func _looks(t: Track) -> void:
+	# A different roster can choose the monsters without changing slot IDs.
+	var custom := _match_at(t, -500.0)
+	var mob := custom.runners[7]
+	custom.giant_zombie().giant = false
+	mob.giant = true
+	check(custom.giant_zombie() == mob, "Find the active giant by role in a changed roster")
+	mob.giant = false
+	custom.race._start_moment(custom)
+	check(custom.giant_zombie() == null and custom.race.moment == 0.0, "Skip giant chases when the roster has none")
+	mob.starts_as_creeper = true
+	for phase in [[-500.0, "creeper"], [-2300.0, "blaze"], [-3100.0, "enderman"], [-500.0, "creeper"]]:
+		mob.pos.z = phase[0]
+		custom.race.dress(custom, mob)
+		check(mob.look == phase[1], "Monster changes use the roster across dimensions")
 	for spot: Array in [[-500.0, ["zombie", "creeper"]], [-2300.0, ["piglin", "blaze"]], [-3100.0, ["enderman"]]]:
 		var m := _match_at(t, spot[0])
 		var seen := {}
@@ -183,6 +197,14 @@ func _places(t: Track) -> void:
 	check(m.race.place(m) == 3, "A rival who is out drops behind the player")
 	m.teleport(0.0, -340.0)
 	check(m.race.finish(m) == Race.PRIZES[0] and m.race.finish_place == 1, "First place earns the biggest prize")
+	# Crossing the line with no pending boss must still award the placement once.
+	m = _match_at(t, -3400.0)
+	m.defeated_bosses["dragon"] = true
+	m.player.reset_to(t.ground(0.0, t.gate_z(t.finish_gate())))
+	var before := m.coins
+	m._race()
+	m._race()
+	check(m.done and m.race.finish_place == 1 and m.coins == before + Race.PRIZES[0], "A finish without a quiz pays once")
 	# Rivals keep up with a steady runner, and nobody disappears.
 	m = _match_at(t, -20.0)
 	var close := 0

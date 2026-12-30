@@ -327,10 +327,10 @@ func _build_stage(request: Scenario) -> void:
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
-	if spec.has_bosses and not exploring:
+	if not exploring and (sim.has_bosses() or mode == "run"):
 		bosses = load("res://bosses.gd").new()
 		stage.add_child(bosses)
-		bosses.build(track)
+		bosses.build(track, sim.has_bosses())
 	if spec.has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)

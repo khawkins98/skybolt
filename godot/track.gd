@@ -19,7 +19,6 @@ const WARDEN_BACK := 15.0
 const DRAGON_FRONT := 12.0
 const BOSS_HALF_WIDTH := 12.0
 const CHEST_LOOT := ["arrows", "sword", "pickaxe", "forge", "heart", "gold"]
-const CAMP_ZONES := [0, 3, 6]
 const Country = preload("adventure_country.gd")
 const ROAM_HALF_WIDTH := 128.0
 const SITE_RADIUS := 4.0
@@ -50,12 +49,14 @@ const THEMES := {
 	"end": ["Void Crossing", "Chorus Reach", "Obsidian Spires", "Dragon's Roost"]
 }
 
+static var CAMP_ZONES := _camp_zones()
+
 var base_z := 260.0
 var flag_z := 236.0
 var respawn_z := 266.0
-var checkpoint_spacing := 200.0
+var checkpoint_spacing := Mode.CHECKPOINT_SPACING
 var race_length: float = checkpoint_spacing * Mode.of("run").districts
-var adventure_length: float = checkpoint_spacing * Mode.of("adventure").districts
+var adventure_length: float = checkpoint_spacing * Mode.ADVENTURE_ZONES.size()
 var mode: String
 var variant: int
 var zones: Array[Dictionary] = []
@@ -76,6 +77,8 @@ var npcs: Array[Dictionary] = []
 var oil_puddles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _terrain: SkyboltTerrain
+var _seed_solids: SkyboltLayout
+var _seed_radius := 0.0
 var _bins: Dictionary = {}
 var _collision_cells: Dictionary[Vector2i, Array] = {}
 var _oil_bins: Dictionary = {}
@@ -86,6 +89,14 @@ var _bush_bins: Dictionary = {}
 var _sky_bins: Dictionary = {}
 var _chest_bins: Dictionary = {}
 var _npc_bins: Dictionary = {}
+
+static func _camp_zones() -> Array[int]:
+	var camps: Array[int] = []
+	for i in Mode.ADVENTURE_ZONES.size():
+		if Mode.ADVENTURE_ZONES[i].has("scout_tip"):
+			camps.append(i)
+	camps.make_read_only()
+	return camps
 
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
@@ -120,17 +131,17 @@ func _zones() -> void:
 	if mode == "adventure":
 		var ow_bag := OVERWORLD_THEMES.duplicate()
 		ow_bag.erase("village")
-		zones.append({"name": "Oakhearth Village", "kind": "village", "z": start_z - 100.0, "camp": 0})
-		for i in [1, 2]:
-			var pick := _rng.randi_range(0, ow_bag.size() - 1)
-			var ow_kind: String = ow_bag.pop_at(pick)
-			zones.append({"name": THEMES[ow_kind][0], "kind": ow_kind, "z": start_z - 100.0 - i * checkpoint_spacing})
-		zones.append({"name": "Emberwatch Camp", "kind": "nether", "z": start_z - 100.0 - 3 * checkpoint_spacing, "camp": 1})
-		zones.append({"name": "Crimson Wastes", "kind": "nether", "z": start_z - 100.0 - 4 * checkpoint_spacing})
-		zones.append({"name": "Blaze Fortress", "kind": "nether", "z": start_z - 100.0 - 5 * checkpoint_spacing})
-		zones.append({"name": "Starlight Sanctuary", "kind": "end", "z": start_z - 100.0 - 6 * checkpoint_spacing, "camp": 2})
-		zones.append({"name": "Obsidian Spires", "kind": "end", "z": start_z - 100.0 - 7 * checkpoint_spacing})
-		zones.append({"name": "Dragon's Roost", "kind": "end", "z": start_z - 100.0 - 8 * checkpoint_spacing})
+		for i in Mode.ADVENTURE_ZONES.size():
+			var plan: Dictionary = Mode.ADVENTURE_ZONES[i]
+			var kind: String = plan.kind
+			var label: String = plan.get("name", "")
+			if kind == "overworld":
+				kind = ow_bag.pop_at(_rng.randi_range(0, ow_bag.size() - 1))
+				label = THEMES[kind][0]
+			var zone := {"name": label, "kind": kind, "z": start_z - (i + 0.5) * checkpoint_spacing}
+			if i in CAMP_ZONES:
+				zone.camp = CAMP_ZONES.find(i)
+			zones.append(zone)
 		return
 	if mode == "run":
 		for i in range(count):
@@ -255,7 +266,10 @@ func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> voi
 
 ## Each replay uses the same terrain with its own removed and temporary blocks.
 func create_spatial(smashed: Dictionary, radius: float) -> SkyboltSpatial:
-	var spatial := SkyboltSpatial.build(_terrain, blocks, smashed, BIN_SIZE, BLOCK_MARGIN, radius)
+	if not _seed_solids or radius != _seed_radius:
+		_seed_solids = SkyboltLayout.build(_terrain, blocks, BIN_SIZE, BLOCK_MARGIN, radius)
+		_seed_radius = radius
+	var spatial := _seed_solids.for_match(smashed)
 	block_added.connect(spatial.add_block)
 	return spatial
 
@@ -263,6 +277,7 @@ func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> v
 	var b := {"id": blocks.size(), "x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
 	blocks.append(b)
 	index_block(b, _bins, _collision_cells)
+	_seed_solids = null
 	block_added.emit(b)
 
 ## Temporary cover uses the same margins in its own per-match index.
@@ -326,6 +341,12 @@ func adventure_road_x(z: float) -> float:
 func adventure_trail_side(zi: int) -> float:
 	return _terrain.trail_side(zi)
 
+func monster_tier(z: float) -> int:
+	return _terrain.tier(z)
+
+func giant_era(z: float) -> int:
+	return _terrain.era(z)
+
 func is_safe_camp(z: float) -> bool:
 	return _terrain.is_safe_camp(z)
 
@@ -356,11 +377,14 @@ func _oil_puddle(x: float, z: float, r: float = 3.6) -> void:
 	oil_puddles.append(entry)
 	_index(_oil_bins, z, r, entry)
 
-func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
+func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> bool:
+	# A match may already share the immutable ground. Reject the entire edit.
+	if not _terrain.add_platform(x, y, z, w, d):
+		return false
 	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
-	_terrain.add_platform(x, y, z, w, d)
 	sky_blocks.append(entry)
 	_index(_sky_bins, z, d * 0.5 + 1.0, entry)
+	return true
 
 func _bush(x: float, z: float, r: float = 2.7) -> void:
 	var y := height_at(x, z)
@@ -708,18 +732,9 @@ func _build_adventure() -> void:
 		"depth": BROOK_DEPTH, "half_width": BROOK_HALF, "pool_x": BROOK_POOL_X,
 		"pool_radius": BROOK_POOL_RADIUS, "culvert_x": BROOK_CULVERT_X, "hump": BRIDGE_HUMP,
 	})
-	var scout_tips := [
-		"Try Willow Woods or Honey Lane! Press M, pick a star and hold Q to walk there. You can also wander off the paths with WASD.",
-		"Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
-		"Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
-	]
-	var safe_item_a := ["quiver", "turbo", "aegis", "forge", "quiver", "key"]
-	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "quiver"]
-	var trail_item_a := ["quiver", "forge", "quiver", "turbo", "forge", "quiver"]
-	var trail_item_b := ["turbo", "key", "forge", "aegis", "key", "turbo"]
 	_surface(0.0, 5.0, 48.0, 10.0, "plaza")
-	var d_idx := 0
 	for zi in zones.size():
+		var plan: Dictionary = Mode.ADVENTURE_ZONES[zi]
 		var start := float(zi) * checkpoint_spacing
 		var camp_center_z := -start - 100.0
 		if has_brook(zi):
@@ -727,14 +742,14 @@ func _build_adventure() -> void:
 			var pool_x := BROOK_POOL_X * (-1.0 if zi in CAMP_ZONES else -adventure_trail_side(zi))
 			_block(pool_x, brook_z(zi, pool_x) - BROOK_POOL_RADIUS - 2.6, 6.5, 5.0, 4.0, "spring")
 		if zi in CAMP_ZONES:
-			var ci := zi / 3
+			var ci: int = zones[zi].camp
 			for section in range(5):
 				_surface(0.0, -start - 20.0 - float(section) * 40.0, 48.0, 40.0, "plaza")
 			_pad(-16.0, camp_center_z + 30.0, "classroom")
 			_pad(0.0, -start - 182.0, "speed")
 			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
 			_npc(12.0, camp_center_z - 12.0, "trader", "Arrow Trader", ci, "Stock up on Arrows (R), Hearts and Shields!")
-			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
+			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, plan.scout_tip)
 			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
 				_star(0.0, -start - z_local)
 			_star(-8.0, camp_center_z - 4.0)
@@ -844,10 +859,10 @@ func _build_adventure() -> void:
 		_oil_puddle(side * 5.0, -start - 84.0, 3.6)
 		_oil_puddle(side * 26.0, -start - 40.0, 3.6)
 		_oil_puddle(side * WING_X, -start - 106.0, 3.6)
-		_item(-side * 6.0, -start - 46.0, safe_item_a[d_idx])
-		_item(0.0, -start - 140.0, safe_item_b[d_idx])
-		_item(side * 25.0, -start - 28.0, trail_item_a[d_idx])
-		_item(side * WING_X, -start - 96.0, trail_item_b[d_idx])
+		_item(-side * 6.0, -start - 46.0, plan.supplies[0])
+		_item(0.0, -start - 140.0, plan.supplies[1])
+		_item(side * 25.0, -start - 28.0, plan.supplies[2])
+		_item(side * WING_X, -start - 96.0, plan.supplies[3])
 		var trail_stars := [
 			Vector2(side * 21.0, 32.0), Vector2(side * 26.0, 46.0), Vector2(side * WING_X, 64.0),
 			Vector2(side * WING_X, 86.0), Vector2(side * 28.5, 96.0), Vector2(side * 25.5, 112.0),
@@ -856,6 +871,5 @@ func _build_adventure() -> void:
 		]
 		for ts in trail_stars:
 			_star(ts.x, -start - ts.y, ts.y == 96.0 or ts.y == 136.0)
-		d_idx += 1
 	_surface(0.0, -adventure_length - 7.5, 36.0, 15.0, "dungeon")
 	Country.new().build(self)

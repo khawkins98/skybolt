@@ -125,7 +125,7 @@ static func render(u):
 	var pinned: bool = game.mode == "adventure" and game.marked_place >= 0
 	var show_route: bool = game.mode == "adventure" and (pinned or not game.exploring)
 	if show_route:
-		var step := Guide.objective(track, position, m.defeated_bosses, game.marked_place)
+		var step := Guide.objective(m, game.marked_place)
 		goal = step.name
 		target = step.target
 	var delta = target-position

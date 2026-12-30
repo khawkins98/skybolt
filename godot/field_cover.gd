@@ -108,9 +108,13 @@ func intercept(from: Vector3, to: Vector3, padding := 0.0) -> Dictionary:
 func protects(target: Runner, shot: Vector3) -> bool:
 	return not blocks.is_empty() and not intercept(shot, target.pos + Vector3.UP).is_empty()
 
-## Combine the handful of touched cells with the original geometry once per
-## placement or expiry. Movement, camera and bot queries reuse the arrays.
 func _rebuild(track: Track) -> void:
+	refresh_index(track)
+	layout_changed.emit(blocks)
+
+## Camera and placement checks share these merged cells and rows. Permanent
+## edits refresh the snapshots without resending unchanged cover to Rust.
+func refresh_index(track: Track) -> void:
 	_cells.clear()
 	_rows.clear()
 	for b in blocks:
@@ -119,7 +123,6 @@ func _rebuild(track: Track) -> void:
 		_cells[cell].append_array(track.blocks_at(cell.x * Track.BIN_SIZE, cell.y * Track.BIN_SIZE))
 	for row in _rows:
 		_rows[row].append_array(track.around(row * Track.BIN_SIZE))
-	layout_changed.emit(blocks)
 
 func blocks_at(track: Track, x: float, z: float) -> Array:
 	var cell := Vector2i(floori(x / Track.BIN_SIZE), floori(z / Track.BIN_SIZE))

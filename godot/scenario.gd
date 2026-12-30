@@ -27,7 +27,6 @@ func start(course: Track, rookie: bool) -> Match:
 		sim.explore = true
 		sim.runners.resize(1)
 	elif boss_rush:
-		sim.boss_rush = true
 		sim.player.armor_tier = 3
 		sim.player.armor_plates = 3
 		for gate in Track.BARRIER_GATES:

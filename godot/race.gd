@@ -10,8 +10,6 @@ const Track = preload("res://track.gd")
 const HEARTS := 3
 const PLACES := ["1st", "2nd", "3rd", "4th"]
 const PRIZES := [30, 20, 10, 5]
-## These three runners are Creepers, then Blazes. The rest walk and grab.
-const SPARKY := [6, 10, 12]
 const WALKERS := ["zombie", "piglin", "enderman"]
 const LOOK_NAMES := {"zombie": "Zombie", "creeper": "Creeper", "piglin": "Piglin", "blaze": "Blaze", "enderman": "Enderman"}
 
@@ -65,7 +63,7 @@ func dress(m, a: Runner) -> void:
 	if a.giant:
 		return
 	var era: int = m.giant_era(a.pos.z)
-	var sparky := a.id in SPARKY
+	var sparky := a.starts_as_creeper
 	a.creeper = sparky and era == 0
 	a.look = "creeper" if a.creeper else ("blaze" if sparky and era == 1 else WALKERS[era])
 	a.name = LOOK_NAMES[a.look]
@@ -623,6 +621,8 @@ func _runway(m) -> bool:
 
 func _start_moment(m) -> void:
 	var giant: Runner = m.giant_zombie()
+	if giant == null:
+		return
 	moment = MOMENT
 	moments += 1
 	_next_moment = MOMENT_EVERY
@@ -637,6 +637,8 @@ func _start_moment(m) -> void:
 func _end_moment(m) -> void:
 	var giant: Runner = m.giant_zombie()
 	moment = 0.0
+	if giant == null:
+		return
 	giant.reset_to(m._lift_above_blocks(m.track.ground(clampf(giant.pos.x, -8.0, 8.0), minf(9.0, m.player.pos.z + 26.0))))
 	giant.stun = 1.2
 	if not m.player.knocked_out:

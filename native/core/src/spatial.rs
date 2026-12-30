@@ -1,6 +1,7 @@
 //! Collision and visibility against a seeded map. A row is short enough to
 //! scan directly. Overlapping rows let a point check use a single lookup.
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::terrain::{Terrain, VOID};
 
@@ -67,8 +68,11 @@ impl Block {
     }
 }
 
+#[derive(Clone)]
 pub struct Spatial {
-    rows: BTreeMap<i32, Vec<Block>>,
+    // Replays share the decoded map. Only a late, permanent geometry edit
+    // needs a private copy. Mining and temporary cover never clone these rows.
+    rows: Arc<BTreeMap<i32, Vec<Block>>>,
     cover: Vec<Block>,
     bin_size: f64,
     margin: f64,
@@ -85,7 +89,7 @@ impl Spatial {
             return Err("invalid spatial grid dimensions");
         }
         Ok(Self {
-            rows: BTreeMap::new(),
+            rows: Arc::default(),
             cover: Vec::new(),
             bin_size,
             margin,
@@ -112,8 +116,9 @@ impl Spatial {
         {
             return Err("invalid solid footprint");
         }
+        let rows = Arc::make_mut(&mut self.rows);
         for index in first..=last {
-            self.rows.entry(index).or_default().push(block);
+            rows.entry(index).or_default().push(block);
         }
         Ok(())
     }

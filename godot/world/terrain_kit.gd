@@ -103,7 +103,7 @@ static func slab(b: Bld, s: Dictionary, pal: Dictionary) -> void:
 ## Lava channels that cross a Nether dungeon road, as world z. The floor stays level:
 ## grates and a basalt bridge cover each trench, so the simulation never changes.
 static func magma_lines(b: Bld) -> PackedFloat32Array:
-	if b.mode != "adventure" or b.kind != "nether" or b.zone_index in [0, 3, 6]:
+	if b.mode != "adventure" or b.kind != "nether" or b.zone_index in b.track.CAMP_ZONES:
 		return PackedFloat32Array()
 	var key := Vector2i(b.track.get_instance_id() & 0x7fffffff, b.zone_index)
 	if key == _magma_key:
@@ -178,7 +178,7 @@ static func _carved_slab(b: Bld, x: float, z: float, w: float, d: float, y: floa
 	var z_lo := z - d * 0.5
 	var z_hi := z + d * 0.5
 	var trail: float = float(b.track.adventure_trail_side(b.zone_index))
-	var camp: bool = b.zone_index in [0, 3, 6]
+	var camp: bool = b.zone_index in b.track.CAMP_ZONES
 	for i in columns:
 		var cx := x - w * 0.5 + (float(i) + 0.5) * step
 		var mid: float = float(b.track.brook_z(b.zone_index, cx))
@@ -330,7 +330,7 @@ static func footpath(b: Bld, points: Array, half_w: float, pal: Dictionary, pave
 ## The visible water, bed stones and banks of a zone's wadeable brook.
 static func brook(b: Bld, pal: Dictionary) -> void:
 	var zi := b.zone_index
-	var camp: bool = zi in [0, 3, 6]
+	var camp: bool = zi in b.track.CAMP_ZONES
 	var trail: float = float(b.track.adventure_trail_side(zi))
 	var reach := float(b.track.BROOK_POOL_X) + float(b.track.BROOK_POOL_RADIUS)
 	var culvert := float(b.track.BROOK_CULVERT_X)

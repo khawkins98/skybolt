@@ -58,13 +58,20 @@ impl SkyboltSpatial {
     }
 }
 
+/// The track holds this immutable snapshot until a permanent block is added.
+#[derive(GodotClass)]
+#[class(no_init, base=RefCounted)]
+struct SkyboltLayout {
+    terrain: Rc<Terrain>,
+    spatial: Spatial,
+}
+
 #[godot_api]
-impl SkyboltSpatial {
+impl SkyboltLayout {
     #[func]
     fn build(
         ground: Gd<SkyboltTerrain>,
         blocks: Array<VarDictionary>,
-        smashed: VarDictionary,
         bin_size: f64,
         margin: f64,
         radius: f64,
@@ -80,13 +87,21 @@ impl SkyboltSpatial {
                 return None;
             }
         }
-        Some(Gd::from_object(Self {
-            terrain,
-            spatial,
-            smashed,
-        }))
+        Some(Gd::from_object(Self { terrain, spatial }))
     }
 
+    #[func]
+    fn for_match(&self, smashed: VarDictionary) -> Gd<SkyboltSpatial> {
+        Gd::from_object(SkyboltSpatial {
+            terrain: self.terrain.clone(),
+            spatial: self.spatial.clone(),
+            smashed,
+        })
+    }
+}
+
+#[godot_api]
+impl SkyboltSpatial {
     #[func]
     fn add_block(&mut self, data: VarDictionary) {
         if let Err(message) = block(&data).and_then(|b| self.spatial.add(b)) {

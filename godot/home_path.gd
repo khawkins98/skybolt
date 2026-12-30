@@ -31,7 +31,7 @@ static func find(sim: Match, target: Vector2, side_trip: bool) -> PackedVector2A
 	for npc in track.npcs:
 		_mark(grid, npc.pos.x, npc.pos.z, 4.6, 4.6)
 	# A shortcut to a landmark must not start a mandatory boss quiz.
-	if side_trip and not sim.explore:
+	if side_trip and not sim.explore and sim.has_bosses():
 		var half_w := Track.BOSS_HALF_WIDTH + 2.0
 		if not sim.defeated_bosses.has("warden"):
 			var middle := track.gate_z(track.warden_gate()) + (Track.WARDEN_FRONT - Track.WARDEN_BACK) * 0.5

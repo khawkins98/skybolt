@@ -37,6 +37,7 @@ var blast_vel := Vector2.ZERO
 var blast_time := 0.0
 var zombie := false
 var giant := false
+var starts_as_creeper := false
 var creeper := false
 var creeper_fuse := 0.0
 var giant_era := 0
