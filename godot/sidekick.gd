@@ -4,6 +4,7 @@ extends RefCounted
 ## neighbourhood, not at their heel, and keeps choosing what to do next: fight,
 ## gather coins, point out treasure, stroll or stop for a look around.
 ## The match (m) still owns movement, collisions, damage and rewards.
+const AdventureMobs = preload("res://adventure_mobs.gd")
 const BotRoute = preload("res://bot_route.gd")
 const Runner = preload("res://runner.gd")
 const Track = preload("res://track.gd")
@@ -175,7 +176,7 @@ func _fight(m, a: Runner, dt: float) -> void:
 	var ready := a.fire_cd <= 0.0 and a.swing <= 0.0 and a.stun <= 0.0 and foe.stun <= 0.0
 	var far := a.flat().distance_to(m.player.flat()) > REACH - 2.0
 	# Step out of the way of a raised blow.
-	if foe.windup > 0.0 and distance < m._strike_reach(foe) + 1.6 and a.cooldown <= 0.0:
+	if foe.windup > 0.0 and distance < AdventureMobs.strike_reach(foe) + 1.6 and a.cooldown <= 0.0:
 		_circle = -_circle
 		_walk(m, a, a.flat() + (sideways - ahead) * 6.0, 13.0, dt, true)
 		return

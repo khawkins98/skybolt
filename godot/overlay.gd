@@ -216,7 +216,7 @@ func classroom():
 		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
 		if a_tier < 4:
 			var adv_forge: bool = g.mode == "adventure"
-			var forge_price: int = int(g.sim.blacksmith_price("armor")) if adv_forge else int(g.sim.FORGE_COST)
+			var forge_price: int = int(g.sim.camp.blacksmith_price("armor")) if adv_forge else int(g.sim.FORGE_COST)
 			var forge_funds: int = int(g.sim.run_gold) if adv_forge else int(data.coins)
 			var next_short: String = Kit.ARMOR_TIERS[a_tier + 1].short
 			var forge_label := ("Forge %s · %d Gold" if adv_forge else "Forge %s · %dc") % [next_short, forge_price]
@@ -267,7 +267,7 @@ func stall_panel() -> void:
 				slab(Rect2(px, cy + 96, 34, 14), accent if lit else Color("ffffff24"), 7, WHITE if lit else Color("ffffff40"), 1)
 			paragraph(str(item.desc), cx + 18, cy + 122, 260, 56, 19, PALE)
 			if tier < 4:
-				var price: int = int(g.sim.blacksmith_price(str(item.id)))
+				var price: int = int(g.sim.camp.blacksmith_price(str(item.id)))
 				btn("buy_bs_" + str(item.id), "Forge • %d Gold" % price, cx + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
 				btn("quiz_bs_" + str(item.id), "Solve to forge", cx + 18, cy + 264, 260, 54, "purple", 19)
 			else:
@@ -301,7 +301,7 @@ func stall_panel() -> void:
 		txt("%d / %d carried" % [arrows, quiver], cx0 + 14, cy + 56, 268, 30, 20, GOLD, BODY)
 		paragraph("Hit monsters from far away. Hold R or right-click to keep shooting.", cx0 + 18, cy + 102, 260, 78, 19, PALE)
 		if arrows < quiver:
-			var price: int = int(g.sim.trader_price("arrows"))
+			var price: int = int(g.sim.camp.trader_price("arrows"))
 			btn("buy_tr_arrows", "10 Arrows • %d Gold" % price, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
 			btn("quiz_tr_arrows", "Solve for arrows", cx0 + 18, cy + 264, 260, 54, "teal", 20)
 		else:
@@ -316,7 +316,7 @@ func stall_panel() -> void:
 			HUD._draw_heart(self, cx1 + 114.0 + float(hi) * 34.0, cy + 116.0, 12.0, hi < cur_hp, 1.0)
 		paragraph("Refill every heart before the next stage.", cx1 + 18, cy + 138, 260, 52, 18, PALE)
 		if cur_hp < max_hp:
-			var p_heart: int = int(g.sim.trader_price("heart"))
+			var p_heart: int = int(g.sim.camp.trader_price("heart"))
 			btn("buy_tr_heart", "Full Hearts • %d Gold" % p_heart, cx1 + 18, cy + 216, 260, 62, "gold" if gold >= p_heart else "dark", 20)
 		else:
 			slab(Rect2(cx1 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
@@ -328,7 +328,7 @@ func stall_panel() -> void:
 		txt("Shield 35s", cx2 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt(("Active: %ds left" % sh_s) if sh_s > 0 else "Ready to equip", cx2 + 14, cy + 56, 268, 30, 20, CYAN, BODY)
 		paragraph("Blocks zombie tags & grabs for 35 seconds.", cx2 + 18, cy + 108, 260, 68, 19, PALE)
-		var p_shield: int = int(g.sim.trader_price("shield"))
+		var p_shield: int = int(g.sim.camp.trader_price("shield"))
 		btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
 		if g.encounter_banner != "":
 			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
@@ -343,7 +343,7 @@ func stall_panel() -> void:
 		]
 		var fallback_tip: String = tips[clampi(camp, 0, tips.size() - 1)]
 		var tip_text: String = str(stall.get("tip", fallback_tip))
-		var riddle_done: bool = bool(g.sim.scout_riddles_done.get(camp, false))
+		var riddle_done: bool = bool(g.sim.camp.scout_riddles_done.get(camp, false))
 		panel(str(stall.get("name", "Village Scout")), 920, 560, "close_stall")
 		slab(Rect2(304, 240, 832, 210), NAVY, 22, GREEN, 3)
 		txt("Camp %d Trail Tip" % (maxi(0, camp) + 1), 334, 256, 772, 34, 24, GREEN, TITLE, 0)

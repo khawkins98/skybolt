@@ -16,8 +16,12 @@ var _wings: Array[Node3D] = []
 var _armour := ShaderMaterial.new()
 
 
-func build(track: Track) -> void:
+func build(track: Track, has_bosses: bool) -> void:
 	_armour.shader = PAINT
+	if track.mode == "run":
+		_build_barriers(track)
+	if not has_bosses:
+		return
 	var gate_z := track.gate_z(track.warden_gate())
 	var finish := track.gate_z(track.finish_gate())
 	if track.mode == "adventure":
@@ -25,6 +29,13 @@ func build(track: Track) -> void:
 		_build_warden(track.ground(0, gate_z))
 		_build_dragon(Vector3(0, track.height_at(0, finish) + 6.5, finish))
 		return
+	# Stage each model for the race camera without moving its trigger.
+	_build_warden(track.ground(0, gate_z - 8.0))
+	var dragon_z := finish + 4.0
+	_build_dragon(Vector3(0, track.height_at(0, dragon_z) + 17.2, dragon_z))
+
+
+func _build_barriers(track: Track) -> void:
 	for gate in Track.BARRIER_GATES:
 		var z := track.gate_z(gate)
 		var wall := Node3D.new()
@@ -50,10 +61,6 @@ func build(track: Track) -> void:
 		wall.add_child(emblem)
 		add_child(wall)
 		_barriers[gate] = {"node": wall, "mat": mat}
-	# Stage each model for the race camera without moving its trigger.
-	_build_warden(track.ground(0, gate_z - 8.0))
-	var dragon_z := finish + 4.0
-	_build_dragon(Vector3(0, track.height_at(0, dragon_z) + 17.2, dragon_z))
 
 
 func _build_warden(origin: Vector3) -> void:

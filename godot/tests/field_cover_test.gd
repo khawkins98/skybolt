@@ -1,6 +1,9 @@
 extends SceneTree
 
 const Match = preload("res://match.gd")
+const FlagRound = preload("res://flag_round.gd")
+const FlagCombat = preload("res://flag_combat.gd")
+const FlagBots = preload("res://flag_bots.gd")
 const Track = preload("res://track.gd")
 const Cover = preload("res://field_cover.gd")
 const View = preload("res://cover_view.gd")
@@ -12,6 +15,7 @@ var errors := 0
 func _init() -> void:
 	var track := Track.new("flag", 1248)
 	_placement(track)
+	_live_edit(Track.new("flag", 1248))
 	_combat(track)
 	_corner_shots(track)
 	_roof(track)
@@ -45,7 +49,7 @@ func _placement(t: Track) -> void:
 	m.flags[-1].state = "dropped"
 	m.flags[-1].pos = t.ground(0, 4)
 	check(not m.cover.place(m, Vector2.UP), "A dropped flag remains available")
-	m._return_flag_home(-1)
+	FlagRound.return_flag_home(m, -1)
 	check(m.cover.available() == 3, "Failed attempts are free")
 	var plan := m.cover.preview(m, Vector2.UP)
 	check(plan.reason == "" and plan.z == 4.0 and m.cover.blocks.is_empty(), "Preview matches aim without placing")
@@ -54,12 +58,24 @@ func _placement(t: Track) -> void:
 	check(not m._can_enter(p, 0, 4) and other._can_enter(other.player, 0, 4), "Cover is local to one match")
 	m.teleport(0, 4)
 	check(is_equal_approx(m.player.pos.y, t.height_at(0, 4) + Cover.HEIGHT), "A warp onto cover lands on its roof")
-	m._give_flag(-1, p)
-	m._drop_flag(p)
+	FlagRound.give_flag(m, -1, p)
+	FlagRound.drop_flag(m, p)
 	check(m.flag_world_pos(-1) == p.pos, "A flag dropped up top remains visible")
 	m.cover.advance(t, Cover.DURATION)
-	m._flags(STEP)
+	FlagRound.update(m, STEP)
 	check(m.flag_world_pos(-1) == t.ground(0, 4), "A dropped flag lands safely when its block expires")
+
+func _live_edit(t: Track) -> void:
+	var m := Match.new(t)
+	m.player.reset_to(t.ground(0, 4.0 + Cover.REACH))
+	check(m.cover.place(m, Vector2.UP), "Build cover before editing the same cell")
+	t._block(4, 4, 1, 1, 4, "wall")
+	var wall: Dictionary = t.blocks.back()
+	check(wall in m.blocks_at(4, 4) and not m._can_enter(m.player, 4, 4), "Camera and movement see the new wall")
+	check(wall in m.cover.around(t, 4), "Placement checks see the new wall")
+	check(not m._can_enter(m.player, 0, 4), "Adding a wall leaves existing cover in place")
+	m.cover.advance(t, Cover.DURATION)
+	check(m._can_enter(m.player, 0, 4) and not m._can_enter(m.player, 4, 4), "Only temporary cover expires")
 
 func _combat(t: Track) -> void:
 	var m := Match.new(t)
@@ -69,12 +85,12 @@ func _combat(t: Track) -> void:
 	foe.reset_to(t.ground(0, -2))
 	check(m._can_hit_from(p, foe), "Open road before building")
 	check(m.cover.place(m, Vector2.UP), "Place between rivals")
-	check(not m._can_hit_from(p, foe) and not m._can_see(foe, p), "Cover blocks bot vision and auto aim")
-	m._fire_bolt(foe, Vector2.DOWN)
+	check(not m._can_hit_from(p, foe) and not FlagBots.can_see(m, foe, p), "Cover blocks bot vision and auto aim")
+	FlagCombat.fire_bolt(m, foe, Vector2.DOWN)
 	p.arrows = 1
 	m.shoot(Vector2.UP)
 	for tick in 9:
-		m._update_bolts(STEP)
+		FlagCombat.update_bolts(m, STEP)
 		m._update_shots(STEP)
 	check(m.bolts.is_empty() and p.hp == 3, "Bolt stops at cover")
 	check(m.shots.size() == 1 and m.shots[0].stuck and foe.hp == 3, "Arrow lodges in cover")
@@ -82,7 +98,7 @@ func _combat(t: Track) -> void:
 	p.swing = 0.0
 	p.reset_to(t.ground(0, 5.7))
 	foe.reset_to(t.ground(0, 2.3))
-	check(not m._flag_slash(Vector2.UP) and foe.hp == 3, "Sword swings cannot cut through cover")
+	check(not FlagCombat.slash(m, Vector2.UP) and foe.hp == 3, "Sword swings cannot cut through cover")
 	p.pos.y += 2.0
 	foe.pos.y += 2.0
 	check(m._can_hit_from(p, foe), "A clear shot overhead is still possible")
@@ -101,20 +117,20 @@ func _corner_shots(t: Track) -> void:
 		var aim := (foe.flat() - p.flat()).normalized()
 		check(not m._can_hit_from(p, foe), "Diagonal line of sight crosses cover")
 		p.arrows = 1
-		check(m.shoot(aim) if arrow else m._fire_bolt(p, aim), "Fire at the corner")
+		check(m.shoot(aim) if arrow else FlagCombat.fire_bolt(m, p, aim), "Fire at the corner")
 		for i in 15:
 			m._update_shots(STEP)
-			m._update_bolts(STEP)
+			FlagCombat.update_bolts(m, STEP)
 		check(foe.hp == 3, "A diagonal %s cannot slip through a corner" % ("arrow" if arrow else "bolt"))
 		# A rival hugging the wall has a hit radius that reaches around it.
 		x = 2.74 if arrow else 3.02
 		p.reset_to(t.ground(x, 6.2 - x))
 		foe.reset_to(t.ground(0.58, 5.62))
 		p.arrows = 1
-		check(m.shoot(aim) if arrow else m._fire_bolt(p, aim), "Fire at a rival beside cover")
+		check(m.shoot(aim) if arrow else FlagCombat.fire_bolt(m, p, aim), "Fire at a rival beside cover")
 		for i in 6:
 			m._update_shots(STEP)
-			m._update_bolts(STEP)
+			FlagCombat.update_bolts(m, STEP)
 		check(foe.hp == 3, "The hit radius cannot reach around cover")
 		# Stand so close that the weapon itself crosses the corner.
 		p.reset_to(t.ground(1.62, 4.76))
@@ -122,7 +138,7 @@ func _corner_shots(t: Track) -> void:
 		if arrow:
 			check(m.shoot(aim) and m.shots.back().stuck, "An arrow stops between the bow and its launch point")
 		else:
-			check(m._fire_bolt(p, aim) and m.bolts.is_empty(), "A bolt cannot emerge beyond cover")
+			check(FlagCombat.fire_bolt(m, p, aim) and m.bolts.is_empty(), "A bolt cannot emerge beyond cover")
 
 func _roof(t: Track) -> void:
 	var m := Match.new(t)
@@ -136,7 +152,7 @@ func _roof(t: Track) -> void:
 		m.tick(STEP, Vector2.ZERO, false, false)
 	check(m.shots.size() == 1 and m.shots[0].stuck, "An arrow sticks shortly before expiry")
 	m.teleport(-9.5, 186.0)
-	m._update_stealth()
+	FlagBots.update_stealth(m)
 	check(not p.hidden, "Standing on the roof above a bush leaves the runner visible")
 	for i in 3:
 		m.tick(STEP, Vector2.ZERO, false, false)
@@ -158,11 +174,11 @@ func _crossing(t: Track) -> void:
 	m.player.reset_to(t.ground(0, 160))
 	var bot := m.runners[1]
 	bot.reset_to(t.ground(0, -6))
-	m._give_flag(-1, bot)
+	FlagRound.give_flag(m, -1, bot)
 	var jumped := false
 	for i in 90:
 		bot.advance_timers(STEP)
-		m._flag_bot(bot, STEP)
+		FlagBots.step(m, bot, STEP)
 		jumped = jumped or bot.air > 0.0
 	check(jumped and bot.pos.z > 7.0 and bot.carry, "A bot jumps over cover while carrying the flag")
 

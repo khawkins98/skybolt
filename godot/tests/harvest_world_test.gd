@@ -30,7 +30,7 @@ func _exercise() -> void:
 	var track: Track = app.track
 	_deposits(track)
 	_deposits(Track.new("adventure", 1))
-	_flank_spawn(track)
+	_patrol_spawn(track)
 	var tree := _near_spawn(track, "tree")
 	var rock := _near_spawn(track, "rubble")
 	_check(not tree.is_empty() and not rock.is_empty(), "A tree and a stone are visible at the first crossroads")
@@ -43,20 +43,27 @@ func _exercise() -> void:
 	print("Skybolt harvest scenery: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
 
-func _flank_spawn(track: Track) -> void:
-	var m := Match.new(track)
-	# The first forward patrol appears 26 metres ahead in the left lane.
+func _patrol_spawn(track: Track) -> void:
+	var m := Match.new(track, false)
 	m.teleport(-5.0, -270.0)
 	var tree := m.workshop.target(m, Vector2.LEFT)
 	_check(tree.get("kind") == "tree", "A tree stands on the patrol's spawn point")
 	if tree.is_empty():
 		return
+	# On Standard, the first Adventure patrol respawns 68 metres ahead.
+	var patrol := m.runners[4]
+	var ground := track.ground(tree.x, tree.z)
+	m.teleport(0.0, tree.z + 68.0)
+	patrol.pos.y = -60.0
+	m.tick(Match.STEP, Vector2.ZERO, false, false)
+	_check(patrol.pos.y > ground.y, "The patrol respawns above the standing tree")
+	m.teleport(-5.0, tree.z)
 	m.player.pickaxe_tier = 2
 	m.workshop.strike(m, tree)
-	m.teleport(0.0, tree.z + 26.0)
-	var patrol := m.runners[9]
-	m._place_flank_zombie(patrol)
-	_check(patrol.pos.is_equal_approx(track.ground(tree.x, tree.z)), "The patrol lands on the ground after the tree is felled")
+	m.teleport(0.0, tree.z + 68.0)
+	patrol.pos.y = -60.0
+	m.tick(Match.STEP, Vector2.ZERO, false, false)
+	_check(patrol.pos.is_equal_approx(ground), "The patrol lands on the ground after the tree is felled")
 
 func _clearance(app, rock: Dictionary) -> void:
 	var m: Match = app.sim
