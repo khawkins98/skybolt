@@ -3,6 +3,7 @@ extends SceneTree
 ## Manual, machine-dependent benchmark. Report the cost of drawing the same
 ## 180 frames after a short lead-in. Never use a learner's profile or input.
 const Journal = preload("res://journal.gd")
+const Mode = preload("res://mode.gd")
 const STEP := 1.0 / 60.0
 const SAMPLES := 180
 const WARMUP := 48
@@ -25,7 +26,7 @@ func _exercise() -> void:
 	app.prefs.muted = true
 	app.prefs.quality = high
 	var success := true
-	for mode in ["adventure", "flag", "run"]:
+	for mode: String in Mode.SPECS:
 		app.mode = mode
 		app.preview()
 		var start := Time.get_ticks_usec()
@@ -69,7 +70,12 @@ func _measure(mode: String, start: int) -> bool:
 		previous = now
 	times.sort()
 	advance.sort()
-	print("%s  load + warmup %.0f ms  frame p50 %.2f ms  p95 %.2f ms  p99 %.2f ms  slowest %.2f ms  controller p50 %.2f ms  draws %.0f  primitives %.0f  end %s" % [
+	var controller := "controller p50 %.2f ms  p95 %.2f ms  p99 %.2f ms" % [
+		advance[SAMPLES / 2], advance[floori(SAMPLES * 0.95)], advance[floori(SAMPLES * 0.99)]]
+	if DisplayServer.get_name() == "headless":
+		print("%s  %s  end %s  (no rendering)" % [mode, controller, app.sim.player.pos])
+		return true
+	print("%s  load + warmup %.0f ms  frame p50 %.2f ms  p95 %.2f ms  p99 %.2f ms  slowest %.2f ms  %s  draws %.0f  primitives %.0f  end %s" % [
 			mode, warmup_ms, times[SAMPLES / 2], times[floori(SAMPLES * 0.95)], times[floori(SAMPLES * 0.99)], times[-1],
-			advance[SAMPLES / 2], draws / SAMPLES, primitives / SAMPLES, app.sim.player.pos])
+			controller, draws / SAMPLES, primitives / SAMPLES, app.sim.player.pos])
 	return true

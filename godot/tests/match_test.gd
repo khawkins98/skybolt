@@ -3,6 +3,8 @@ extends SceneTree
 ## skybolt-godot --headless --path godot --script tests/match_test.gd
 ## Add -- --full to play both large courses all the way through at 60 Hz.
 const Track = preload("res://track.gd")
+const Mode = preload("res://mode.gd")
+const Scenario = preload("res://scenario.gd")
 const Match = preload("res://match.gd")
 const Runner = preload("res://runner.gd")
 const Sidekick = preload("res://sidekick.gd")
@@ -17,13 +19,14 @@ var checks := 0
 var events: Array[String] = []
 
 func _init() -> void:
-	for mode in ["flag","run","adventure"]:
+	for mode: String in Mode.SPECS:
 		for layout in [0,1,7,1248,8127,9999]:
 			var track := Track.new(mode,layout)
 			_geometry(track)
 			_scenery(track)
 			if mode=="run":
 				_maze_entry(track)
+		_scenario(mode)
 		_explore(mode)
 	var nights := 0
 	for layout in 40:
@@ -62,7 +65,7 @@ func _on_cue(key: String, _msg: String, _actor: Runner) -> void:
 func _geometry(t: Track) -> void:
 	var flag := t.mode == "flag"
 	var adv := t.mode == "adventure"
-	check(t.zones.size()==(3 if flag else (9 if adv else 18)),"Unexpected district count")
+	check(t.zones.size() == Mode.of(t.mode).districts, "Unexpected district count for " + t.mode)
 	var duplicate := Track.new(t.mode,t.variant)
 	check(duplicate.surfaces == t.surfaces and duplicate.blocks == t.blocks,"Layout seed changed geometry")
 	var next := Track.new(t.mode,t.variant+1)
@@ -103,7 +106,7 @@ func _geometry(t: Track) -> void:
 			check(t.zones[idx].kind == "nether","Adventure zone %d is Nether" % idx)
 		for idx in range(6, 9):
 			check(t.zones[idx].kind == "end","Adventure zone %d is The End" % idx)
-	else:
+	elif t.mode == "run":
 		for kind in ["castle","village","canyon","maze","cave"]:
 			check(kinds.has(kind),"Missing district "+kind)
 		for idx in range(9, 14):
@@ -133,7 +136,7 @@ func _geometry(t: Track) -> void:
 	for pad in t.pads:
 		for b in t.around(pad.z):
 			check(absf(pad.x-b.x) > b.w*0.5+0.5 or absf(pad.z-b.z) > b.d*0.5+0.5, "Pad blocked")
-	if not flag and not adv:
+	if t.mode == "run":
 		var book_count := 0
 		for pad in t.pads:
 			if pad.kind == "classroom":
@@ -217,10 +220,38 @@ func _maze_entry(t: Track) -> void:
 				if absf(m.player.pos.x)<1: break
 			check(absf(m.player.pos.x)<1,"Cannot return from %s" % zone.name)
 
+func _scenario(mode: String) -> void:
+	var course := Track.new(mode, 1248)
+	var request := Scenario.new(mode, false)
+	var sim := request.start(course, true)
+	check(sim.mode == mode and sim.spec.id == mode and not sim.boss_rush and not sim.explore, mode + " starts with its own rules")
+	sim.coins = 7
+	sim.tags = 1
+	sim.player.score = 1
+	var payout := request.score(sim)
+	match mode:
+		"flag":
+			check(payout.coins == 24 and payout.tokens == 2 and payout.record_key == "", "Flag scoring has no time record")
+		"run":
+			check(payout.coins == 34 and payout.tokens == 2 and payout.record_key == "1248", "Race keeps its clean-run bonus and save key")
+			var rush := Scenario.new(Scenario.BOSS_BATTLE, true)
+			var boss := rush.start(course, true)
+			var boss_result := rush.score(boss)
+			check(boss.boss_rush and not boss.explore and boss.runners.size() == sim.runners.size(), "Boss Battle overrides Free roam on the same course")
+			check(boss_result.coins == 10 and boss_result.tokens == 2 and boss_result.record_key == "", "A shortcut earns no race bonus or record")
+		"adventure":
+			check(payout.coins == 34 and payout.tokens == 3 and payout.record_key == "adv_1248", "Adventure keeps its own payout and record")
+	if not payout.record_key.is_empty():
+		sim.caught = 1
+		check(request.score(sim).coins == 24, "A catch removes the clean-run bonus in " + mode)
+
 func _explore(mode: String) -> void:
-	var m := Match.new(Track.new(mode,741))
-	m.explore = true
-	m.runners.resize(1)
+	var request := Scenario.new(mode, true)
+	var m := request.start(Track.new(mode,741), true)
+	check(m.explore and m.runners.size() == 1, mode + " starts Free roam solo")
+	m.coins = 3
+	var result := request.score(m)
+	check(result.coins == 3 and result.tokens == 0 and result.record_key == "", "Free roam banks earnings without round rewards in " + mode)
 	m.teleport(0,-260 if mode == "flag" else (-1801 if mode == "adventure" else -3601))
 	m.tick(STEP,IDLE,false,false)
 	check(not m.player.carry and not m.done and m.checkpoint == 0,"Exploration incorrectly advances the match")
@@ -1034,7 +1065,7 @@ func _adventure_combat(t: Track) -> void:
 	check(m.runners[2].flat().distance_to(m.player.flat()) < 6.0, "A friend left far behind reappears beside the player")
 	m.tick(STEP, IDLE, false, false, true, false, Vector2.RIGHT)
 	check(mob.hp == 0 and mob.flung > 0.0 and m.run_gold == gold_before + 3 and m.tags == 1, "The player can finish an assisted KO for a single team reward")
-	m._push_zombies_back(24.0)
+	m.push_zombies_back(24.0)
 	check(mob.hp == mob.max_hp and mob.flung <= 0.0, "Rallying during a launch cannot revive a defeated enemy with zero HP")
 
 	m.player.reset_to(t.ground(0.0, -345.0))

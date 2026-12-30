@@ -292,6 +292,11 @@ func lobby_card(id: String, title: String, sub: String, rect: Rect2, fill: Color
 		draw_colored_polygon(PackedVector2Array([pc + Vector2(-5.0, -7.0), pc + Vector2(8.0, 0.0), pc + Vector2(-5.0, 7.0)]), Color("432705"))
 		txt("PLAY", pp.position.x + 34.0, pp.position.y, 58.0, 30.0, 18, Color("432705"), TITLE, 1, false)
 
+func _game_card(id: String, x: float, y: float, fill: Color, rim: Color, icon: int) -> void:
+	var spec := Mode.of(id)
+	lobby_card("play_" + id, spec.title, spec.explore_subtitle if g.exploring else spec.subtitle,
+		Rect2(x, y, 332, 132), fill, rim, icon)
+
 func lobby():
 	art()
 	var avatar = Rect2(30,26,226,64)
@@ -312,14 +317,11 @@ func lobby():
 	draw_set_transform(margin+Vector2(387.0,232.0+sin(g.timer*1.8)*3.0),-0.052)
 	draw_texture_rect(LOGO,Rect2(-270.0,-102.0,540.0,204.0),false)
 	draw_set_transform(margin)
-	var flag_spec: Dictionary = Mode.of("flag")
-	var run_spec: Dictionary = Mode.of("run")
-	var adv_spec: Dictionary = Mode.of("adventure")
 	# Tab cycles clockwise through the cards. Arrows use their hit rectangles.
-	lobby_card("play_flag", flag_spec.title, "Explore  •  520 m arena" if g.exploring else flag_spec.subtitle, Rect2(46.0, 396.0, 332.0, 132.0), Color("136de4"), CYAN, 0)
-	lobby_card("play_run", run_spec.title, "Explore  •  3.6 km course" if g.exploring else run_spec.subtitle, Rect2(396.0, 396.0, 332.0, 132.0), Color("104e9e"), GREEN, 1)
+	_game_card("flag", 46, 396, Color("136de4"), CYAN, 0)
+	_game_card("run", 396, 396, Color("104e9e"), GREEN, 1)
 	lobby_card("store", "Outfit Store", "Outfits, hats & wings", Rect2(396.0, 550.0, 332.0, 132.0), Color("0a7a78"), GOLD, 2)
-	lobby_card("play_adventure", adv_spec.title, "Explore  •  1.8 km quest" if g.exploring else adv_spec.subtitle, Rect2(46.0, 550.0, 332.0, 132.0), Color("0d7a52"), Color("ffae2b"), 3)
+	_game_card("adventure", 46, 550, Color("0d7a52"), Color("ffae2b"), 3)
 	btn("controls","Controls",30,728,175,56,"dark",23)
 	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),223,728,345,56,"dark",23)
 	btn("view","V    "+("First person" if data.first else "Third person"),586,728,235,56,"dark",22)

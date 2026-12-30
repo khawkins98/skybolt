@@ -51,7 +51,7 @@ func legacy_profile() -> void:
 	fixture(JSON.stringify({
 		"xp":250, "coins":100, "year":4, "route":1248, "scarf":1, "voice":false,
 		"boosts":{"speed":12.5}, "discoveries":{"run1248":["Copper Canyon"]},
-		"records":{"1248":139.25, "55":0.8, "adv_55":48.5},
+		"records":{"1248":139.25, "55":0.8, "adv_55":48.5, "sprint_55":15.5},
 		"history":[{"id":"retired","year":3,"topic":"Former topic","subject":"English","support":"Hint"}]
 	}))
 	var j := Journal.new()
@@ -69,6 +69,7 @@ func legacy_profile() -> void:
 	var reload := Journal.new()
 	check(reload.data.boosts.speed == 12 and reload.data.boosts.shield == 35,"Match timer changes survive reload")
 	check(not reload.data.records.has("55") and reload.data.records.adv_55 == 48.5,"Drop impossible race times left by Boss Battle")
+	check(reload.data.records.get("sprint_55") == 15.5, "Short times in other scenarios survive race migration")
 	check(reload.data.records["1248"] == 139.25 and reload.data.discoveries.run1248 == ["Copper Canyon"],"Preserve world data")
 	check(reload.data.scarf == 1 and reload.data.history.size() == 2,"Preserve locker and new work")
 	check(not FileAccess.file_exists(Journal.save_path + ".new"),"Successful saves leave no temporary file")

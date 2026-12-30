@@ -11,7 +11,11 @@ const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
 const BOOK_PROMPT_RADIUS := 7.0
 const BARRIER_GATES := [4, 8, 12]
-const BOSS_GATES := {15: "warden", 18: "dragon"}
+# Distances from a boss gate to the edges of its trigger, in metres.
+const WARDEN_FRONT := 10.0
+const WARDEN_BACK := 15.0
+const DRAGON_FRONT := 12.0
+const BOSS_HALF_WIDTH := 12.0
 const CHEST_LOOT := ["arrows", "sword", "pickaxe", "forge", "heart", "gold"]
 const CAMP_ZONES := [0, 3, 6]
 const Country = preload("adventure_country.gd")
@@ -359,6 +363,16 @@ func sky_blocks_near(z: float) -> Array:
 
 func course_length() -> float:
 	return adventure_length if mode == "adventure" else race_length
+
+# The two courses run down negative Z. Gate numbers start at one.
+func gate_z(gate: int) -> float:
+	return -float(gate) * checkpoint_spacing
+
+func finish_gate() -> int:
+	return int(course_length() / checkpoint_spacing)
+
+func warden_gate() -> int:
+	return finish_gate() - (1 if mode == "adventure" else 3)
 
 # The paved route and steering assistance use the same centreline.
 # Ease into the straight road at each gate so the turn is gradual.
