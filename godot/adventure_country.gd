@@ -83,7 +83,7 @@ func _district(zone: int, start: float) -> void:
 		_path(zone, Vector2(side * inner, junction), Vector2(side * far_x, junction), 3.0)
 		_track._star(side * RIDGE, start - 15.0)
 		_track._star(side * RIDGE, start - 145.0)
-		_track._item(side * far_x, junction, ["oil_flask", "turbo", "aegis", "key"][(zone + index) % 4])
+		_track._item(side * far_x, junction, ["quiver", "turbo", "aegis", "key"][(zone + index) % 4])
 	for i in _sites.size():
 		var site: Vector2 = _sites[i]
 		var kind: String = _track.places[zone * 4 + i].kind

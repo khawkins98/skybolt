@@ -5,6 +5,7 @@ extends SceneTree
 const Track = preload("res://track.gd")
 const Match = preload("res://match.gd")
 const Runner = preload("res://runner.gd")
+const Sidekick = preload("res://sidekick.gd")
 const Builder = preload("res://world/builder.gd")
 const Terrain = preload("res://world/terrain_kit.gd")
 const STEP := 1.0 / 60.0
@@ -34,6 +35,8 @@ func _init() -> void:
 	_encounters_and_revives()
 	_adventure()
 	_duels(Track.new("adventure", 1248))
+	_sidekicks(Track.new("adventure", 1248))
+	_archery(Track.new("adventure", 1248))
 	_squad_routes()
 	_pursuit_and_cover()
 	_spatial_queries()
@@ -942,7 +945,7 @@ func _squad_routes() -> void:
 		m._adventure_bot(pip, STEP)
 		if absf(pip.pos.x + 19.5) > 3.1:
 			went_around = true
-	check(went_around and pip.pos.z < -29.0 and pip.spawn_fade == 0.0, "Pip walks around the Oakhearth cottage without a warp")
+	check(went_around and pip.flat().distance_to(m.player.flat()) < 14.0 and pip.spawn_fade == 0.0, "Pip walks around the Oakhearth cottage without a warp")
 	for i in range(1, 4):
 		m.runners[i].knocked_out = true
 	m.player.reset_to(t.ground(-7.5, -249.0))
@@ -1016,18 +1019,18 @@ func _adventure_combat(t: Track) -> void:
 	var lead := m.runners[1]
 	var mob := m.runners[4]
 	var guard := m.giant_zombie()
-	# A teammate crossing an Oil Flask must not spend the player's pickup.
-	var flask: Dictionary
+	# A teammate crossing a quiver must not spend the player's pickup.
+	var quiver: Dictionary
 	for item in m.items:
-		if item.kind == "oil_flask":
-			flask = item
+		if item.kind == "quiver":
+			quiver = item
 			break
-	lead.reset_to(flask.pos)
+	lead.reset_to(quiver.pos)
 	m._collect_items()
-	check(not flask.taken, "Adventure teammates leave the player's oil on the road")
-	m.player.reset_to(flask.pos)
+	check(not quiver.taken, "Adventure teammates leave the player's arrows on the road")
+	m.player.reset_to(quiver.pos)
 	m._collect_items()
-	check(flask.taken and m.player.oil_charges == 4, "Player can still collect the two oil charges")
+	check(quiver.taken and m.player.arrows == Match.FULL_START + 8, "The player can still collect the quiver")
 
 	mob.reset_to(m.player.pos + Vector3.RIGHT * 6.0)
 	check(m.sword_can_hit(m.player, mob, Vector2.RIGHT) and not m.sword_can_hit(m.player, mob, Vector2.LEFT), "Sword preview changes with aim")
@@ -1048,7 +1051,7 @@ func _adventure_combat(t: Track) -> void:
 	m.tick(STEP, IDLE, false, false)
 	check(lead.swing_kind == "sword" and mob.hp == 1 and mob.flung == 0.0, "One teammate strike takes one HP, without a second automatic launch")
 	check(m.run_gold == gold_before and m.tags == 0, "Partial ally hits award no KO bonus")
-	check(m.runners[2].flat().distance_to(m.player.flat()) < 6.0, "A distant standing teammate regroups after a warp")
+	check(m.runners[2].flat().distance_to(m.player.flat()) < 6.0, "A friend left far behind reappears beside the player")
 	m.tick(STEP, IDLE, false, false, true, false, Vector2.RIGHT)
 	check(mob.hp == 0 and mob.flung > 0.0 and m.run_gold == gold_before + 3 and m.tags == 1, "The player can finish an assisted KO for a single team reward")
 	m._push_zombies_back(24.0)
@@ -1074,10 +1077,10 @@ func _adventure_combat(t: Track) -> void:
 
 func _chest_rewards(track: Track) -> void:
 	var m := Match.new(track, true)
-	m.player.oil_charges = 5
+	m.player.arrows = Match.QUIVER
 	for index in 2:
 		var chest := m.chests[index]
-		chest.loot = "heart" if index == 0 else "oil"
+		chest.loot = "heart" if index == 0 else "arrows"
 		m.player.reset_to(chest.pos)
 		var gold := m.run_gold
 		m._collect_chests()
@@ -1092,7 +1095,7 @@ func _adventure() -> void:
 	m.cue.connect(_on_cue)
 	events.clear()
 	check(t.is_safe_camp(m.player.pos.z) and m.player.hp == 3 and m.player.max_hp == 3, "Adventure starts inside Safe Camp 1 with 3 hearts")
-	check(m.player.sword_tier == 1 and m.player.pickaxe_tier == 1 and m.player.oil_charges == 2 and m.run_gold == 15, "Adventure grants starter sword, pickaxe, oil and 15 Run Gold")
+	check(m.player.sword_tier == 1 and m.player.pickaxe_tier == 1 and m.player.arrows == Match.FULL_START and m.run_gold == 15, "Adventure grants starter sword, pickaxe, arrows and 15 Run Gold")
 	# Zombies stay outside Safe Camp 1.
 	for i in range(4, m.runners.size()):
 		check(not t.is_safe_camp(m.runners[i].pos.z), "Adventure mobs stay outside safe camp 1")
@@ -1129,8 +1132,8 @@ func _adventure() -> void:
 	m.player.hp = 1
 	var h_res := m.buy_trader("heart", true)
 	check(bool(h_res.ok) and m.player.hp == 3, "Trader free heart restores full HP")
-	var o_res := m.buy_trader("oil", true)
-	check(bool(o_res.ok) and m.player.oil_charges == 4, "Trader refills oil flasks")
+	var o_res := m.buy_trader("arrows", true)
+	check(bool(o_res.ok) and m.player.arrows == Match.FULL_START + 10, "Trader tops up the quiver")
 	var r1 := m.complete_scout_riddle(0)
 	var r2 := m.complete_scout_riddle(0)
 	check(r1 == 25 and r2 == 0 and m.run_gold >= 25, "Scout riddle awards +25 Run Gold once per camp")
@@ -1156,16 +1159,13 @@ func _adventure() -> void:
 	m.teleport(ch.pos.x, ch.pos.z)
 	m.tick(STEP, IDLE, false, false)
 	check(m.chests[0].opened and m.run_gold >= ch_gold + int(ch.gold) and "chest_open" in events, "Opening treasure chest awards Run Gold and emits chest_open")
-	# Slippery Oil & zombie slip.
+	# A dodge breaks a zombie's grip.
 	events.clear()
 	m.teleport(0.0, -300.0)
 	m.player.slow_timer = 1.5
-	var oil_before := m.player.oil_charges
-	check(m.use_oil() and m.player.oil_charges == oil_before - 1 and m.player.oiled > 5.0 and m.player.slow_timer == 0.0 and m.oil_slicks.size() == 1 and "oil_splash" in events, "use_oil drops slick, clears slow and oils player")
-	var slick_pos := Vector3(float(m.oil_slicks[0].x), float(m.oil_slicks[0].y), float(m.oil_slicks[0].z))
-	m.runners[5].reset_to(slick_pos)
-	m.tick(STEP, IDLE, false, false)
-	check(m.runners[5].slip_timer > 0.0, "Zombie stepping on oil slick slips")
+	m.player.cooldown = 0.0
+	m.tick(STEP, NORTH, false, true)
+	check(m.player.slow_timer == 0.0 and m.player.dash > 0.0, "Shift breaks free of a grab")
 	# Zombie grab-slow & teammate rescue.
 	events.clear()
 	m.teleport(0.0, -355.0)
@@ -1194,7 +1194,7 @@ func _adventure() -> void:
 	var saved_sword := m.player.sword_tier
 	var saved_pick := m.player.pickaxe_tier
 	var saved_armor := m.player.armor_tier
-	var saved_oil := m.player.oil_charges
+	var saved_arrows := m.player.arrows
 	m.player.hp = 1
 	m.player.safe = 0.0
 	m.player.armor_plates = 0
@@ -1204,7 +1204,7 @@ func _adventure() -> void:
 	check(m.active_encounter.get("kind", "") == "checkpoint_rally" and "checkpoint_rally" in events, "Last heart in Adventure triggers checkpoint_rally")
 	m.encounter_correct()
 	check(not m.player.knocked_out and m.player.hp == 3 and m.player.pos.z > -420.0 and m.player.pos.z <= -370.0, "Checkpoint rally restores full hearts and falls back ~100 m")
-	check(m.run_gold == saved_gold and m.player.sword_tier == saved_sword and m.player.pickaxe_tier == saved_pick and m.player.armor_tier == saved_armor and m.player.oil_charges == saved_oil, "Checkpoint rally keeps all Run Gold, tools, armor and oil")
+	check(m.run_gold == saved_gold and m.player.sword_tier == saved_sword and m.player.pickaxe_tier == saved_pick and m.player.armor_tier == saved_armor and m.player.arrows >= saved_arrows, "Checkpoint rally keeps all Run Gold, tools, armor and arrows")
 	# Isometric dungeon invariants: zero hurdles, 1-indexed active_stage, multi-hit melee & sword tier scaling.
 	var hurdle_count := 0
 	for blk in t.blocks:
@@ -1267,6 +1267,82 @@ func _adventure() -> void:
 		m.encounter_correct()
 	check(m.done and m.defeated_bosses.has("dragon"), "Defeating Ender Dragon completes Adventure Mode")
 
+## Two friends who live their own lives around the player.
+func _sidekicks(t: Track) -> void:
+	var m := Match.new(t, true)
+	check(m.squad == 3 and m.sidekicks.size() == 2 and m.runners[3].knocked_out, "Two sidekicks join an adventure and Jet sits it out")
+	check(m.runners[1].held_kind() == "sword" and m.runners[2].held_kind() == "bow", "Pip carries a sword and Nova a bow")
+	check(m.free_jailed_mate() == "" and m.runners[3].knocked_out, "Jet sitting out is not a rescue")
+	# While the player stands still on the open road, both keep busy nearby.
+	m.teleport(0.0, -330.0)
+	for i in range(4, m.runners.size()):
+		m.runners[i].reset_to(t.ground(0.0, -760.0))
+		m.runners[i].stun = 999.0
+	var roamed: Array[float] = [0.0, 0.0, 0.0]
+	var furthest: Array[float] = [0.0, 0.0, 0.0]
+	var home := m.player.flat()
+	for step_i in 60 * 40:
+		var before: Array[Vector2] = [Vector2.ZERO, m.runners[1].flat(), m.runners[2].flat()]
+		m.player.safe = 1.0
+		m.tick(STEP, IDLE, false, false)
+		for i in [1, 2]:
+			roamed[i] += minf(1.0, before[i].distance_to(m.runners[i].flat()))
+			furthest[i] = maxf(furthest[i], m.runners[i].flat().distance_to(home))
+			if m.runners[i].pos.y < t.height_at(m.runners[i].pos.x, m.runners[i].pos.z) - 1.0:
+				check(false, "Sidekick %d fell through the ground" % i)
+	for i in [1, 2]:
+		check(roamed[i] > 60.0 and furthest[i] > 7.0, "%s wanders while the player rests (%.0f m walked, %.0f m out)" % [m.runners[i].name, roamed[i], furthest[i]])
+		check(furthest[i] < Sidekick.LOST, "%s stays in the neighbourhood" % m.runners[i].name)
+	# Left far behind, a friend pops back in.
+	m.cue.connect(_on_cue)
+	events.clear()
+	m.runners[1].reset_to(t.ground(0.0, m.player.pos.z + Sidekick.LOST + 6.0))
+	m.tick(STEP, IDLE, false, false)
+	check(m.runners[1].flat().distance_to(m.player.flat()) < 6.0 and "mate_back" in events, "A lost friend respawns beside the player")
+	# Coins they pick up belong to everyone.
+	var coin: Dictionary
+	for star in m.stars:
+		if int(star.get("place_id", -1)) < 0 and not star.taken and not t.is_safe_camp(star.pos.z):
+			coin = star
+			break
+	var coins := m.coins
+	m.runners[2].reset_to(coin.pos - Vector3.UP)
+	m._sidekick_coins(m.runners[2])
+	check(coin.taken and m.coins > coins, "A coin collected by a friend counts for the player")
+
+func _archery(t: Track) -> void:
+	var m := _duel_match(t, 4, 12.0)
+	var mob := m.runners[4]
+	mob.stun = 5.0
+	var had := m.player.arrows
+	check(m.shoot(Vector2.RIGHT.rotated(0.12)) and m.player.arrows == had - 1 and m.shots.size() == 1, "Shooting uses one arrow")
+	check(not m.shoot(Vector2.RIGHT) and m.player.arrows == had - 1, "The bow needs a moment between arrows")
+	check(m.player.held_kind() == "bow", "The hero holds the bow to shoot")
+	for i in 40:
+		m.tick(STEP, IDLE, false, false)
+		mob.stun = 5.0
+	check(mob.hp == mob.max_hp - 1 and "hit_mob" in events, "A roughly aimed arrow finds a zombie across the road")
+	check(m.player.held_kind() == "sword", "The sword returns after the shot")
+	# Shooting away from the monster misses, and the arrow does not fly forever.
+	check(m.shoot(Vector2.LEFT), "The bow is ready again")
+	for i in 150:
+		m.tick(STEP, IDLE, false, false)
+		mob.stun = 5.0
+	check(mob.hp == mob.max_hp - 1 and m.shots.is_empty(), "An arrow shot the other way misses and is cleared")
+	# A wall stops it.
+	m = _duel_match(t, 4, 0.0)
+	m.runners[4].reset_to(t.ground(-20.5, -290.0))
+	m.runners[4].stun = 9.0
+	m.player.reset_to(t.ground(-16.5, -290.0))
+	check(m.shoot(Vector2.LEFT), "Shooting at a wall is allowed")
+	m.tick(STEP * 30.0, IDLE, false, false)
+	check(m.runners[4].hp == m.runners[4].max_hp, "Arrows cannot pass through the Treasure Wing wall")
+	# An empty quiver says so and is not an error.
+	m = _duel_match(t, 4, 12.0)
+	m.player.arrows = 0
+	events.clear()
+	check(not m.shoot(Vector2.RIGHT) and "bow_empty" in events and m.shots.is_empty(), "An empty quiver asks for arrows")
+
 ## Runs until a wound-up blow lands or a second passes.
 func _let_strike(m: Match, move := IDLE) -> void:
 	var hearts := m.player.hp
@@ -1323,12 +1399,12 @@ func _duels(t: Track) -> void:
 		check(not mate.knocked_out, "A teammate is still standing before blow %d" % (blow + 1))
 		m._land_blow(m.runners[4], mate)
 	check(mate.knocked_out and "jailed" in events, "The third blow sends a teammate to Sky Jail")
-	# Three friends beside a giant can take half its health and no more.
+	# Friends beside a giant can take half its health and no more.
 	m = _duel_match(t, 8, 3.0)
 	var brute := m.runners[8]
 	for second in 12:
 		brute.stun = 0.0
-		for i in range(1, 4):
+		for i in range(1, m.squad):
 			m.runners[i].knocked_out = false
 			m.runners[i].safe = 9.0
 			m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
@@ -1337,7 +1413,7 @@ func _duels(t: Track) -> void:
 	check(brute.hp == brute.max_hp / 2, "Teammates leave half of a giant's health to the player")
 	brute.hp = 1
 	brute.stun = 0.0
-	for i in range(1, 4):
+	for i in range(1, m.squad):
 		m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
 	m.tick(STEP * 30.0, IDLE, false, false)
 	check(brute.hp == 1, "A teammate's swing never heals a giant")

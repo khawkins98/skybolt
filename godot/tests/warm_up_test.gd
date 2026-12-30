@@ -72,7 +72,8 @@ func _set_off_effects() -> void:
 	var player = app.sim.player
 	app.party.shockwave_ring(player.pos, 8.0, Color.WHITE)
 	app.party.burst_at(player.pos, 12, Color.WHITE)
-	app.sim.oil_slicks.append({"x": player.pos.x, "y": player.pos.y, "z": player.pos.z, "r": 3.0, "life": 5.0, "max_life": 5.0})
+	if app.mode == "adventure":
+		app.sim.loose(player, Vector2.UP)
 	player.sword_tier = 1
 	player.pickaxe_tier = 1
 	player.pos.y = app.sim.track.height_at(player.pos.x, player.pos.z)

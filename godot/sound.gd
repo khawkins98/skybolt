@@ -75,7 +75,7 @@ func setup(profile: Dictionary):
 	effects["creeper_hiss"] = noise_sweep(0.55, 0.20, 0.85, 0.0, 0.0)
 	effects["creeper_boom"] = noise_sweep(0.42, 0.95, 0.05, 180.0, 38.0)
 	effects["stage_shift"] = chime([[293.66, 0.0, 0.16], [440.0, 0.06, 0.20], [587.33, 0.12, 0.28], [880.0, 0.18, 0.34]])
-	effects["oil_splash"] = oil_splash_fx()
+	effects["bow"] = bow_fx()
 	effects["chest_open"] = chime([
 		[523.25, 0.0, 0.16], [1046.5, 0.0, 0.10],
 		[659.25, 0.07, 0.18], [1318.5, 0.07, 0.12],
@@ -91,57 +91,23 @@ func setup(profile: Dictionary):
 	sync(false)
 	say("welcome")
 
-func oil_splash_fx() -> AudioStreamWAV:
+## A plucked string with a short rush of air as the arrow leaves.
+func bow_fx() -> AudioStreamWAV:
 	var rate := 22050
-	var dur := 0.34
-	var count := int(dur * float(rate))
+	var count := int(0.30 * float(rate))
 	var mix := PackedFloat32Array()
 	mix.resize(count)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7331
-	var lp := 0.0
+	var air := 0.0
+	var turn := 0.0
 	for i in count:
 		var t := float(i) / float(rate)
-		var u := t / dur
-		var env := minf(1.0, t * 40.0) * pow(1.0 - u, 1.4)
-		var alpha := lerpf(0.08, 0.28, minf(1.0, u * 1.8))
-		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), alpha)
-		mix[i] += lp * env * 0.65
-	var bubbles := [
-		[0.01, 0.075, 260.0, 620.0],
-		[0.065, 0.08, 340.0, 790.0],
-		[0.135, 0.085, 430.0, 940.0],
-		[0.21, 0.09, 520.0, 1120.0],
-	]
-	for b in bubbles:
-		var start_s: float = b[0]
-		var b_dur: float = b[1]
-		var f0: float = b[2]
-		var f1: float = b[3]
-		var i0 := int(start_s * float(rate))
-		var len_i := int(b_dur * float(rate))
-		var phase := 0.0
-		var mod_phase := 0.0
-		for k in len_i:
-			var idx := i0 + k
-			if idx >= count:
-				break
-			var bt := float(k) / float(rate)
-			var bu := bt / maxf(b_dur, 0.01)
-			var freq := lerpf(f0, f1, bu * bu)
-			mod_phase += freq * 0.35 * TAU / float(rate)
-			phase += (freq + sin(mod_phase) * 45.0) * TAU / float(rate)
-			var benv := sin(bu * PI) * 0.34
-			mix[idx] += sin(phase) * benv
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in count:
-		bytes.encode_s16(i * 2, int(clampf(mix[i], -0.95, 0.95) * 28000.0))
-	var clip := AudioStreamWAV.new()
-	clip.format = AudioStreamWAV.FORMAT_16_BITS
-	clip.mix_rate = rate
-	clip.data = bytes
-	return clip
+		turn += TAU * lerpf(330.0, 196.0, minf(1.0, t * 9.0)) / float(rate)
+		air = lerpf(air, rng.randf_range(-1.0, 1.0), 0.34)
+		mix[i] = (sin(turn) + 0.45 * sin(turn * 2.0) + 0.2 * sin(turn * 3.0)) * exp(-t * 17.0) * minf(1.0, t * 900.0) * 0.40
+		mix[i] += air * exp(-t * 12.0) * minf(1.0, t * 60.0) * 0.42
+	return _make_wav(rate, mix)
 
 func anvil_buy_fx() -> AudioStreamWAV:
 	var rate := 22050
@@ -747,12 +713,6 @@ func surface_at(sim, actor) -> String:
 	var track = sim.track
 	var pos: Vector3 = actor.pos
 	var flat_pos := Vector2(pos.x, pos.z)
-	for slick in sim.oil_slicks:
-		var sy := float(slick.get("y", 0.0))
-		if absf(pos.y - sy) <= 2.2:
-			var sr := float(slick.get("r", 3.5))
-			if flat_pos.distance_squared_to(Vector2(float(slick.get("x", 0.0)), float(slick.get("z", 0.0)))) <= sr * sr:
-				return "oil"
 	for puddle in track.oil_puddles:
 		var py := float(puddle.get("y", 0.0))
 		if absf(pos.y - py) <= 2.2:

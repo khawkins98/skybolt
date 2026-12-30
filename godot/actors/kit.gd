@@ -509,8 +509,8 @@ static func item_mesh(kind: String) -> ArrayMesh:
 			g.box(Vector3(0, -0.12, 0), Vector3(.48, .26, .38), Color("3f314f"), .03, .20, .18)
 			g.box(Vector3(0, 0.10, 0), Vector3(.98, .26, .48), Color("ff6b2b"), .04, .16, .58)
 			g.box(Vector3(0, 0.48, 0), Vector3(.28, .28, .28), GOLD, .04, .14, .82, Vector3(PI * .25, PI * .25, 0))
-		"oil_flask":
-			_add_oil_flask(g, Vector3(0.0, -0.04, 0.0), 1.15)
+		"quiver":
+			_add_quiver(g, Vector3(0.0, -0.10, 0.0), 1.15)
 			g.disc(Vector3(0.0, -0.04, 0.0), 0.56, 0.055, Color("42ffd6"), Vector3(PI * 0.5 + 0.35, 0.0, 0.28), 0.18, 0.68, 18)
 		_:
 			g.box(Vector3.ZERO, Vector3(.62, .62, .62), Color("79ff9e"), .10, .25, .38, Vector3(PI * .25, PI * .25, 0))
@@ -540,7 +540,44 @@ static func held_tool_mesh(kind: String, tier: int) -> ArrayMesh:
 		g.box(Vector3(0, 0.90, -0.28), Vector3(.20, .20, .68), blade, .03, .16, .20, fwd)
 		g.box(Vector3(0, 0.86, -0.66), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(-0.62, 0, 0))
 		g.box(Vector3(0, 0.88, 0.08), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(0.22, 0, 0))
+	elif kind == "bow":
+		# Grip at origin, belly towards -Z and the string on the archer's side.
+		g.box(Vector3.ZERO, Vector3(.13, .32, .15), NAVY, .02, .40)
+		g.box(Vector3(0, 0, 0.34), Vector3(.025, 1.56, .025), ICE, .004, .30, .55)
+		for s: float in [-1.0, 1.0]:
+			g.box(Vector3(0, 0.17 * s, 0), Vector3(.17, .07, .19), guard, .02, .22, .40)
+			g.box(Vector3(0, 0.36 * s, 0.05), Vector3(.12, .42, .12), Color("9a5f34"), .03, .46, 0, Vector3(0.28 * s, 0, 0))
+			g.box(Vector3(0, 0.63 * s, 0.18), Vector3(.10, .34, .10), Color("b9783f"), .03, .46, 0, Vector3(0.56 * s, 0, 0))
+			g.box(Vector3(0, 0.79 * s, 0.31), Vector3(.13, .14, .13), edge, .02, .12, .72, Vector3(0.75 * s, 0, 0))
 	return g.bake()
+
+
+## One arrow in flight, pointing along -Z. Chunky enough to follow from the
+## raised camera.
+static func arrow_mesh() -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	_add_arrow(g, Vector3.ZERO, Vector3.ZERO, 1.0)
+	return g.bake()
+
+
+static func _add_arrow(g: ShapeBuilder, centre: Vector3, turn: Vector3, s: float) -> void:
+	var basis := Basis.from_euler(turn)
+	g.box(centre, Vector3(.08, .08, 1.16) * s, Color("d9a35c"), .015, .48, .12, turn)
+	g.box(centre + basis * Vector3(0, 0, -.64) * s, Vector3(.20, .20, .24) * s, CYAN, .02, .12, .80, turn)
+	g.box(centre + basis * Vector3(0, 0, -.80) * s, Vector3(.11, .11, .14) * s, ICE, .02, .10, .85, turn)
+	g.box(centre + basis * Vector3(0, 0, .46) * s, Vector3(.30, .035, .30) * s, RED, .01, .42, .25, turn)
+	g.box(centre + basis * Vector3(0, 0, .46) * s, Vector3(.035, .30, .30) * s, ICE, .01, .42, .25, turn)
+
+
+static func _add_quiver(g: ShapeBuilder, centre: Vector3, s: float) -> void:
+	var up := Vector3(PI * 0.5, 0.0, 0.0)
+	for i in 4:
+		var at := Vector3([-.10, .11, -.04, .06][i], .40 + .05 * (i % 2), [-.06, .02, .11, -.11][i])
+		_add_arrow(g, centre + at * s, Vector3(-PI * 0.5 + .07 * (i - 1.5), 0.0, .06 * (i % 3 - 1)), .62 * s)
+	g.disc(centre, 0.25 * s, 0.78 * s, Color("7a4a2a"), up, 0.10, 0.0, 12)
+	g.disc(centre + Vector3(0, 0.34, 0) * s, 0.29 * s, 0.10 * s, GOLD, up, 0.18, 0.30, 12)
+	g.disc(centre + Vector3(0, -0.36, 0) * s, 0.27 * s, 0.10 * s, GOLD, up, 0.18, 0.20, 12)
+	g.box(centre + Vector3(0, 0.02, -0.25) * s, Vector3(.20, .20, .06) * s, CYAN, .02, .14, .70, Vector3(0, 0, PI * .25))
 
 
 static func armor_overlay_mesh(tier: int) -> ArrayMesh:
@@ -1080,24 +1117,6 @@ static func dragon_wing_mesh(side: int) -> ArrayMesh:
 	return g.bake()
 
 
-static func _add_oil_flask(g: ShapeBuilder, center: Vector3, s: float) -> void:
-	var dark := Color("1b122e")
-	var neck := Color("281b42")
-	var teal := Color("42ffd6")
-	var magenta := Color("e04cff")
-	var cork := Color("d99b38")
-	var up := Vector3(PI * 0.5, 0.0, 0.0)
-	g.disc(center + Vector3(0.0, -0.32, 0.0) * s, 0.24 * s, 0.16 * s, dark, up, 0.14, 0.05, 16)
-	g.disc(center + Vector3(0.0, -0.09, 0.0) * s, 0.34 * s, 0.34 * s, dark, up, 0.14, 0.06, 18)
-	g.disc(center + Vector3(0.0, -0.16, 0.0) * s, 0.36 * s, 0.08 * s, teal, up, 0.16, 0.82, 18)
-	g.disc(center + Vector3(0.0, -0.01, 0.0) * s, 0.355 * s, 0.075 * s, magenta, up, 0.16, 0.78, 18)
-	g.disc(center + Vector3(0.0, 0.14, 0.0) * s, 0.22 * s, 0.16 * s, neck, up, 0.16, 0.06, 16)
-	g.disc(center + Vector3(0.0, 0.30, 0.0) * s, 0.14 * s, 0.22 * s, neck, up, 0.16, 0.05, 14)
-	g.disc(center + Vector3(0.0, 0.40, 0.0) * s, 0.18 * s, 0.07 * s, SILVER, up, 0.20, 0.18, 14)
-	g.disc(center + Vector3(0.0, 0.47, 0.0) * s, 0.13 * s, 0.11 * s, GOLD, up, 0.22, 0.30, 14)
-	g.disc(center + Vector3(0.0, 0.56, 0.0) * s, 0.11 * s, 0.12 * s, cork, up, 0.52, 0.05, 12)
-
-
 static func npc_mesh(kind: String) -> ArrayMesh:
 	var g := ShapeBuilder.new()
 	var face_skin := Color("f2c6a0")
@@ -1142,20 +1161,20 @@ static func npc_mesh(kind: String) -> ArrayMesh:
 			var robe := Color("5c2499")
 			var robe_dk := Color("3b1663")
 			var cloak := Color("7831c7")
-			# Layered violet and gold alchemist robe.
+			# Layered violet and gold merchant robe.
 			g.box(Vector3(0.0, 0.22, 0.0), Vector3(0.82, 0.44, 0.62), robe_dk, 0.05, 0.48)
 			g.box(Vector3(0.0, 0.06, 0.0), Vector3(0.86, 0.10, 0.66), GOLD, 0.02, 0.20, 0.34)
 			g.box(Vector3(0.0, 0.76, 0.0), Vector3(0.72, 0.74, 0.52), robe, 0.06, 0.44)
 			g.box(Vector3(0.0, 0.76, -0.27), Vector3(0.20, 0.72, 0.06), GOLD, 0.02, 0.20, 0.38)
 			g.box(Vector3(0.0, 0.56, 0.0), Vector3(0.76, 0.10, 0.56), GOLD, 0.02, 0.22, 0.28)
 			g.box(Vector3(0.0, 1.12, 0.10), Vector3(0.88, 0.22, 0.58), cloak, 0.05, 0.48)
-			# Sleeves and glowing oil bottle held forward in right hand.
+			# Sleeves and a full quiver held forward in the right hand.
 			for s in [-1.0, 1.0]:
 				var arm_rot := Vector3(-0.55 if s == 1.0 else -0.15, 0.0, s * 0.14)
 				g.box(Vector3(s * 0.50, 0.86, -0.10 if s == 1.0 else 0.0), Vector3(0.26, 0.52, 0.28), cloak, 0.05, 0.46, 0.0, arm_rot)
 				g.box(Vector3(s * 0.52, 0.68, -0.26 if s == 1.0 else -0.04), Vector3(0.20, 0.16, 0.20), face_skin, 0.04, 0.48)
-			_add_oil_flask(g, Vector3(0.56, 0.90, -0.44), 0.55)
-			# Head, friendly eyes and wide alchemist merchant hat.
+			_add_quiver(g, Vector3(0.56, 0.92, -0.46), 0.80)
+			# Head, friendly eyes and wide merchant hat.
 			g.box(Vector3(0.0, 1.48, 0.0), Vector3(0.70, 0.62, 0.62), face_skin, 0.07, 0.48)
 			for s in [-1.0, 1.0]:
 				g.box(Vector3(s * 0.17, 1.50, -0.32), Vector3(0.11, 0.12, 0.04), NAVY, 0.02, 0.25)
@@ -1251,10 +1270,4 @@ static func chest_mesh(opened: bool) -> ArrayMesh:
 		]
 		for gm in gems:
 			g.box(gm[0], Vector3(0.20, 0.20, 0.20), gm[1], 0.03, 0.12, 0.85, Vector3(PI * 0.25, PI * 0.25, 0.2))
-	return g.bake()
-
-
-static func oil_flask_mesh() -> ArrayMesh:
-	var g := ShapeBuilder.new()
-	_add_oil_flask(g, Vector3(0.0, 0.42, 0.0), 1.0)
 	return g.bake()

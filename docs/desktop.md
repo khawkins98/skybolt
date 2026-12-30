@@ -19,8 +19,8 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | Q | In Adventure Mode, hold to walk to your pin or follow the road. In the other modes, tap to turn around. |
 | Space | Jump |
 | Left-click or F | Fire the Bolt Blaster in Capture the Flag. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run, or dash in Zombie Run when you have no tool. |
-| Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click drops Oil. |
-| R | Drop a Slippery Oil slick behind you and coat yourself so small zombies slide off (Adventure Mode) |
+| Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click shoots your bow. |
+| R | Shoot an arrow towards the pointer. Hold it to keep shooting (Adventure Mode) |
 | C | Hold to sneak and hide (Capture the Flag) |
 | M | Pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Open the classroom and pause everyone |
@@ -73,13 +73,14 @@ The valley is 256 metres wide and 1.8 km long. Each of the nine districts has fo
 
 The blue arrow points to your pin. Without a pin, it leads to the next gate, village or boss. If you pass a boss through the woods, follow the arrow back to the gate to start the challenge. The Village Scout offers a riddle worth 25 Run Gold once per village. Some routes reach Oakhearth Village by day and others after dark. A route keeps the same time of day whenever you replay it.
 
-- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Oil Trader sells Oil, Hearts and a 35-second shield. You can earn Oil with a puzzle too.
-- **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Oil when you’re full, you get 5 extra Run Gold instead.
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Arrow Trader sells Arrows, Hearts and a 35-second shield. You can earn Arrows with a puzzle too.
+- **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead.
 - **Read the fight.** Zombies and giants rear up under a red **!** before they strike. Slash them to stop the blow, dodge with **Shift** or step out of reach. Creepers hiss and flash white, so slash them or move away. Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them.
+- **Shoot from far away.** Press **R** or right-click to fire your bow at a monster across the road. A rough aim is enough if nothing is in the way. Your quiver holds 30 arrows. Villages top it up to 12, and you can find more in quivers and chests.
 - **Win some space.** Each monster you beat earns 3 Run Gold, or 20 for a giant, and stays away for a while so you can explore.
-- **Fight with your squad.** Pip, Nova and Jet have three hearts each. They work around obstacles and prioritise nearby threats, but the second half of a giant’s health is yours to win. Village camps heal them, and one solved puzzle frees everyone in Sky Jail. On your last heart in Rookie mode, stay close to a teammate so they can draw a pursuer away.
-- **Slip free.** If enemies slow you down, press **R** to leave an oil slick behind that trips zombies and Creepers. For six seconds small zombies slide right off you. Giants and Creepers can still hurt you.
-- **Get back into the game.** Solve one puzzle at the last checkpoint to refill your Hearts after a knockout. You keep your Gold, Oil and gear. Deep Warden takes three puzzles to defeat. Ender Dragon takes four and awards three Style Tokens.
+- **Explore with two friends.** Pip fights with a sword and Nova shoots a bow. They wander off to fight, collect coins and point out chests, then come back. If you leave one far behind, they reappear beside you. Coins they collect count for you, but the second half of a giant’s health is yours to win. Each has three hearts and slowly heals after a fight. One solved puzzle frees them from Sky Jail. On your last heart in Rookie mode, stay close to a friend so they can draw a pursuer away. Jet plays in the other modes.
+- **Break free.** If a zombie grabs you and slows you down, press **Shift** to dodge away. Running through a shiny oil puddle makes small zombies slide right off you for a couple of seconds. Giants and Creepers can still hurt you.
+- **Get back into the game.** Solve one puzzle at the last checkpoint to refill your Hearts after a knockout. You keep your Gold, Arrows and gear. Deep Warden takes three puzzles to defeat. Ender Dragon takes four and awards three Style Tokens.
 
 ### Worlds
 

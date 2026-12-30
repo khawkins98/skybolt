@@ -679,6 +679,11 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 			arm_y = shoulder.y
 			arm_z = shoulder.z
 			elbow = _tool_motion.elbow()
+		elif striking and _tool_motion.bow:
+			# The free hand draws the string back to the cheek.
+			arm_swing = lerpf(arm_swing, 1.18, _tool_motion.wind)
+			arm_z -= 0.42 * _tool_motion.wind
+			elbow = lerpf(elbow, 1.55, _tool_motion.wind)
 		elif striking:
 			# The free arm braces for a chop and counterbalances a slash.
 			arm_swing = lerpf(arm_swing, 0.54, _tool_motion.wind) - 0.58 * _tool_motion.follow

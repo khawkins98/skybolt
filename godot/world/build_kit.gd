@@ -403,7 +403,8 @@ static func smithy(b: Bld, pal: Dictionary) -> void:
 	b.light_pool(-1.6, 0.1, 2.0, 7.0, 0xff7a22, 0.75)
 	b.add_light(Vector3(-1.6, 2.2, 1.6), 0xff8a35, 2.6, 13.0)
 
-## Oil Trader: high-wheeled alchemy wagon with a scalloped striped awning.
+## Arrow Trader: high-wheeled wagon with a scalloped striped awning, brews on
+## the shelves and a barrel of arrows beside a straw target.
 static func trader_wagon(b: Bld) -> void:
 	b.shade(0.0, 0.0, 0.0, 9.0, 6.2)
 	b.vox(Bld.Mat.WOOD, 0.0, 0.92, 0.0, 6.6, 0.30, 3.2, 0x8a5a34)
@@ -439,6 +440,17 @@ static func trader_wagon(b: Bld) -> void:
 		potion(b, (float(i) - 3.5) * 0.72, 2.66 if i % 2 == 0 else 3.46, -1.06, int(brews[i % 5]), 0.74)
 	for i in 4:
 		potion(b, -2.4 + float(i) * 1.25, 2.26, 1.66, int(brews[(i + 1) % 5]), 1.15)
+	barrel(b, -4.3, 0.0, 1.5, 0.95, 0x3a2412)
+	for i in 5:
+		var stem := Vector3(-4.3 + [-0.2, 0.18, 0.0, -0.1, 0.22][i], 1.62, 1.5 + [0.1, 0.14, -0.2, -0.05, -0.12][i])
+		b.vox(Bld.Mat.WOOD, stem.x, 0.9, stem.z, 0.07, 1.25, 0.07, 0xd9a35c)
+		for turn in [0.0, PI * 0.5]:
+			b.vox(Bld.Mat.CLOTH, stem.x, 1.86, stem.z, 0.30, 0.34, 0.05, 0xe8483c if i % 2 == 0 else 0xf2f6ff, turn)
+	# Straw target leaning on the wagon's other side.
+	b.vox(Bld.Mat.WOOD, 4.1, 0.0, 1.95, 0.16, 1.7, 0.16, 0x65401f)
+	for ring in 4:
+		var wide: float = 1.4 - 0.36 * float(ring)
+		b.vox(Bld.Mat.CLOTH, 4.1, 1.30 - wide * 0.5, 2.12 + 0.05 * float(ring), wide, wide, 0.16, [0xe0b35a, 0xf2f6ff, 0xe8483c, 0xffd23f][ring])
 	lantern(b, -3.2, 3.02, 1.95, 0.95)
 	lantern(b, 3.2, 3.02, 1.95, 0.95)
 	b.light_pool(0.0, 0.0, 3.2, 5.6, 0xc06aff, 0.42)

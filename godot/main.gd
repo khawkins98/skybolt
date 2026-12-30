@@ -20,6 +20,7 @@ const ISO_OFFSET := Vector3(19.5, 26.5, 27.0)
 const MAP_PERIOD := 1.0 / 15.0
 const REAR_PERIOD := 1.0 / 30.0
 const STRIKE_BUFFER := 0.10
+const BOW_BUFFER := 0.35
 
 var journal := Journal.new()
 var prefs: Dictionary = journal.data
@@ -48,6 +49,8 @@ var jump := false
 var dash := false
 var fire := false
 var _queued_strike := Vector2.INF
+var bow_held := false
+var _bow_press := 0.0   # A press just before the bow is ready still shoots.
 var yaw := 0.0
 var view := 0.0
 var pitch := -0.22
@@ -163,6 +166,16 @@ func apply_preferences():
 	audio.sync(state not in ["lobby","play"])
 	journal.write()
 
+func _draw_bow() -> void:
+	if mode == "adventure" and sim:
+		started = true
+		bow_held = true
+		_bow_press = BOW_BUFFER
+
+func _rest_bow() -> void:
+	bow_held = false
+	_bow_press = 0.0
+
 func change(page: String) -> void:
 	_road_guide.cancel()
 	keys.clear()
@@ -178,6 +191,7 @@ func change(page: String) -> void:
 	jump = false
 	fire = false
 	_queued_strike = Vector2.INF
+	_rest_bow()
 	if page != "play":
 		if map_view:
 			map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -483,16 +497,21 @@ func event(key: String, message: String, actor):
 		shake = maxf(shake, 0.20)
 		if party and sim:
 			party.burst(sim.player, 28)
-	elif key == "oil_splash":
+	elif key == "bow":
 		if is_other:
-			audio.play_3d("oil_splash", actor.pos, -1.5, 1.0, 38.0, 5.5)
+			audio.play_3d("bow", actor.pos, -6.0, 1.12, 34.0, 5.0)
 		else:
-			audio.fx("oil_splash")
-		if party and actor:
-			if party.has_method("oil_burst"):
-				party.oil_burst(actor.pos)
-			else:
-				party.burst_at(actor.pos + Vector3.UP * 0.4, 24, Color("c45cff"))
+			audio.fx("bow")
+	elif key == "bow_empty":
+		_rest_bow()
+		audio.fx("retry", -10.0)
+	elif key == "quiver":
+		audio.fx("reward")
+		if party:
+			party.burst(actor, 22)
+	elif key == "mate_back":
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 0.9, 24, Kit.CYAN)
 	elif key == "discovery":
 		audio.fx("reward")
 		if party:
@@ -833,9 +852,9 @@ func _on_trader_quiz_correct(_q, word := "") -> void:
 	if not sim:
 		change("lobby")
 		return
-	var res: Dictionary = sim.buy_trader("oil", true)
+	var res: Dictionary = sim.buy_trader("arrows", true)
 	audio.cheer(word)
-	encounter_banner = str(res.get("msg", "Got +2 Slippery Oil for free!")) if bool(res.get("ok", false)) else str(res.get("msg", "Oil flasks are already full!"))
+	encounter_banner = str(res.get("msg", "Got 10 arrows for free!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!"))
 	change("stall")
 
 func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
@@ -890,13 +909,13 @@ func action(id: String):
 					"kind": "blacksmith",
 					"on_correct": _on_blacksmith_quiz_correct.bind(item_kind),
 				})
-		"buy_tr_oil","buy_tr_heart","buy_tr_shield":
+		"buy_tr_arrows","buy_tr_heart","buy_tr_shield":
 			if sim:
 				var tr_kind: String = id.substr(7)
 				var res: Dictionary = sim.buy_trader(tr_kind, false)
 				audio.fx("reward" if bool(res.get("ok", false)) else "retry")
 				encounter_banner = str(res.get("msg", "Bought %s!" % tr_kind.capitalize() if bool(res.get("ok", false)) else "Need more Run Gold!"))
-		"quiz_tr_oil":
+		"quiz_tr_arrows":
 			if sim:
 				return_page = "stall"
 				start_quiz("jump", {
@@ -1227,6 +1246,8 @@ func _input(e):
 		var key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
 		if not e.pressed:
 			keys.erase(key)
+			if key == KEY_R:
+				bow_held = false
 			return
 		if e.echo:
 			return
@@ -1268,10 +1289,7 @@ func _input(e):
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
-				KEY_R:
-					if mode == "adventure" and sim:
-						started = true
-						sim.use_oil()
+				KEY_R: _draw_bow()
 				KEY_F:
 					if mode == "run" and sim and sim.player.sword <= 0.0 and sim.player.pickaxe <= 0.0:
 						dash = true
@@ -1322,6 +1340,8 @@ func _input(e):
 			if drag_slot >= 0:
 				ui.queue_redraw()
 	elif e is InputEventMouseButton and not e.pressed:
+		if e.button_index == MOUSE_BUTTON_RIGHT:
+			bow_held = false
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			store_dragging = false
 		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
@@ -1341,9 +1361,9 @@ func _input(e):
 		last_click_page = state
 		if state == "play":
 			if e.button_index == MOUSE_BUTTON_RIGHT:
-				if mode == "adventure" and sim:
-					started = true
-					sim.use_oil()
+				if mode == "adventure":
+					iso_mouse_pos = e.position
+					_draw_bow()
 				else:
 					dash = true
 			elif e.button_index == MOUSE_BUTTON_LEFT:
@@ -1447,6 +1467,11 @@ func advance(dt: float):
 					strike_aim = _queued_strike
 					_queued_strike = Vector2.INF
 			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,strike_aim)
+			# The tick can end the round or open a stall.
+			if (bow_held or _bow_press > 0.0) and state == "play" and not sim.done:
+				_bow_press = maxf(0.0, _bow_press - STEP)
+				if sim.shoot(aim_vec):
+					_bow_press = 0.0
 			dash = false
 			jump = false
 			fire = false

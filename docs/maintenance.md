@@ -46,6 +46,7 @@ The [controller](../godot/main.gd) requests [single-frame updates](https://docs.
 | Artwork, music or announcer | [Shared art](../public/art/) ([style guide](art.md)) and [game audio](../public/audio/) ([audio guide](audio.md)) | The browser uses these files directly. Sync copies WebP files to `godot/assets/` and MP3 files to `godot/assets/audio/`. |
 | Question or spelling audio | [Classroom recordings](audio.md) | Godot owns the files. The browser build copies its matching prompts. The portable pack includes audio for its selected items. |
 | Practice and rewards | [Desktop journal](../godot/journal.gd), [browser order](../src/practice.ts) and [browser rewards](../src/classroom.ts) | Each host chooses when to offer review. A retry earns the full reward. Keep the saved question ID stable when changing a title. |
+| Adventure friends | [Sidekick plans and personalities](../godot/sidekick.gd), [simulation](../godot/match.gd) | Each friend picks what to do next around the player. The simulation still owns movement, damage and rewards. |
 | Match or controls | [Mode configuration](../godot/mode.gd), [desktop controller](../godot/main.gd), [simulation](../godot/match.gd), [runner state](../godot/runner.gd), [interface](../godot/interface.gd) | The controller routes actions and advances play at 60 simulation steps per second. The classroom pauses both teams and their timers. |
 
 ### Change one lesson
