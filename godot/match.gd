@@ -10,7 +10,9 @@ const Track = preload("res://track.gd")
 const Mode = preload("res://mode.gd")
 const Kit = preload("res://actors/kit.gd")
 const Sidekick = preload("res://sidekick.gd")
+const Workshop = preload("res://workshop.gd")
 const Race = preload("res://race.gd")
+const FieldCover = preload("res://field_cover.gd")
 const EPS := 0.00001
 const STEP := 1.0 / 60.0
 const BODY_RADIUS := 0.41
@@ -71,6 +73,7 @@ var squad := 4
 var sidekicks: Dictionary[int, Sidekick] = {}
 ## Zombie Run rules, empty in the other modes.
 var race: Race
+var cover: FieldCover
 var stars: Array[Dictionary]
 var items: Array[Dictionary]
 var bolts: Array[Dictionary] = []
@@ -95,6 +98,7 @@ var checkpoint := 0
 var caught := 0
 var done := false
 var run_gold := 0
+var workshop: Workshop
 var chests: Array[Dictionary] = []
 var found_places: Dictionary = {}
 var shots: Array[Dictionary] = []
@@ -129,6 +133,7 @@ func _init(course: Track, rookie: bool = true) -> void:
 		runners.append(actor)
 	player = runners[0]
 	if mode == "flag":
+		cover = FieldCover.new()
 		player.max_hp = LIVES
 		player.hp = LIVES
 		for i in range(1, runners.size()):
@@ -138,6 +143,7 @@ func _init(course: Track, rookie: bool = true) -> void:
 		player.max_hp = 3
 		player.hp = 3
 		if mode == "adventure":
+			workshop = Workshop.new()
 			player.sword_tier = 1
 			player.pickaxe_tier = 1
 			player.arrows = FULL_START
@@ -400,7 +406,7 @@ func _update_shots(dt: float) -> void:
 			continue
 		shot.pos = to
 		var wall := to.y <= track.height_at(to.x, to.z)
-		for b in track.blocks_at(to.x, to.z):
+		for b in blocks_at(to.x, to.z):
 			if smashed_blocks.has(b.get("id", -1)) or to.y > b.y + b.h:
 				continue
 			wall = wall or (absf(to.x - b.x) < b.w * 0.5 and absf(to.z - b.z) < b.d * 0.5)
@@ -679,7 +685,7 @@ func _drop_flag(a: Runner, transfer_to: Runner = null) -> int:
 	var f: Dictionary = flags[fside]
 	f.state = "dropped"
 	f.owner = null
-	f.pos = track.ground(a.pos.x, a.pos.z)
+	f.pos = _safe_landing(track.ground(a.pos.x, a.pos.z))
 	f.drop_timer = 22.0
 	f.lock_id = a.id
 	f.lock_timer = 1.25
@@ -761,10 +767,11 @@ func _damage_ctf(victim: Runner, amount: int, attacker: Runner, transfer_flag: b
 func teleport(x: float,z: float) -> void:
 	var open := track.height_at(x,z) > Track.VOID
 	for b in track.blocks_at(x, z):
-		if _inside(x,z,b):
+		if not smashed_blocks.has(b.get("id", -1)) and _inside(x,z,b):
 			open = false
 			break
-	player.reset_to(track.ground(x,z) if open else track.safe_point(z))
+	var spot := track.ground(x,z) if open else track.safe_point(z)
+	player.reset_to(_safe_landing(spot))
 	player.safe = 1.2
 	player.stun = 0.0
 	player.last_pad = Vector2.INF
@@ -780,6 +787,8 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 		for key in BUFF_KEYS:
 			boosts[key] = maxf(0.0, boosts[key] - step)
 		if mode == "flag":
+			if not cover.blocks.is_empty():
+				cover.advance(track, step)
 			for item in items:
 				if item.taken and float(item.get("respawn", 0.0)) > 0.0:
 					item["respawn"] = maxf(0.0, float(item.respawn) - step)
@@ -794,7 +803,7 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 				_fire_bolt(player, fire_dir)
 		elif fire and mode == "run" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
 			_manual_swing(player, aim)
-		elif fire and mode == "adventure" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0 and (player.sword_tier > 0 or player.pickaxe_tier > 0 or player.sword > 0.0 or player.pickaxe > 0.0):
+		elif fire and mode == "adventure" and not player.knocked_out and player.stun <= 0.0 and player.swing <= 0.0:
 			_manual_swing(player, aim)
 		if player.knocked_out:
 			_move(player, Vector2.ZERO, false, false, 0.0, step)
@@ -1328,6 +1337,8 @@ func _try_smash_blocks(actor: Runner, reach: float, award_gold: bool) -> int:
 				coins += 2
 				if award_gold:
 					run_gold += 6 if is_cracked else 2
+				if workshop and b.has("resource"):
+					workshop.collect(self, b)
 				recent_smashes.append(Vector3(px + dx, by + bh * 0.5, pz + dz))
 				smashed += 1
 	return smashed
@@ -1406,6 +1417,14 @@ func _manual_swing(actor: Runner, aim: Vector2 = Vector2.ZERO) -> void:
 		if actor.pickaxe_tier > 0 or actor.pickaxe > 0.0:
 			var p_reach := 4.8 + 0.4 * float(maxi(0, maxi(1, actor.pickaxe_tier) - 1))
 			smashed = _try_smash_blocks(actor, p_reach, true)
+		# Combat takes priority. Walking past a tree never spends a swing.
+		if not did_slash and smashed == 0:
+			var target := workshop.target(self, fwd)
+			if not target.is_empty():
+				workshop.strike(self, target)
+				return
+			if actor.held_kind().is_empty():
+				return
 		# A cleave can also break nearby blocks. Keep both rewards and the
 		# debris, but play one motion and one sound for a single button press.
 		if not did_slash and (smashed > 0 or actor.held_kind() == "pickaxe"):
@@ -1589,13 +1608,31 @@ func _move(a: Runner, move: Vector2, jump: bool, dash: bool, pace: float, dt: fl
 		_hint_wait = 5.0
 		var hint := "Steer back onto the path"
 		var ahead := a.flat()+direction*0.95
-		for b in track.blocks_at(ahead.x, ahead.y):
+		for b in blocks_at(ahead.x, ahead.y):
+			if smashed_blocks.has(b.get("id", -1)):
+				continue
+			if workshop and b.has("resource") and _inside(ahead.x, ahead.y, b):
+				hint = "Hold F or left-click to gather " + b.resource
+				break
 			if _inside(ahead.x,ahead.y,b):
 				hint = ("Space to climb!" if b.kind == "mound" else "Space to jump or steer around") if b.h <= 2 or b.kind == "mound" else "Turn or sidestep around the wall"
 		cue.emit("notice",hint,a)
 
 func _inside(x: float,z: float,b: Dictionary) -> bool:
 	return absf(x - b.x) < b.w*0.5 + BODY_RADIUS and absf(z-b.z) < b.d*0.5 + BODY_RADIUS
+
+func blocks_at(x: float, z: float) -> Array:
+	if cover != null and not cover.blocks.is_empty():
+		return cover.blocks_at(track, x, z)
+	return track.blocks_at(x, z)
+
+## A runner can build on a former rescue or regroup spot.
+func _safe_landing(spot: Vector3) -> Vector3:
+	if cover != null:
+		for b in cover.blocks:
+			if _inside(spot.x, spot.z, b):
+				spot.y = maxf(spot.y, b.y + b.h)
+	return spot
 
 func _can_enter(a: Runner,x: float,z: float) -> bool:
 	if mode == "adventure" and a.zombie and track.is_safe_camp(z):
@@ -1609,7 +1646,7 @@ func _can_enter(a: Runner,x: float,z: float) -> bool:
 		return false
 	if a.away_from_ground > 0 and a.pos.y < floor_y - 0.2:
 		return false
-	for b in track.blocks_at(x, z):
+	for b in blocks_at(x, z):
 		if b.has("id") and smashed_blocks.has(int(b.id)):
 			continue
 		if a.pos.y < b.y + b.h - 0.02 and _inside(x,z,b):
@@ -1619,7 +1656,7 @@ func _can_enter(a: Runner,x: float,z: float) -> bool:
 func _land(a: Runner,dt: float) -> void:
 	var floor_y := track.height_at(a.pos.x,a.pos.z)
 	var top := floor_y
-	for b in track.blocks_at(a.pos.x, a.pos.z):
+	for b in blocks_at(a.pos.x, a.pos.z):
 		if b.has("id") and smashed_blocks.has(int(b.id)):
 			continue
 		if _inside(a.pos.x,a.pos.z,b) and a.pos.y >= b.y + b.h - 0.02:
@@ -1657,7 +1694,7 @@ func _land(a: Runner,dt: float) -> void:
 			var spot := a.last_safe
 			if spec.checkpoint_rescue and not explore:
 				spot = track.safe_point(last_adv_checkpoint_z if mode == "adventure" else -checkpoint * track.checkpoint_spacing)
-			a.reset_to(spot+Vector3.UP*0.3)
+			a.reset_to(_safe_landing(spot)+Vector3.UP*0.3)
 			a.safe = 2.0
 			if a == player:
 				cue.emit("splash","Jetpack rescue! Back to your checkpoint" if spec.checkpoint_rescue and not explore else "Jetpack rescue!",a)
@@ -1686,7 +1723,7 @@ func _use_pads(a: Runner) -> void:
 func _approaching_hurdle(a: Runner, direction: Vector2, ahead: float) -> bool:
 	for distance in [ahead, maxf(0.7, ahead-2.0), 0.7]:
 		var point: Vector2 = a.flat()+direction*distance
-		for b in track.blocks_at(point.x, point.y):
+		for b in blocks_at(point.x, point.y):
 			if b.has("id") and smashed_blocks.has(int(b.id)):
 				continue
 			# Each step of a mountain is a hurdle for whoever stands on the last.
@@ -1724,8 +1761,10 @@ func _has_los(from: Vector2, to: Vector2, from_y := NAN, to_y := NAN) -> bool:
 	var start_bin := floori(minf(from.y, to.y) / Track.BIN_SIZE)
 	var end_bin := floori(maxf(from.y, to.y) / Track.BIN_SIZE)
 	for bin in range(start_bin, end_bin + 1):
-		for b in track.around(float(bin) * Track.BIN_SIZE):
-			if float(b.h) < 2.2 or smashed_blocks.has(b.id):
+		var z := float(bin) * Track.BIN_SIZE
+		var row := cover.around(track, z) if cover != null and not cover.blocks.is_empty() else track.around(z)
+		for b in row:
+			if (float(b.h) < 2.2 and b.kind != "cover") or smashed_blocks.has(b.id):
 				continue
 			var half := Vector2(b.w, b.d) * 0.5
 			var centre := Vector2(b.x, b.z)
@@ -1843,6 +1882,8 @@ func _flag_slash(aim: Vector2) -> bool:
 		var offset := rival.flat() - player.flat()
 		if offset.length() > FLAG_SWORD_REACH or (offset.length() > 1.8 and aim.dot(offset.normalized()) < 0.2):
 			continue
+		if not _can_hit_from(player, rival):
+			continue
 		hit = true
 		if rival.stun <= 0.0 and not shield(rival):
 			_sword_hit(rival, offset.normalized() if offset.length_squared() > 0.001 else aim)
@@ -1882,7 +1923,7 @@ func _update_bolts(dt: float) -> void:
 		var pos: Vector3 = b.pos
 		var next_pos := pos + Vector3(vel.x * dt, float(b.get("rise", 0.0)) * dt, vel.y * dt)
 		var blocked := false
-		for blk in track.blocks_at(next_pos.x, next_pos.z):
+		for blk in blocks_at(next_pos.x, next_pos.z):
 			if float(blk.h) < 1.5 or next_pos.y > float(blk.y) + float(blk.h):
 				continue
 			if absf(next_pos.x - float(blk.x)) < float(blk.w) * 0.5 + 0.15 and absf(next_pos.z - float(blk.z)) < float(blk.d) * 0.5 + 0.15:
@@ -2156,7 +2197,7 @@ func _flag_bot(a: Runner, dt: float) -> void:
 	if a.stalled > 1.5:
 		# If a guard chased someone into a side room, regroup at the street.
 		var point := track.ground(_lane_of(a.pos.x),a.pos.z)
-		a.reset_to(point)
+		a.reset_to(_safe_landing(point))
 		a.safe = 0.5
 
 func _lane_of(x: float) -> float:
@@ -2201,6 +2242,8 @@ func _flags(step: float) -> void:
 			if float(f.lock_timer) <= 0.0:
 				f.lock_id = -1
 		if f.state == "dropped":
+			# A flag knocked loose on a block descends when the block expires.
+			f.pos = _safe_landing(track.ground(f.pos.x, f.pos.z))
 			f.drop_timer = maxf(0.0, float(f.drop_timer) - step)
 			if float(f.drop_timer) <= 0.0:
 				_return_flag_home(fside)
@@ -2329,12 +2372,12 @@ func _tag(a: Runner, rival: Runner) -> void:
 	# repeat the entire adventure. Change routes after each unsuccessful raid.
 	var z := clampf(rival.pos.z + rival.side * 40.0, -(track.base_z - 20.0), track.base_z - 20.0)
 	if rival == player:
-		rival.reset_to(track.safe_point(z))
+		rival.reset_to(_safe_landing(track.safe_point(z)))
 	else:
 		var lane := _lane_of(rival.pos.x)
 		if rival.role == "courier" or rival.role == "scout":
 			rival.lane = [0.0, -Track.SIDE_LANE, Track.SIDE_LANE][(rival.resets + rival.id) % 3]
-		rival.reset_to(track.ground(lane, z))
+		rival.reset_to(_safe_landing(track.ground(lane, z)))
 
 func _zombie_pace(a: Runner) -> float:
 	# Slow shamblers climb gently across districts and never match player boosts.

@@ -533,6 +533,10 @@ func exercise():
 	app._process(0.05)
 	check(app.state == "stall" and app.sim.active_stall.get("kind", "") == "blacksmith","Walking up to Blacksmith opens stall UI")
 	await process_frame
+	app.action("craft")
+	check(app.state == "craft", "The Blacksmith opens material recipes")
+	key(KEY_ESCAPE)
+	check(app.state == "stall", "Leaving the workshop returns to the Blacksmith")
 	app.action("buy_bs_armor")
 	check(app.sim.player.armor_tier == 1,"Blacksmith Run Gold armor purchase works from stall UI")
 	app.action("quiz_bs_sword")
@@ -591,6 +595,10 @@ func exercise():
 	await process_frame
 	await process_frame
 	check(app.arena.style_id() == "arcade_islands","Capture the Flag keeps arcade_islands world style")
+	key(KEY_B)
+	app.advance(1.0 / 30.0)
+	check(app.sim.cover.available() == 2 and app.cover_view.get_child(0).visible, "B builds one visible cover block at spawn")
+	key(KEY_B, false)
 	check(app.audio._pool3d.size() == 16, "3D spatial audio pool allocates 16 voices in play")
 	var saved_pos: Vector3 = app.sim.player.pos
 	var saved_hidden: bool = app.sim.player.hidden
@@ -626,6 +634,7 @@ func exercise():
 	await process_frame
 	await process_frame
 	_check_weapon_motion()
+	_check_crafting()
 	var puddle: Dictionary = app.track.oil_puddles[0]
 	app.sim.player.pos = Vector3(puddle.x, app.track.height_at(puddle.x, puddle.z), puddle.z)
 	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "An Adventure oil puddle classifies as oil surface")
@@ -747,6 +756,36 @@ func _check_weapon_motion():
 	app._show_breaks()
 	check(app.sim.recent_smashes.is_empty(), "Dashing into a break clears the view immediately")
 	player.reset_to(player.pos)
+
+func _check_crafting() -> void:
+	var m = app.sim
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	m.teleport(-4.3, -33)
+	app.align_camera()
+	click.position = app.camera.unproject_position(app.track.ground(-7.2, -33) + Vector3.UP)
+	app._input(click)
+	for frame in 24:
+		app.advance(1.0 / 30.0)
+	click.pressed = false
+	app._input(click)
+	check(m.workshop.materials.wood == 2 and app.harvest_target.is_empty(), "Hold click to fell a tree and clear its target")
+	m.teleport(4.0, -33)
+	app.align_camera()
+	app.iso_mouse_pos = app.camera.unproject_position(app.track.ground(7.2, -33) + Vector3.UP)
+	key(KEY_F)
+	for frame in 24:
+		app.advance(1.0 / 30.0)
+	key(KEY_F, false)
+	check(m.workshop.materials.stone == 2, "Hold F to mine the starter rock")
+	var stamp: float = m.elapsed
+	key(KEY_C)
+	app._process(0.1)
+	check(app.state == "craft" and m.elapsed == stamp, "Reading recipes pauses the match")
+	app.action("craft_sword")
+	key(KEY_C)
+	check(app.state == "play" and m.player.sword_tier == 2 and m.workshop.xp == 4, "Equip a crafted sword and return with C")
 
 func _adventure_controls() -> void:
 	var player = app.sim.player

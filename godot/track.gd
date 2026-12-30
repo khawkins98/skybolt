@@ -314,17 +314,23 @@ func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> voi
 func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> void:
 	var b := {"id": blocks.size(), "x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
 	blocks.append(b)
+	index_block(b, _bins, _collision_cells)
+
+## Temporary cover uses the same margins in its own per-match index.
+func index_block(b: Dictionary, rows: Dictionary, cells: Dictionary[Vector2i, Array]) -> void:
 	# Keep whole rows for ranged queries. Point collision needs only the blocks
 	# covered by one cell, including overlap from a runner at either edge.
-	var rx := w * 0.5 + BLOCK_MARGIN
-	var rz := d * 0.5 + BLOCK_MARGIN
-	_index(_bins, z, rz, b)
+	var x := float(b.x)
+	var z := float(b.z)
+	var rx := float(b.w) * 0.5 + BLOCK_MARGIN
+	var rz := float(b.d) * 0.5 + BLOCK_MARGIN
+	_index(rows, z, rz, b)
 	for col in range(floori((x - rx) / BIN_SIZE), floori((x + rx) / BIN_SIZE) + 1):
 		for row in range(floori((z - rz) / BIN_SIZE), floori((z + rz) / BIN_SIZE) + 1):
 			var cell := Vector2i(col, row)
-			if not _collision_cells.has(cell):
-				_collision_cells[cell] = []
-			_collision_cells[cell].append(b)
+			if not cells.has(cell):
+				cells[cell] = []
+			cells[cell].append(b)
 
 func blocks_at(x: float, z: float) -> Array:
 	return _collision_cells.get(Vector2i(floori(x / BIN_SIZE), floori(z / BIN_SIZE)), EMPTY_BIN)
@@ -793,9 +799,13 @@ func _build_adventure() -> void:
 				_block(side_x, camp_center_z - 12.0, 6.6, 9.6, 5.0, "fixture")
 			_block(-18.6, -start - 188.0, 4.8, 4.8, 11.0, "fixture")
 			if ci == 0:
-				# Oakhearth's well, market stalls and garden trees.
-				for spot: Array in [[12.6, 65.0, 2.6], [17.4, 76.0, 3.4], [-13.6, 131.0, 3.4], [20.6, 60.0, 1.4], [-21.2, 48.0, 1.4], [21.6, 140.0, 1.4], [-21.0, 64.0, 1.4]]:
+				# Oakhearth's well and market stalls are permanent. Its garden trees
+				# have their own removable trunks just like those in the woods.
+				for spot: Array in [[12.6, 65.0, 2.6], [17.4, 76.0, 3.4], [-13.6, 131.0, 3.4]]:
 					_block(spot[0], -start - spot[1], spot[2], spot[2], 3.4, "fixture")
+				for tree: Array in [[20.6, 60.0, 8.6, "blossom"], [-21.2, 48.0, 8.2, "oak"], [21.6, 140.0, 8.4, "birch"], [-21.0, 64.0, 6.8, "blossom"]]:
+					_block(tree[0], -start - tree[1], 1.4, 1.4, tree[2], "tree")
+					blocks.back().species = tree[3]
 			# Village Camp structures, trees & cozy rustic block clusters framing the walkable square
 			# while keeping stalls (-17.2/+17.2, _origin-12), fountain (-8.5, _origin+3.5), campfires & brook bridges clear.
 			for side_x: float in [-19.5, 19.5]:

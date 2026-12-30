@@ -32,6 +32,11 @@ var exploring := false
 var sim
 var track
 var arena
+var cover_view
+var harvest_target: Dictionary = {}
+var _mining_id := -1
+var _mouse_mining := false
+var _mine_impact: Dictionary = {}
 var party
 var bosses
 var camera: Camera3D
@@ -191,6 +196,8 @@ func change(page: String) -> void:
 	dash = false
 	jump = false
 	fire = false
+	_mouse_mining = false
+	_mining_id = -1
 	_queued_strike = Vector2.INF
 	_rest_bow()
 	if page != "play":
@@ -226,6 +233,9 @@ func _dispose():
 	party = null
 	bosses = null
 	arena = null
+	cover_view = null
+	harvest_target = {}
+	_mine_impact = {}
 	camera = null
 	sim = null
 	encounter_banner = ""
@@ -279,6 +289,9 @@ func launch():
 	arena = load("res://world.gd").new()
 	stage.add_child(arena)
 	arena.build(track)
+	if mode == "flag":
+		cover_view = load("res://cover_view.gd").new()
+		stage.add_child(cover_view)
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
@@ -413,6 +426,17 @@ func notify(message: String, life := 2.2):
 # The simulation awards a break immediately. Keep the wall in view until
 # the pick reaches it, then drop the mesh, debris and impact sound together.
 func _show_breaks() -> void:
+	if not _mine_impact.is_empty():
+		var contact := ToolMotion.PICK_CONTACT if sim.player.swing_kind == "pickaxe" else ToolMotion.SWORD_DRAW + 0.14
+		if sim.player.swing > 0.0 and sim.player.dash <= 0.0 and sim.player.swing_progress() < contact:
+			return
+		arena.hit_harvest(_mine_impact)
+		if not sim.smashed_blocks.has(_mine_impact.id):
+			audio.fx("hit")
+		elif sim.player.swing_kind != "pickaxe":
+			audio.fx("smash")
+		shake = maxf(shake, 0.12)
+		_mine_impact = {}
 	if sim.recent_smashes.is_empty():
 		return
 	var mining: bool = mode == "adventure" and sim.player.swing_kind == "pickaxe"
@@ -436,6 +460,17 @@ func _show_breaks() -> void:
 		shake = maxf(shake, 0.22)
 
 func event(key: String, message: String, actor):
+	if key == "mine":
+		_mine_impact = sim.workshop.last_hit
+		_mining_id = _mine_impact.id
+		return
+	if key == "gather":
+		var block: Dictionary = sim.workshop.last_hit
+		var at: Vector3 = sim.workshop.face(block, actor.pos)
+		floaters.append({"pos": at + Vector3.UP * 1.6, "text": message, "left": 0.9})
+		if _mining_id == block.id:
+			_mining_id = -1
+		return
 	if key == "smash" and mode == "adventure" and actor == sim.player and not sim.recent_smashes.is_empty():
 		return # _show_breaks plays the contact cue.
 	var is_other: bool = actor != null and sim != null and actor != sim.player
@@ -728,6 +763,9 @@ func return_label() -> String:
 
 func back() -> void:
 	match state:
+		"craft":
+			encounter_banner = ""
+			change("play" if sim.active_stall.is_empty() else "stall")
 		"play":
 			change("pause")
 		"stall":
@@ -937,6 +975,16 @@ func action(id: String):
 			mode = id.substr(5)
 			preview()
 			launch()
+		"craft":
+			if sim and sim.workshop and state in ["play", "stall"]:
+				encounter_banner = ""
+				change("craft")
+		"craft_sword","craft_armor","craft_pickaxe","craft_arrows":
+			if state == "craft":
+				var made: Dictionary = sim.workshop.craft(sim, id.trim_prefix("craft_"))
+				encounter_banner = made.msg
+				if not made.ok:
+					audio.fx("retry")
 		"close_stall":
 			if sim:
 				sim.close_stall()
@@ -1324,8 +1372,19 @@ func _input(e):
 		elif key == KEY_ESCAPE:
 			audio.play_ui("back")
 			back()
+		elif key == KEY_C and state == "craft":
+			back()
 		elif state=="play":
 			match key:
+				KEY_C:
+					if mode == "adventure":
+						action("craft")
+					else:
+						keys[key] = true
+				KEY_B:
+					if mode == "flag" and sim.cover.place(sim, Vector2(sin(view), -cos(view))):
+						started = true
+						audio.fx("smash")
 				KEY_E: classroom()
 				KEY_M: action("map")
 				KEY_V: toggle_view()
@@ -1341,6 +1400,8 @@ func _input(e):
 				KEY_R: _draw_bow()
 				KEY_F:
 					fire = true
+					if mode == "adventure":
+						keys[key] = true
 				_: keys[key] = true
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
@@ -1390,6 +1451,7 @@ func _input(e):
 			bow_held = false
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			store_dragging = false
+			_mouse_mining = false
 		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
 			var id := "answer"+str(drag_slot)
 			drag_slot = -1
@@ -1415,6 +1477,7 @@ func _input(e):
 			elif e.button_index == MOUSE_BUTTON_LEFT:
 				if mode == "adventure":
 					iso_mouse_pos = e.position
+					_mouse_mining = true
 				fire = true
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			ui.hover(e.position)
@@ -1486,6 +1549,10 @@ func advance(dt: float):
 		if aim_vec == Vector2.ZERO and motion.length_squared() > 0.01:
 			aim_vec = motion.normalized()
 		iso_aim_direction = aim_vec if not aim_vec.is_zero_approx() else Vector2(sin(p.heading), -cos(p.heading))
+		harvest_target = sim.workshop.target(sim, iso_aim_direction, ray_o, ray_d)
+		sim.workshop.pointed_id = harvest_target.get("id", -1)
+		if _mining_id != sim.workshop.pointed_id or not (_mouse_mining or keys.has(KEY_F)):
+			_mining_id = -1
 	else:
 		if not sim.giant_moment():
 			yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
@@ -1502,6 +1569,9 @@ func advance(dt: float):
 			# stun cancels it, and release is tied to the simulation clock.
 			var strike_aim := aim_vec
 			if is_iso:
+				if _mining_id >= 0 and p.swing <= STEP and not bow_held:
+					fire = true
+					_mining_id = -1
 				if p.swing <= 0.0 or p.knocked_out or p.stun > 0.0:
 					_queued_strike = Vector2.INF
 				elif fire and p.swing <= STRIKE_BUFFER + STEP:
@@ -1521,6 +1591,12 @@ func advance(dt: float):
 			fire = false
 		accumulator -= STEP
 	arena.focus_on(p.pos)
+	if cover_view:
+		cover_view.sync(sim.cover.blocks)
+	if is_iso:
+		if not harvest_target.is_empty() and sim.smashed_blocks.has(harvest_target.id):
+			harvest_target = {}
+		arena.focus_harvest(harvest_target)
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
 	_show_breaks()
 	follow(dt)
@@ -1642,7 +1718,7 @@ func follow(dt: float):
 			var d = i*0.25
 			var pos = target-look*d
 			var blocked = pos.y < track.height_at(pos.x,pos.z)+0.4 or pos.y > arena.camera_limit(pos.x,pos.z)
-			for b in track.blocks_at(pos.x, pos.z):
+			for b in sim.blocks_at(pos.x, pos.z):
 				if pos.y<b.y+b.h+0.32 and absf(pos.x-b.x)<b.w/2+0.34 and absf(pos.z-b.z)<b.d/2+0.34:
 					blocked=true
 					break

@@ -1,0 +1,124 @@
+extends SceneTree
+
+const Match = preload("res://match.gd")
+const Track = preload("res://track.gd")
+const Cover = preload("res://field_cover.gd")
+const View = preload("res://cover_view.gd")
+const STEP := 1.0 / 60.0
+
+var checks := 0
+var errors := 0
+
+func _init() -> void:
+	var track := Track.new("flag", 1248)
+	_placement(track)
+	_combat(track)
+	_crossing(track)
+	_crossing(Track.new("flag", 7))
+	_supply(track)
+	print("Skybolt field cover: %d checks, %d failures." % [checks, errors])
+	quit(1 if errors else 0)
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		errors += 1
+		push_error(label)
+
+func _placement(t: Track) -> void:
+	var m := Match.new(t)
+	var p := m.player
+	check(m.cover.preview(m, Vector2.UP).reason == "", "The first block clears the starting formation")
+	for goal in [Vector2(0, t.flag_z), Vector2(0, -t.flag_z), Vector2(0, t.respawn_z),
+			Vector2(-8, 5), Vector2(0, 28), Vector2(0, 85), Vector2(5.5, 76)]:
+		p.reset_to(t.ground(goal.x, goal.y + Cover.REACH))
+		check(not m.cover.place(m, Vector2.UP), "Protect goals, pads, pickups, walls and edges at %s" % goal)
+	p.reset_to(t.ground(0, 4.0 + Cover.REACH))
+	m.runners[1].reset_to(t.ground(0, 4))
+	check(not m.cover.place(m, Vector2.UP), "A block cannot trap a runner")
+	m.runners[1].reset_to(m.runners[1].spawn)
+	m.flags[-1].state = "dropped"
+	m.flags[-1].pos = t.ground(0, 4)
+	check(not m.cover.place(m, Vector2.UP), "A dropped flag remains available")
+	m._return_flag_home(-1)
+	check(m.cover.available() == 3, "Failed attempts are free")
+	var plan := m.cover.preview(m, Vector2.UP)
+	check(plan.reason == "" and plan.z == 4.0 and m.cover.blocks.is_empty(), "Preview matches aim without placing")
+	check(m.cover.place(m, Vector2.UP) and not m.cover.place(m, Vector2.UP), "Place once without stacking")
+	var other := Match.new(t)
+	check(not m._can_enter(p, 0, 4) and other._can_enter(other.player, 0, 4), "Cover is local to one match")
+	m.teleport(0, 4)
+	check(is_equal_approx(m.player.pos.y, t.height_at(0, 4) + Cover.HEIGHT), "A warp onto cover lands on its roof")
+	m._give_flag(-1, p)
+	m._drop_flag(p)
+	check(m.flag_world_pos(-1) == p.pos, "A flag dropped up top remains visible")
+	m.cover.advance(t, Cover.DURATION)
+	m._flags(STEP)
+	check(m.flag_world_pos(-1) == t.ground(0, 4), "A dropped flag lands safely when its block expires")
+
+func _combat(t: Track) -> void:
+	var m := Match.new(t)
+	var p := m.player
+	var foe := m.runners[4]
+	p.reset_to(t.ground(0, 4.0 + Cover.REACH))
+	foe.reset_to(t.ground(0, -2))
+	check(m._can_hit_from(p, foe), "Open road before building")
+	check(m.cover.place(m, Vector2.UP), "Place between rivals")
+	check(not m._can_hit_from(p, foe) and not m._can_see(foe, p), "Cover blocks bot vision and auto aim")
+	m._fire_bolt(foe, Vector2.DOWN)
+	p.arrows = 1
+	m.shoot(Vector2.UP)
+	for tick in 9:
+		m._update_bolts(STEP)
+		m._update_shots(STEP)
+	check(m.bolts.is_empty() and p.hp == 3, "Bolt stops at cover")
+	check(m.shots.size() == 1 and m.shots[0].stuck and foe.hp == 3, "Arrow lodges in cover")
+	p.sword_tier = 1
+	p.swing = 0.0
+	p.reset_to(t.ground(0, 5.7))
+	foe.reset_to(t.ground(0, 2.3))
+	check(not m._flag_slash(Vector2.UP) and foe.hp == 3, "Sword swings cannot cut through cover")
+	p.pos.y += 2.0
+	foe.pos.y += 2.0
+	check(m._can_hit_from(p, foe), "A clear shot overhead is still possible")
+
+func _crossing(t: Track) -> void:
+	var m := Match.new(t, false)
+	m.player.reset_to(t.ground(0, 4.0 + Cover.REACH))
+	check(m.cover.place(m, Vector2.UP), "Build a hurdle")
+	for i in 45:
+		m._move(m.player, Vector2.UP, false, false, 14.6, STEP)
+	check(m.player.pos.z > 5.5, "Running alone stops against the block")
+	for i in 55:
+		m._move(m.player, Vector2.UP, i == 0, false, 14.6, STEP)
+	check(m.player.pos.z < 2.0, "A standing jump clears the obstacle")
+	m.player.reset_to(t.ground(0, 160))
+	var bot := m.runners[1]
+	bot.reset_to(t.ground(0, -6))
+	m._give_flag(-1, bot)
+	var jumped := false
+	for i in 90:
+		bot.advance_timers(STEP)
+		m._flag_bot(bot, STEP)
+		jumped = jumped or bot.air > 0.0
+	check(jumped and bot.pos.z > 7.0 and bot.carry, "A bot jumps over cover while carrying the flag")
+
+func _supply(t: Track) -> void:
+	var m := Match.new(t)
+	m.explore = true
+	var view := View.new()
+	for z in [4.0, 12.0, 20.0]:
+		m.player.reset_to(t.ground(0, z + Cover.REACH))
+		check(m.cover.place(m, Vector2.UP), "Can build in Free roam at %s" % z)
+		m.tick(STEP, Vector2.ZERO, false, false)
+	m.player.reset_to(t.ground(0, -4.5))
+	check(not m.cover.place(m, Vector2.UP) and m.cover.available() == 0, "Three active blocks exhaust the supply")
+	view.sync(m.cover.blocks)
+	check(view.get_child_count() == 3 and view.get_child(0).visible, "Three reusable cover visuals")
+	m.cover.advance(t, Cover.DURATION - 3.0 * STEP)
+	view.sync(m.cover.blocks)
+	check(m.cover.available() == 1 and m._can_enter(m.player, 0, 4) and not m._can_enter(m.player, 0, 12), "Oldest block expires first")
+	m.tick(3.0 * STEP, Vector2.ZERO, false, false)
+	view.sync(m.cover.blocks)
+	check(m.cover.available() == 3 and not view.get_child(0).visible and m._can_enter(m.player, 0, 12), "Supply, visible blocks and collision reset together")
+	view.free()
