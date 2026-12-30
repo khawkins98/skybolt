@@ -9,6 +9,7 @@ const BLOCK_MARGIN := 0.5
 const SIDE_LANE := 38.0
 const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
+const BOOK_PROMPT_RADIUS := 7.0
 const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
 const CHEST_LOOT := ["arrows", "sword", "pickaxe", "forge", "heart", "gold"]
@@ -444,7 +445,7 @@ func _item(x: float, z: float, kind: String, lift := 1.25) -> void:
 func _pad(x: float, z: float, kind: String) -> void:
 	var p := {"x": x, "y": height_at(x, z), "z": z, "kind": kind}
 	pads.append(p)
-	_index(_pad_bins, z, PAD_RADIUS, p)
+	_index(_pad_bins, z, BOOK_PROMPT_RADIUS if kind == "classroom" else PAD_RADIUS, p)
 
 func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15, place_id := -1) -> void:
 	var p := {"pos": ground(x,z) + Vector3.UP * lift, "bonus": bonus, "taken": false, "id": pickups.size()}

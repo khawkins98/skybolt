@@ -106,6 +106,48 @@ func face(b: Dictionary, pos: Vector3) -> Vector3:
 	return Vector3(clampf(pos.x, b.x - b.w * 0.5, b.x + b.w * 0.5),
 		b.y + minf(b.h * 0.6, 1.25), clampf(pos.z, b.z - b.d * 0.5, b.z + b.d * 0.5))
 
+func _aim_hit(b: Dictionary, origin: Vector3, ray: Vector3) -> Variant:
+	var box := AABB(Vector3(b.x - b.w * 0.5, b.y, b.z - b.d * 0.5), Vector3(b.w, b.h, b.d))
+	return box.grow(0.35).intersects_ray(origin, ray)
+
+static func pick_reach(actor: Runner) -> float:
+	return 4.8 + 0.4 * float(maxi(0, actor.pickaxe_tier - 1))
+
+static func breakable(b: Dictionary, mode: String) -> bool:
+	if b.kind == "cracked_wall":
+		return mode == "adventure" and b.h <= 4.5
+	return b.kind in ["crate", "hedge", "hurdle"] and b.h <= 2.2
+
+# Only the HUD needs this hint. Keep distant blocks out of the swing and
+# outline paths, and look only in the cells below the pointer up to treetop height.
+func distant_label(m, origin: Vector3, cursor: Vector3) -> String:
+	var p: Runner = m.player
+	var ray := cursor - origin
+	if p.knocked_out or p.away_from_ground > 0.0 or ray.y >= -1.0:
+		return ""
+	var up := ray / ray.y
+	var low := cursor - up
+	var high := cursor + up * 10.0
+	var bin := Track.BIN_SIZE
+	var closest := INF
+	var hovered := {}
+	for col in range(floori(minf(low.x, high.x) / bin), floori(maxf(low.x, high.x) / bin) + 1):
+		for row in range(floori(minf(low.z, high.z) / bin), floori(maxf(low.z, high.z) / bin) + 1):
+			for b: Dictionary in m.track.blocks_at(col * bin, row * bin):
+				if m.smashed_blocks.has(b.id):
+					continue
+				var hit: Variant = _aim_hit(b, origin, ray)
+				if hit != null and origin.distance_squared_to(hit) < closest:
+					closest = origin.distance_squared_to(hit)
+					hovered = b
+	if not hovered.has("resource"):
+		return ""
+	var edge := face(hovered, p.pos)
+	var reach := REACH
+	if (p.pickaxe_tier > 0 or p.pickaxe > 0.0) and breakable(hovered, m.mode):
+		reach = pick_reach(p)
+	return label(hovered) if p.flat().distance_to(Vector2(edge.x, edge.z)) > reach else ""
+
 # Check the few cells within arm's reach. In the overhead view a tree top
 # projects onto ground several metres beyond its trunk, so also try the ray.
 func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO, pointed_id := -1) -> Dictionary:
@@ -130,8 +172,7 @@ func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO, pointe
 				var dot := offset.normalized().dot(aim)
 				var score := gap + (1.0 - dot) * 3.0
 				if mouse:
-					var box := AABB(Vector3(b.x - b.w * 0.5, b.y, b.z - b.d * 0.5), Vector3(b.w, b.h, b.d))
-					if box.grow(0.35).intersects_ray(origin, ray) != null:
+					if _aim_hit(b, origin, ray) != null:
 						score = -10.0 + gap
 				elif b.id == pointed_id:
 					score = -10.0 + gap

@@ -5,6 +5,7 @@ extends SceneTree
 const Track = preload("res://track.gd")
 const Match = preload("res://match.gd")
 const Guide = preload("res://adventure_guide.gd")
+const AdventureMap = preload("res://adventure_map.gd")
 const STEP := 1.0 / 60.0
 
 var checks := 0
@@ -23,6 +24,7 @@ func _init() -> void:
 		for point in [Vector2(24, -26), Vector2(-33, -70), Vector2(34, -112),
 				Vector2(track.adventure_trail_side(1) * 20.1, -294)]:
 			_return_from(sim, track.ground(point.x, point.y))
+		_district_choices(sim)
 		_pin_trips(track)
 		_skipped_warden(track)
 		_free_roam_finish(track)
@@ -39,12 +41,26 @@ func _interrupted(sim: Match) -> bool:
 	if not sim.active_stall.is_empty():
 		sim.close_stall()
 		return true
-	if not sim.active_encounter.is_empty():
-		return true
-	for pad in sim.track.pads_near(sim.player.pos.z):
-		if pad.kind == "classroom" and sim.player.flat().distance_to(Vector2(pad.x, pad.z)) <= 2.65:
-			return true
-	return false
+	# Walking near a book is optional. Only a real stop interrupts Q.
+	return not sim.active_encounter.is_empty()
+
+func _district_choices(sim: Match) -> void:
+	var game := {
+		"sim": null, "mode": "adventure", "track": sim.track, "exploring": true,
+		"active_zone": 0, "travel_seen": [sim.track.zones[0].name], "map_hint_zone": 2, "marked_place": -1
+	}
+	check(AdventureMap.district_action(game, 0) == "directions_0", "Even a known district is only a preview before starting")
+	check(AdventureMap.directions(game).contains("01"), "Preview explains where play starts")
+	game.sim = sim
+	check(AdventureMap.district_action(game, 0) == "warp0", "Free roam offers travel to a visited district")
+	check(AdventureMap.district_action(game, 2) == "directions_2", "An unknown district offers directions instead of travel")
+	check(AdventureMap.directions(game).contains("Q"), "An unvisited district ahead can be reached by holding Q")
+	game.marked_place = 1
+	check(AdventureMap.directions(game).contains("pin"), "A star pin takes precedence over following the road")
+	game.active_zone = 3
+	check(AdventureMap.directions(game).contains("back"), "Directions point back to earlier districts")
+	game.exploring = false
+	check(AdventureMap.district_action(game, 0) == "directions_0", "Regular play never offers fast travel")
 
 func _return_from(sim: Match, point: Vector3) -> void:
 	var guide := Guide.new()

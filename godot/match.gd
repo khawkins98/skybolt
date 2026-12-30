@@ -1343,9 +1343,7 @@ func _try_smash_blocks(actor: Runner, reach: float, forward := Vector2.ZERO, tar
 			checked[bid] = true
 			var bkind := str(b.get("kind", ""))
 			var bh := float(b.get("h", 0.0))
-			var is_cracked := mode == "adventure" and bkind == "cracked_wall" and bh <= 4.5
-			var is_small := bkind in ["crate", "hedge", "hurdle"] and bh <= 2.2
-			if not (is_cracked or is_small):
+			if not Workshop.breakable(b, mode):
 				continue
 			var bx := float(b.get("x", 0.0))
 			var by := float(b.get("y", 0.0))
@@ -1364,7 +1362,7 @@ func _try_smash_blocks(actor: Runner, reach: float, forward := Vector2.ZERO, tar
 				smashed_blocks[bid] = true
 				smashed_count += 1
 				coins += 2
-				run_gold += 6 if is_cracked else 2
+				run_gold += 6 if bkind == "cracked_wall" else 2
 				if workshop and b.has("resource"):
 					workshop.collect(self, b)
 				recent_smashes.append(Vector3(px + dx, by + bh * 0.5, pz + dz))
@@ -1453,8 +1451,7 @@ func _manual_swing(actor: Runner, aim: Vector2 = Vector2.ZERO, harvest_id := -1,
 			return
 		var smashed := 0
 		if actor.pickaxe_tier > 0 or actor.pickaxe > 0.0:
-			var p_reach := 4.8 + 0.4 * float(maxi(0, maxi(1, actor.pickaxe_tier) - 1))
-			smashed = _try_smash_blocks(actor, p_reach, fwd, target_id)
+			smashed = _try_smash_blocks(actor, Workshop.pick_reach(actor), fwd, target_id)
 		# Combat takes priority. Walking past a tree never spends a swing.
 		if not did_slash and smashed == 0:
 			if not target.is_empty():
