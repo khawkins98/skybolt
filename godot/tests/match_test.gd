@@ -24,13 +24,17 @@ var events: Array[String] = []
 
 func _init() -> void:
 	for mode: String in Mode.SPECS:
+		_scenario(mode)
+		# Turning Halls has no overworld or Free roam. halls_plan_test
+		# covers its changing grid and halls_test walks it end to end.
+		if mode == "halls":
+			continue
 		for layout in [0,1,7,1248,8127,9999]:
 			var track := Track.new(mode,layout)
 			_geometry(track)
 			_scenery(track)
 			if mode=="run":
 				_maze_entry(track)
-		_scenario(mode)
 		_explore(mode)
 	var nights := 0
 	for layout in 40:
@@ -234,6 +238,10 @@ func _scenario(mode: String) -> void:
 	sim.player.score = 1
 	var payout := request.score(sim)
 	match mode:
+		"halls":
+			var solo := Scenario.new(mode, true)
+			check(not solo.free_roam and sim.squad == 1 and sim.runners.size() == 1, "The maze is always solo")
+			check(payout.tokens == 2 and payout.record_key == "", "The maze has no time record")
 		"flag":
 			check(payout.coins == 24 and payout.tokens == 2 and payout.record_key == "", "Flag scoring has no time record")
 		"run":

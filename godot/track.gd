@@ -112,6 +112,10 @@ func _init(game_mode: String = "flag", layout: int = 0) -> void:
 		"adventure":
 			_adventure_zones()
 			_build_adventure()
+		"halls":
+			# The maze folds after each door. Its mutable floor plan belongs
+			# to the round, while the world picker only needs this entrance.
+			zones.append({"name": "Turning Halls", "kind": "maze", "z": 0.0})
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 
@@ -167,7 +171,7 @@ func _adventure_zones() -> void:
 		zones.append(zone)
 
 func zone_index(z: float) -> int:
-	return _terrain.zone_index(z)
+	return 0 if mode == "halls" else _terrain.zone_index(z)
 
 func zone_kind(z: float) -> String:
 	return zones[zone_index(z)].kind
@@ -201,7 +205,7 @@ func brook_offset(x: float, z: float) -> float:
 	return _terrain.brook_offset(x, z)
 
 func height_at(x: float, z: float) -> float:
-	return _terrain.height_at(x, z)
+	return 0.0 if mode == "halls" else _terrain.height_at(x, z)
 
 ## Floor height before brooks and bridges, used for whole ground slabs.
 func base_height_at(x: float, z: float) -> float:

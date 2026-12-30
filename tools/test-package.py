@@ -67,8 +67,8 @@ def smoke(archive, work, host):
     else:
         marker = profile / "smoke-result.txt"
         if not marker.exists() or marker.read_text().strip() != "all modes passed":
-            raise SystemExit("Missing four-mode success marker\n" + output[-2000:])
-        print(f"{host} release ran all four modes with Rust loaded")
+            raise SystemExit("Missing five-mode success marker\n" + output[-2000:])
+        print(f"{host} release ran all five modes with Rust loaded")
 
 
 if __name__ == "__main__":

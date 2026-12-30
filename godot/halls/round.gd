@@ -1,0 +1,238 @@
+extends RefCounted
+
+## Each doorway folds the building into another walkable floor. Only the
+## current floor exists. Replays share a world number but never a path or loot.
+const Plan = preload("plan.gd")
+const Match = preload("../match.gd")
+const Runner = preload("../runner.gd")
+const CROSSING := 1.12
+const REACH := 3.25
+
+var route := SkyboltHalls.new()
+var plan: Plan
+var opened: int:
+	get: return route.visit()
+var near_door := -1
+var opening := -1
+var amount := 0.0
+var fade := 0.0
+var guiding := false
+var walking := false
+var trail := PackedVector3Array()
+var visitor := ""
+var visitor_pos := Vector3.ZERO
+var treasure := ""
+var gum_guard := false
+var haste: float:
+	get: return _player.rush
+var slow: float:
+	get: return _player.slow_timer
+
+var _journey_seed: int
+var _player: Runner
+var _from: Vector3
+var _trail_tile := Vector2i(-1, -1)
+var _trail_left := 0.0
+var _room_time := 0.0
+
+func _init(world: int, player: Runner) -> void:
+	_journey_seed = world
+	_player = player
+	_enter("")
+
+func _enter(subject: String) -> void:
+	plan = Plan.new(_journey_seed, route.visit(), route.theme(), route.finale(), subject)
+	_player.spawn = plan.spawn
+	_player.reset_to(plan.spawn)
+	_player.heading = 0.0
+	_room_time = 0.0
+	opening = -1
+	near_door = -1
+	amount = 0.0
+	_trail_left = 0.0
+	_clear_trail()
+	# Leave some rooms empty. Every direct run has quiet stretches and
+	# encounters with both sorts of clockwork creature.
+	visitor = ""
+	treasure = ""
+	if not plan.finale:
+		treasure = ["coin", "coin", "shield", ""][opened % 4]
+		if treasure == "shield" and gum_guard:
+			treasure = "coin"
+		visitor = ["", "moth", "", "gum"][opened % 4]
+		visitor_pos = plan.treasures[1]
+
+func show_trail() -> void:
+	_trail_left = 8.0
+
+func _clear_trail() -> void:
+	walking = false
+	guiding = false
+	trail.clear()
+
+## Hold Q to walk. M or a short tap of Q lights the path without forcing
+## movement. Walk to each tile centre before turning to avoid cutting walls.
+func assist(held: bool, steering: bool) -> void:
+	if opening >= 0:
+		return
+	if held:
+		_trail_left = 1.8
+	if _trail_left <= 0.0:
+		if guiding:
+			_clear_trail()
+		return
+	var current := plan.tile_at(_player.pos)
+	var walk := held and not steering
+	if not guiding or (not walking and (current != _trail_tile or walk)):
+		trail = plan.path_to_door(_player.pos)
+		_trail_tile = current
+	guiding = true
+	walking = walk
+
+func _follow() -> Vector2:
+	if near_door >= 0 and not plan.finale:
+		var door: Dictionary = plan.doors[near_door]
+		_player.heading = atan2(-door.normal.x, door.normal.z)
+		return Vector2.ZERO
+	while not trail.is_empty():
+		var offset := Vector2(trail[0].x, trail[0].z) - _player.flat()
+		if offset.length() > 0.35:
+			return offset.normalized()
+		trail.remove_at(0)
+	return Vector2.ZERO
+
+func _door_in_reach() -> int:
+	for i in plan.doors.size():
+		var door: Dictionary = plan.doors[i]
+		var offset: Vector3 = _player.pos - door.pos
+		offset.y = 0.0
+		var forward: float = offset.dot(door.normal)
+		if forward > 0.0 and forward <= REACH and offset.slide(door.normal).length() < 1.85:
+			return i
+	return -1
+
+## Both answers play the same opening, including its timing and sound.
+## The exit is already an open arch. It never advances the quiz route.
+func enter_door(correct: bool) -> void:
+	if opening >= 0 or near_door < 0:
+		return
+	opening = near_door
+	near_door = -1
+	_from = _player.pos
+	_player.velocity = Vector2.ZERO
+	_player.vy = 0.0
+	_player.air = 0.0
+	_clear_trail()
+	if not plan.finale:
+		# The same doorway folds into different physical corridors on
+		# the two outcomes, even when both floors share a palette.
+		_journey_seed = hash([plan.seed_value, opening, correct])
+		route.answer(correct)
+
+func _cross(m: Match, dt: float) -> void:
+	var door: Dictionary = plan.doors[opening]
+	amount = minf(1.0, amount + dt / CROSSING)
+	fade = smoothstep(0.65, 1.0, amount)
+	_player.heading = atan2(-door.normal.x, door.normal.z)
+	var at := _player.pos
+	_player.pos = _from.lerp(door.pos + door.normal * 0.35, smoothstep(0.22, 1.0, amount))
+	_stride(at)
+	if amount >= 1.0:
+		if plan.finale:
+			m.done = true
+		else:
+			_enter(door.subject)
+
+func tick(m: Match, dt: float, move: Vector2, jump: bool) -> void:
+	if opening >= 0:
+		_cross(m, dt)
+		return
+	_room_time += dt
+	_trail_left = maxf(0.0, _trail_left - dt)
+	fade = maxf(0.0, fade - dt * 2.8)
+	_player.advance_timers(dt)
+	_move(m, dt, _follow() if walking else move, jump)
+	near_door = _door_in_reach()
+	if plan.finale:
+		if near_door >= 0 and _player.pos.distance_to(plan.doors[near_door].pos) < 1.55:
+			enter_door(true)
+		return
+	_encounters(m, dt)
+
+func _move(m: Match, dt: float, move: Vector2, jump: bool) -> void:
+	var p := _player
+	var at := p.pos
+	if not move.is_zero_approx():
+		p.heading = atan2(move.x, -move.y)
+	var pace: float = m.spec.player_pace * (0.53 if slow > 0 else (1.45 if haste > 0 else 1.0))
+	p.velocity = p.velocity.move_toward(move * pace, dt * 110.0)
+	var goal := at + Vector3(p.velocity.x, 0, p.velocity.y) * dt
+	if clear_at(Vector3(goal.x, 0, at.z), Match.BODY_RADIUS):
+		p.pos.x = goal.x
+	else:
+		p.velocity.x = 0
+	if clear_at(Vector3(p.pos.x, 0, goal.z), Match.BODY_RADIUS):
+		p.pos.z = goal.z
+	else:
+		p.velocity.y = 0
+	if jump and p.pos.y <= 0:
+		p.vy = 9.4
+		m.cue.emit("jumpFX", "", p)
+	p.vy -= Match.FALL_GRAVITY * dt
+	p.pos.y = maxf(0.0, p.pos.y + dt * p.vy)
+	if p.pos.y <= 0:
+		p.vy = 0.0
+	p.air = p.air + dt if p.pos.y > 0.0 else 0.0
+	_stride(at)
+
+func _stride(at: Vector3) -> void:
+	var moved := _player.flat().distance_to(Vector2(at.x, at.z))
+	_player.moving = moved > 0.0001
+	_player.stride += moved * 1.18
+
+## At most four tiles touch the body or camera. A fixed substep is much
+## shorter than a wall, even with a speed boost.
+func clear_at(at: Vector3, radius: float) -> bool:
+	var a := plan.tile_at(at - Vector3(radius, 0, radius))
+	var b := plan.tile_at(at + Vector3(radius, 0, radius))
+	return not (plan.walls.has(a) or plan.walls.has(b) or
+		plan.walls.has(Vector2i(a.x, b.y)) or plan.walls.has(Vector2i(b.x, a.y)))
+
+func _encounters(m: Match, dt: float) -> void:
+	var pos := _player.pos
+	pos.y = 0.0
+	if not treasure.is_empty() and pos.distance_to(plan.treasures[0]) <= 1.55:
+		if treasure == "shield":
+			gum_guard = true
+			m.cue.emit("star", "Gum shield ready!", _player)
+		else:
+			m.coins += 5
+			m.cue.emit("star", "Sun coin   +5", _player)
+		treasure = ""
+	if visitor.is_empty():
+		return
+	# The moth comes to greet you. Gum bounces around its patch of carpet.
+	# Neither can follow through a wall or catch you while you're reading.
+	var home := plan.treasures[1]
+	var target := home + Vector3(sin(_room_time * 2.5), 0, cos(_room_time * 1.6)) * 1.5
+	if visitor == "moth" and pos.distance_to(home) < 8.0:
+		target = pos
+	var next := visitor_pos.move_toward(target, dt * 3.6)
+	if clear_at(next, 0.6):
+		visitor_pos = next
+	# Keep the gum's contact patch short enough for a single running jump.
+	if visitor_pos.distance_to(pos) > (1.45 if visitor == "moth" else 0.9):
+		return
+	if visitor == "moth":
+		_player.rush = 9.0
+		_player.slow_timer = 0.0
+		m.cue.emit("pad", "Moth wings!   Speed up", _player)
+	elif _player.pos.y > 0.55:
+		return
+	elif gum_guard:
+		gum_guard = false
+		m.cue.emit("star", "Shield bounced the gum!", _player)
+	else:
+		_player.slow_timer = 2.4
+		m.cue.emit("slow_grab", "", _player)
+	visitor = ""
