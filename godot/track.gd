@@ -3,6 +3,9 @@ extends RefCounted
 ## Metres, with up along y. The renderer and simulation consume the same geometry.
 const Mode = preload("mode.gd")
 const VOID := -100.0
+const BIN_SIZE := 8.0
+const EMPTY_BIN := []
+const BLOCK_MARGIN := 0.5
 const SIDE_LANE := 38.0
 const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
@@ -55,6 +58,8 @@ var oil_puddles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _elevations := PackedFloat32Array()
 var _bins: Dictionary = {}
+var _collision_cells: Dictionary[Vector2i, Array] = {}
+var _oil_bins: Dictionary = {}
 var _pad_bins: Dictionary = {}
 var _star_bins: Dictionary = {}
 var _item_bins: Dictionary = {}
@@ -181,7 +186,7 @@ func height_at(x: float, z: float) -> float:
 				return VOID
 			var district := fposmod(-z, 200.0)
 			if ax > 14 and (district < 40 or district > 160):
-				for sb in _sky_bins.get(floori(z / 8.0), []):
+				for sb in _sky_bins.get(floori(z / BIN_SIZE), EMPTY_BIN):
 					if absf(x - float(sb.x)) <= float(sb.w) * 0.5 and absf(z - float(sb.z)) <= float(sb.d) * 0.5:
 						return float(sb.y)
 				return VOID
@@ -235,7 +240,7 @@ func _surface(x: float, z: float, w: float, d: float, kind: String) -> void:
 	})
 
 func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> void:
-	for i in range(floori((z - radius) / 8.0), floori((z + radius) / 8.0) + 1):
+	for i in range(floori((z - radius) / BIN_SIZE), floori((z + radius) / BIN_SIZE) + 1):
 		if not bins.has(i):
 			bins[i] = []
 		bins[i].append(entry)
@@ -243,25 +248,41 @@ func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> voi
 func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> void:
 	var b := {"id": blocks.size(), "x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
 	blocks.append(b)
-	_index(_bins, z, d * 0.5 + 0.5, b)
+	# Keep whole rows for ranged queries. Point collision needs only the blocks
+	# covered by one cell, including overlap from a runner at either edge.
+	var rx := w * 0.5 + BLOCK_MARGIN
+	var rz := d * 0.5 + BLOCK_MARGIN
+	_index(_bins, z, rz, b)
+	for col in range(floori((x - rx) / BIN_SIZE), floori((x + rx) / BIN_SIZE) + 1):
+		for row in range(floori((z - rz) / BIN_SIZE), floori((z + rz) / BIN_SIZE) + 1):
+			var cell := Vector2i(col, row)
+			if not _collision_cells.has(cell):
+				_collision_cells[cell] = []
+			_collision_cells[cell].append(b)
+
+func blocks_at(x: float, z: float) -> Array:
+	return _collision_cells.get(Vector2i(floori(x / BIN_SIZE), floori(z / BIN_SIZE)), EMPTY_BIN)
+
+func puddles_near(z: float) -> Array:
+	return _oil_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func around(z: float) -> Array:
-	return _bins.get(floori(z / 8.0), [])
+	return _bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func pads_near(z: float) -> Array:
-	return _pad_bins.get(floori(z / 8.0), [])
+	return _pad_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func stars_near(z: float) -> Array:
-	return _star_bins.get(floori(z / 8.0), [])
+	return _star_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func items_near(z: float) -> Array:
-	return _item_bins.get(floori(z / 8.0), [])
+	return _item_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func bushes_near(z: float) -> Array:
-	return _bush_bins.get(floori(z / 8.0), [])
+	return _bush_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func sky_blocks_near(z: float) -> Array:
-	return _sky_bins.get(floori(z / 8.0), [])
+	return _sky_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func course_length() -> float:
 	return adventure_length if mode == "adventure" else race_length
@@ -301,10 +322,10 @@ func camp_index(z: float) -> int:
 	return -1
 
 func chests_near(z: float) -> Array:
-	return _chest_bins.get(floori(z / 8.0), [])
+	return _chest_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func npcs_near(z: float) -> Array:
-	return _npc_bins.get(floori(z / 8.0), [])
+	return _npc_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
 
 func _npc(x: float, z: float, kind: String, label: String, ci: int, tip: String) -> void:
 	var entry := {"id": npcs.size(), "kind": kind, "name": label, "camp": ci, "pos": ground(x, z), "tip": tip}
@@ -314,13 +335,15 @@ func _npc(x: float, z: float, kind: String, label: String, ci: int, tip: String)
 func _chest(x: float, z: float, gold: int, loot: String) -> void:
 	var entry := {"id": chests.size(), "pos": ground(x, z), "gold": gold, "loot": loot, "opened": false}
 	chests.append(entry)
-	_index(_chest_bins, z, 2.5, entry)
+	_index(_chest_bins, z, 3.5, entry)
 
 func _oil_puddle(x: float, z: float, r: float = 3.6) -> void:
 	var y := height_at(x, z)
 	if y <= VOID:
 		return
-	oil_puddles.append({"x": x, "y": y, "z": z, "r": r})
+	var entry := {"x": x, "y": y, "z": z, "r": r}
+	oil_puddles.append(entry)
+	_index(_oil_bins, z, r, entry)
 
 func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
 	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
