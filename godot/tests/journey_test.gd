@@ -496,8 +496,8 @@ func exercise():
 	await process_frame
 	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("play_adventure") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows four large 2x2 action cards without separate Play button")
 	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["play_adventure"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All four lobby cards are large buttons")
-	# Adventure Mode end-to-end flow: camp NPCs, chests, Blacksmith stall + free puzzle, oil drop, rally & SFX.
-	for adv_fx in ["oil_splash", "chest_open", "anvil_buy", "slow_grab", "villager"]:
+	# Adventure Mode end-to-end flow: camp NPCs, chests, Blacksmith stall + free puzzle, bow, rally & SFX.
+	for adv_fx in ["bow", "chest_open", "anvil_buy", "slow_grab", "villager"]:
 		check(app.audio.effects.has(adv_fx) and app.audio.effects[adv_fx] != null,"Adventure SFX loaded: " + adv_fx)
 	app.action("play_adventure")
 	await process_frame
@@ -543,9 +543,7 @@ func exercise():
 	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
 	app.action("close_stall")
 	check(app.state == "play","Closing stall returns cleanly to village camp")
-	var pre_oil: int = app.sim.player.oil_charges
-	key(KEY_R)
-	check(app.sim.player.oil_charges == pre_oil - 1 and app.sim.oil_slicks.size() >= 1,"Pressing R in Adventure drops Slippery Oil")
+	_check_bow()
 	app.sim.teleport(0.0, -350.0)
 	app.sim.last_adv_checkpoint_z = -250.0
 	app.sim.player.hp = 1
@@ -629,9 +627,9 @@ func exercise():
 	await process_frame
 	await process_frame
 	_check_weapon_motion()
-	app.sim.oil_slicks.append({"x": app.sim.player.pos.x, "y": app.sim.player.pos.y, "z": app.sim.player.pos.z, "r": 4.0, "life": 8.0, "max_life": 8.0})
-	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "Adventure oil slick classifies as oil surface")
-	app.sim.oil_slicks.clear()
+	var puddle: Dictionary = app.track.oil_puddles[0]
+	app.sim.player.pos = Vector3(puddle.x, app.track.height_at(puddle.x, puddle.z), puddle.z)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "An Adventure oil puddle classifies as oil surface")
 	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -900.0), -900.0)
 	check(app.audio.surface_at(app.sim, app.sim.player) == "nether", "Adventure Nether zone classifies as nether surface")
 	app.arena.focus_on(app.sim.player.pos)
@@ -697,6 +695,15 @@ func _check_weapon_motion():
 		player.advance_timers(player.swing)
 		hero.pose(0.1, 0.0, app.sim, app.camera, false)
 		check(not hero._tool_trail.visible and hero.held_tool.mesh == sword_mesh, "Guard returns cleanly after %s" % kind)
+	player.begin_swing("bow", 0.34, Vector2.UP)
+	player.advance_timers(0.08)
+	hero.pose(0.05, 0.0, app.sim, app.camera, false)
+	var grip: Vector3 = hero.to_local(hero.held_tool.global_position)
+	var top: Vector3 = hero.to_local(hero.held_tool.to_global(Vector3(0, 0.79, 0.31)))
+	check(hero.held_tool.mesh != sword_mesh and grip.z < -0.6 and grip.y > 0.8 and top.y > grip.y + 0.5, "The bow is held upright in front to shoot")
+	check(not hero._tool_trail.visible, "A bow shot leaves no blade trail")
+	player.advance_timers(player.swing)
+	hero.pose(0.1, 0.0, app.sim, app.camera, false)
 
 	# One click during recovery queues exactly one more strike, even at 30 fps.
 	var click := InputEventMouseButton.new()
@@ -770,6 +777,46 @@ func _adventure_controls() -> void:
 	app.action("view")
 	check(not app.iso_zoom and app.prefs.first == initial_camera, "Pause menu restores the wide camera")
 	app.back()
+
+## R and right-click both shoot, holding keeps shooting, and letting go stops.
+func _check_bow() -> void:
+	var player = app.sim.player
+	var shot := func(seconds: float) -> int:
+		var before: int = player.arrows
+		for frame in roundi(seconds * 30.0):
+			app.advance(1.0 / 30.0)
+		return before - player.arrows
+	# Step away from the Blacksmith, whose stall would open again.
+	app.sim.teleport(0.0, -14.0)
+	shot.call(1.0)
+	check(app.state == "play", "Nothing interrupts archery practice")
+	app.calm = 0.0 # _process counts down the guard against stray clicks.
+	player.arrows = 20
+	key(KEY_R)
+	app.advance(1.0 / 30.0)
+	check(player.arrows == 19 and app.sim.shots.size() == 1 and player.held_kind() == "bow", "Pressing R in Adventure shoots an arrow")
+	key(KEY_R, false)
+	check(shot.call(1.5) <= 1, "Letting go of R stops shooting")
+	key(KEY_R)
+	check(shot.call(2.0) >= 3, "Holding R keeps shooting")
+	key(KEY_R, false)
+	shot.call(1.0)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = Vector2(900.0, 300.0)
+	click.pressed = true
+	app._input(click)
+	check(shot.call(0.1) == 1, "Right-click shoots towards the pointer")
+	key(KEY_P)
+	app.back()
+	check(shot.call(1.5) == 0, "Pausing puts the bow down")
+	# Villages top up the quiver, so run out on the open road.
+	app.sim.teleport(0.0, -330.0)
+	player.arrows = 0
+	key(KEY_R)
+	app.advance(1.0 / 30.0)
+	check(not app.bow_held and player.arrows == 0 and player.swing <= 0.0, "An empty quiver rests the bow")
+	key(KEY_R, false)
 
 func _check_boss_framing() -> void:
 	# Leave vertical room for the objective panel above and controls below.

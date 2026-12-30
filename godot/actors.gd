@@ -11,6 +11,7 @@ const PAINT = preload("actors/paint.gdshader")
 const CLOTH = preload("actors/cloth.gdshader")
 const CHUNK := 40.0
 const SPARK_LIMIT := 280
+const ARROW_LIMIT := 32
 
 var extra_camera: Camera3D
 var _sim: Match
@@ -37,8 +38,7 @@ var _chest_closed_mesh: ArrayMesh
 var _chest_open_mesh: ArrayMesh
 var _chest_sparkle_mesh: BoxMesh
 var _chest_sparkle_mat: StandardMaterial3D
-var _oil_disc_mesh: CylinderMesh
-var _oil_pool: Array[Dictionary] = []
+var _arrows: MultiMesh
 var _bins := {}
 var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
@@ -89,7 +89,7 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 	for entry in sim.items:
 		var kind: String = entry.kind
 		if not item_meshes.has(kind):
-			item_meshes[kind] = Kit.oil_flask_mesh() if kind in ["oil", "oil_flask"] else Kit.item_mesh(kind)
+			item_meshes[kind] = Kit.item_mesh(kind)
 		var mesh_node := MeshInstance3D.new()
 		mesh_node.mesh = item_meshes[kind]
 		mesh_node.material_override = _armour
@@ -116,12 +116,12 @@ func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []
 	motes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
 	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
+	_arrows = _make_batch(Kit.arrow_mesh(),_armour,ARROW_LIMIT,false)
 	for i in SPARK_LIMIT:
 		_sparks.append(Spark.new())
 	_sync_npcs()
 	_sync_chests()
 	# warm_up.gd needs one of each effect that otherwise waits for its event.
-	_add_oil_disc()
 	_make_wave(Color.WHITE).node.visible = false
 
 
@@ -518,81 +518,19 @@ func _update_chests(dt: float, camera: Camera3D) -> void:
 				_spawn(mote_pos, mote_vel, 0.52, 0.075, Kit.GOLD if _random.randf() > 0.35 else Kit.LEMON, 0.8)
 
 
-func _ensure_oil_mesh() -> void:
-	if _oil_disc_mesh == null:
-		_oil_disc_mesh = CylinderMesh.new()
-		_oil_disc_mesh.top_radius = 1.0
-		_oil_disc_mesh.bottom_radius = 1.0
-		_oil_disc_mesh.height = 0.06
-		_oil_disc_mesh.radial_segments = 24
-		_oil_disc_mesh.rings = 1
-
-
-func _add_oil_disc() -> void:
-	_ensure_oil_mesh()
-	var new_mat := StandardMaterial3D.new()
-	new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	new_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var new_node := MeshInstance3D.new()
-	new_node.mesh = _oil_disc_mesh
-	new_node.material_override = new_mat
-	new_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	new_node.visible = false
-	add_child(new_node)
-	_oil_pool.append({"node": new_node, "mat": new_mat})
-
-
-func _update_oil_slicks(camera: Camera3D) -> void:
-	var slicks_val: Variant = _sim.get("oil_slicks")
-	var slicks: Array = slicks_val if slicks_val is Array else []
-	var lens := camera.global_position
-	var used := 0
-	for s in slicks:
-		if not (s is Dictionary):
-			continue
-		var life: float = float(s.get("life", 0.0))
-		var sr: float = float(s.get("r", 0.0))
-		if life <= 0.0 or sr <= 0.01:
-			continue
-		var max_life: float = maxf(0.001, float(s.get("max_life", 1.0)))
-		var pos := Vector3(float(s.get("x", 0.0)), float(s.get("y", 0.0)), float(s.get("z", 0.0)))
-		if s.has("pos") and s.pos is Vector3 and not s.has("x"):
-			pos = s.pos
-		if used >= _oil_pool.size():
-			_add_oil_disc()
-		var entry: Dictionary = _oil_pool[used]
-		var node: MeshInstance3D = entry.node
-		var mat: StandardMaterial3D = entry.mat
-		used += 1
-		node.visible = lens.distance_squared_to(pos) < 180.0 * 180.0
-		if not node.visible:
-			continue
-		var slope := 0.0
-		if _sim.track != null:
-			var f: float = _sim.track.height_at(pos.x, pos.z - 0.6)
-			var b: float = _sim.track.height_at(pos.x, pos.z + 0.6)
-			if f > -80.0 and b > -80.0 and absf(f - b) < 0.75:
-				slope = atan((f - b) / 1.2)
-		node.position = Vector3(pos.x, pos.y + 0.05, pos.z)
-		node.rotation = Vector3(slope, 0.0, 0.0)
-		var rx := sr * (1.0 + 0.025 * sin(_time * 3.2 + float(used)))
-		var rz := sr * (1.0 + 0.025 * cos(_time * 2.8 + float(used)))
-		node.scale = Vector3(rx, 1.0, rz)
-		var frac := clampf(life / max_life, 0.0, 1.0)
-		var fade := smoothstep(0.0, 0.45, frac) * lerpf(0.45, 0.86, frac)
-		var w1 := 0.5 + 0.5 * sin(_time * 4.2 + pos.x * 0.7 + pos.z * 0.5)
-		var w2 := 0.5 + 0.5 * cos(_time * 2.9 - pos.z * 0.4)
-		var col := Color("160e26").lerp(Color("4e1f7a"), w1 * 0.72).lerp(Color("168a9c"), w2 * 0.48)
-		mat.albedo_color = Color(col.r, col.g, col.b, fade)
-	for i in range(used, _oil_pool.size()):
-		var unused_node: MeshInstance3D = _oil_pool[i].node
-		unused_node.visible = false
-	while _oil_pool.size() > maxi(used, 16):
-		var dead: Dictionary = _oil_pool.pop_back()
-		var dead_node: MeshInstance3D = dead.node
-		if is_instance_valid(dead_node):
-			dead_node.queue_free()
+## Arrows point along their flight, and stay in whatever they hit for a moment.
+func _update_shots() -> void:
+	var n := mini(_sim.shots.size(), ARROW_LIMIT)
+	for i in n:
+		var shot: Dictionary = _sim.shots[i]
+		var flight: Vector3 = shot.vel
+		var fade := clampf(float(shot.life) * 5.0, 0.05, 1.0) if shot.stuck else 1.0
+		_arrows.set_instance_transform(i, Transform3D(Basis.looking_at(flight).scaled(Vector3.ONE * 1.6 * fade), shot.pos))
+		if not shot.stuck:
+			var tint := Kit.CYAN if int(shot.owner) == 0 else Kit.LEMON
+			for step in 2:
+				_spawn(shot.pos - flight.normalized() * (1.0 + 0.6 * step), Vector3(_random.randf() - 0.5, _random.randf() * 0.6, _random.randf() - 0.5), 0.26, 0.15, tint, 2.4)
+	_arrows.visible_instance_count = n
 
 
 # Godot culls the MultiMesh as a whole. Project each centre into both
@@ -659,19 +597,6 @@ func burst_at(pos: Vector3, count: int, tint: Color) -> void:
 		var push := Vector3(cos(angle) * spread, 2.0 + _random.randf() * 7.2, sin(angle) * spread)
 		var col := Kit.GOLD if i % 3 == 0 else tint
 		_spawn(pos, push, 0.38 + _random.randf() * 0.34, 0.095 + _random.randf() * 0.09, col, 18.0)
-
-
-func oil_burst(pos: Vector3) -> void:
-	if _sparks.is_empty():
-		return
-	var palette: Array[Color] = [Color("2b124c"), Color("6c2bd9"), Color("22d3ee"), Kit.GOLD]
-	for i in mini(26, SPARK_LIMIT):
-		var angle := _random.randf() * TAU
-		var spread := 1.6 + _random.randf() * 5.8
-		var push := Vector3(cos(angle) * spread, 1.8 + _random.randf() * 6.4, sin(angle) * spread)
-		var col: Color = palette[i % palette.size()]
-		var spawn_pos := pos + Vector3(cos(angle) * 0.35, 0.25 + _random.randf() * 0.35, sin(angle) * 0.35)
-		_spawn(spawn_pos, push, 0.42 + _random.randf() * 0.34, 0.09 + _random.randf() * 0.09, col, 17.5)
 
 
 func slash_arc(actor) -> void:
@@ -889,6 +814,6 @@ func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> vo
 	_update_items(camera)
 	_update_npcs(dt, camera)
 	_update_chests(dt, camera)
-	_update_oil_slicks(camera)
+	_update_shots()
 	_update_bolts()
 	_update_effects(dt)

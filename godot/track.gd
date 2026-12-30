@@ -11,7 +11,7 @@ const FLAG_SPACING := 170.0
 const PAD_RADIUS := 2.4
 const BARRIER_GATES := [4, 8, 12]
 const BOSS_GATES := {15: "warden", 18: "dragon"}
-const CHEST_LOOT := ["oil", "sword", "pickaxe", "forge", "heart", "gold"]
+const CHEST_LOOT := ["arrows", "sword", "pickaxe", "forge", "heart", "gold"]
 const CAMP_ZONES := [0, 3, 6]
 const Country = preload("adventure_country.gd")
 const ROAM_HALF_WIDTH := 128.0
@@ -713,9 +713,9 @@ func _build_adventure() -> void:
 		"Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
 		"Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
 	]
-	var safe_item_a := ["oil_flask", "turbo", "aegis", "forge", "oil_flask", "key"]
-	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "oil_flask"]
-	var trail_item_a := ["oil_flask", "forge", "oil_flask", "turbo", "forge", "oil_flask"]
+	var safe_item_a := ["quiver", "turbo", "aegis", "forge", "quiver", "key"]
+	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "quiver"]
+	var trail_item_a := ["quiver", "forge", "quiver", "turbo", "forge", "quiver"]
 	var trail_item_b := ["turbo", "key", "forge", "aegis", "key", "turbo"]
 	_surface(0.0, 5.0, 48.0, 10.0, "plaza")
 	var d_idx := 0
@@ -733,7 +733,7 @@ func _build_adventure() -> void:
 			_pad(-16.0, camp_center_z + 30.0, "classroom")
 			_pad(0.0, -start - 182.0, "speed")
 			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
-			_npc(12.0, camp_center_z - 12.0, "trader", "Oil Trader", ci, "Stock up on Slippery Oil (R), Hearts and Shields!")
+			_npc(12.0, camp_center_z - 12.0, "trader", "Arrow Trader", ci, "Stock up on Arrows (R), Hearts and Shields!")
 			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
 			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
 				_star(0.0, -start - z_local)
@@ -742,7 +742,7 @@ func _build_adventure() -> void:
 			_star(0.0, -start - 148.0)
 			_star(0.0, -start - 162.0)
 			if ci == 0:
-				_item(6.0, -42.0, "oil_flask")
+				_item(6.0, -42.0, "quiver")
 			# These landmarks are drawn as part of the village hub. Give their
 			# stone and timber the same footprints when approached from behind.
 			_block(-8.5, camp_center_z + 3.5, 5.8, 5.8, 1.08, "fixture")

@@ -142,7 +142,7 @@ func classroom():
 	var jailed_ids: Array[int] = []
 	var jailed: Array[String] = []
 	if g.sim and not g.exploring and g.mode in ["run", "adventure"]:
-		for i in range(1, mini(4, g.sim.runners.size())):
+		for i in range(1, mini(g.sim.squad, g.sim.runners.size())):
 			if g.sim.runners[i].knocked_out:
 				jailed_ids.append(i)
 				jailed.append(g.sim.runners[i].name)
@@ -244,33 +244,34 @@ func stall_panel() -> void:
 			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
 		btn("close_stall", "Back to village", 546, 648, 348, 56, "dark", 24)
 	elif kind == "trader":
-		panel(str(stall.get("name", "Oil & Supply Trader")), 1020, 650, "close_stall")
-		var oil_n: int = clampi(int(p.oil_charges), 0, 5)
+		panel(str(stall.get("name", "Arrow Trader")), 1020, 650, "close_stall")
+		var arrows: int = p.arrows
+		var quiver: int = g.sim.QUIVER
 		var max_hp := maxi(1, int(p.max_hp))
 		var cur_hp := clampi(int(p.hp), 0, max_hp)
 		slab(Rect2(256, 186, 244, 44), NAVY, 16, GOLD, 2)
 		sprite(3, 258, 186, 42)
 		txt("Run Gold: %d" % gold, 300, 186, 190, 44, 20, GOLD, TITLE, 0)
-		slab(Rect2(520, 186, 312, 44), NAVY, 16, Color("d86bff"), 2)
-		txt("Slippery Oil: %d / 5" % oil_n, 532, 186, 288, 44, 20, Color("e6a6ff"))
+		slab(Rect2(520, 186, 312, 44), NAVY, 16, CYAN, 2)
+		txt("Arrows: %d / %d" % [arrows, quiver], 532, 186, 288, 44, 20, CYAN)
 		slab(Rect2(852, 186, 332, 44), NAVY, 16, RED if cur_hp == 1 else GREEN, 2)
 		txt("Hearts: %d / %d" % [cur_hp, max_hp], 868, 186, 160, 44, 20, WHITE, TITLE, 0)
 		for hi in max_hp:
 			HUD._draw_heart(self, 1082.0 + float(hi) * 32.0, 208.0, 10.5, hi < cur_hp, 1.0)
-		# Card 1: Slippery Oil
+		# Card 1: Arrows
 		var cx0 := 256.0
 		var cy := 244.0
-		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, Color("d86bff"), 3)
-		txt("Slippery Oil (+2)", cx0 + 14, cy + 16, 268, 38, 28, WHITE)
-		txt("%d / 5 carried" % oil_n, cx0 + 14, cy + 56, 268, 30, 20, Color("e6a6ff"), BODY)
-		paragraph("Trips zombies. While you are oiled, small ones slide off.", cx0 + 18, cy + 108, 260, 68, 19, PALE)
-		if oil_n < 5:
-			var p_oil: int = int(g.sim.trader_price("oil"))
-			btn("buy_tr_oil", "Oil +2 • %d Gold" % p_oil, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= p_oil else "dark", 20)
-			btn("quiz_tr_oil", "Free Oil (1 Puzzle)", cx0 + 18, cy + 264, 260, 54, "teal", 20)
+		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, GOLD, 3)
+		txt("10 Arrows", cx0 + 14, cy + 16, 268, 38, 28, WHITE)
+		txt("%d / %d carried" % [arrows, quiver], cx0 + 14, cy + 56, 268, 30, 20, GOLD, BODY)
+		paragraph("Hit monsters from far away. Hold R or right-click to keep shooting.", cx0 + 18, cy + 102, 260, 78, 19, PALE)
+		if arrows < quiver:
+			var price: int = int(g.sim.trader_price("arrows"))
+			btn("buy_tr_arrows", "10 Arrows • %d Gold" % price, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
+			btn("quiz_tr_arrows", "Free Arrows (1 Puzzle)", cx0 + 18, cy + 264, 260, 54, "teal", 20)
 		else:
-			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("2f194f"), 16, Color("d86bff"), 3)
-			txt("FULL (5/5)", cx0 + 28, cy + 224, 240, 62, 24, Color("e6a6ff"))
+			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
+			txt("QUIVER FULL", cx0 + 28, cy + 224, 240, 62, 22, GREEN)
 		# Card 2: Full Hearts
 		var cx1 := 572.0
 		slab(Rect2(cx1, cy, 296, 342), Color("15346e"), 22, Color("ff6b81"), 3)
@@ -301,9 +302,9 @@ func stall_panel() -> void:
 	else:
 		var camp: int = int(stall.get("camp", maxi(0, g.track.camp_index(p.pos.z))))
 		var tips: Array[String] = [
-			"Safe Road stays wide and steady while the Treasure Trail hides extra chests and cracked walls. Bring a Pickaxe and drop Slippery Oil (R) to shake pursuers!",
+			"Safe Road stays wide and steady while the Treasure Trail hides extra chests and cracked walls. Bring a Pickaxe, and shoot far-off monsters with your bow (R)!",
 			"The Nether grows hotter with faster Piglin pursuers and traps! Upgrade your Sword and Armor at the Blacksmith before stepping through the Stage Gate.",
-			"The End holds the final bosses! Keep Slippery Oil ready, top up your hearts and shield, and use Hints or Examples anytime during boss puzzles.",
+			"The End holds the final bosses! Fill your quiver, top up your hearts and shield, and use Hints or Examples anytime during boss puzzles.",
 		]
 		var fallback_tip: String = tips[clampi(camp, 0, tips.size() - 1)]
 		var tip_text: String = str(stall.get("tip", fallback_tip))
@@ -327,7 +328,7 @@ func stall_panel() -> void:
 func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 	if not g.sim:
 		return
-	var count := mini(4, g.sim.runners.size())
+	var count := mini(g.sim.squad, g.sim.runners.size())
 	var cell := (w - 10.0 * (count - 1)) / float(maxi(count, 1))
 	for i in count:
 		var actor = g.sim.runners[i]
@@ -395,7 +396,7 @@ func quiz_prize() -> String:
 		"jailbreak": return "Break Free!"
 		"checkpoint_rally": return "Rally!"
 		"blacksmith": return "Free Forge!"
-		"trader": return "Free Oil!"
+		"trader": return "Free Arrows!"
 		"scout_riddle": return "+25 Gold!"
 	return "%s  +%ds" % [journal.POWERS[journal.power], journal.SECONDS[journal.power]]
 
@@ -429,7 +430,7 @@ func quiz():
 		else:
 			txt(enc.name, 96, 40, 248, 56, 21, CYAN, TITLE)
 		slab(Rect2(1034, 38, 266, 58), NAVY, 16, CYAN, 2)
-		for m_i in mini(4, g.sim.runners.size()):
+		for m_i in mini(g.sim.squad, g.sim.runners.size()):
 			var mate = g.sim.runners[m_i]
 			runner_avatar(1069.0 + m_i * 65.0, 67.0, 46.0, m_i, mate.knocked_out)
 	_question(audible)
@@ -600,7 +601,7 @@ func earned():
 		btn_y += 46
 	if show_adv_tip:
 		var tips: Array[String] = [
-			"Tip: Drop Oil (R) and small zombies slide off you.",
+			"Tip: Press R to shoot monsters from far away.",
 			"Tip: Visit stalls in every safe village camp.",
 			"Tip: Treasure Trails hide extra chests & Run Gold.",
 		]

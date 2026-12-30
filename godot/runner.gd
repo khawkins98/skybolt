@@ -76,7 +76,10 @@ var armor_plates := 0
 var armor_clad := 0.0
 var sword_tier := 0
 var pickaxe_tier := 0
-var oil_charges := 0
+var arrows := 0
+var archer := false
+var say := ""
+var say_left := 0.0
 var oiled := 0.0
 var slow_timer := 0.0
 var slip_timer := 0.0
@@ -181,12 +184,14 @@ func swing_progress() -> float:
 func held_kind() -> String:
 	if swing > 0.0 and not swing_kind.is_empty():
 		return swing_kind
+	if archer:
+		return "bow"
 	if sword_tier > 0 or sword > 0.0:
 		return "sword"
 	return "pickaxe" if pickaxe_tier > 0 or pickaxe > 0.0 else ""
 
 func tool_tier(kind: String) -> int:
-	var tier := sword_tier if kind == "sword" else pickaxe_tier
+	var tier := pickaxe_tier if kind == "pickaxe" else sword_tier
 	return clampi(tier if tier > 0 else armor_tier, 0, 4)
 
 func advance_timers(dt: float) -> void:
@@ -221,4 +226,5 @@ func advance_timers(dt: float) -> void:
 	slow_timer = maxf(0.0, slow_timer - dt)
 	slip_timer = maxf(0.0, slip_timer - dt)
 	hit_flash = maxf(0.0, hit_flash - dt)
+	say_left = maxf(0.0, say_left - dt)
 	ko_timer = ko_timer + dt if knocked_out else 0.0

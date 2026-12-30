@@ -182,10 +182,10 @@ static func render(u):
 			if valid_pip:
 				u.draw_arc(Vector2(px, 225.0), 6.5, 0, TAU, 12, border_col if active_pip else Color("ffffff45"), 1.5)
 		if game.mode == "adventure":
-			var oil_n: int = clampi(int(p.oil_charges), 0, 5)
-			var gear_border: Color = Color("d86bff") if oil_n > 0 else Color("2a569c")
+			var arrows: int = p.arrows
+			var gear_border: Color = u.CYAN if arrows > 0 else u.RED
 			u.slab(Rect2(26, 254, 292, 42), INK, 16, gear_border, 2)
-			u.txt("Sword T%d  •  Pick T%d  •  Oil %d/5 [R]" % [int(p.sword_tier), int(p.pickaxe_tier), oil_n], 34, 254, 276, 42, 16, u.CYAN if oil_n > 0 else u.PALE)
+			u.txt("Sword T%d  •  Pick T%d  •  Arrows %d" % [int(p.sword_tier), int(p.pickaxe_tier), arrows], 34, 254, 276, 42, 17, u.CYAN if arrows > 0 else u.PALE)
 			if float(p.oiled) > 0.0:
 				var oil_mix := 0.5 + 0.5 * sin(game.timer * 10.0)
 				var oil_col: Color = u.CYAN.lerp(Color("e84cff"), oil_mix)
@@ -318,7 +318,7 @@ static func render(u):
 		var spulse := 0.5 + 0.5 * sin(game.timer * 12.0)
 		var scol: Color = u.GOLD.lerp(u.RED, spulse)
 		u.slab(Rect2(420, center_y, 600, 44), Color("4f240aeb").lerp(Color("5c0f1eeb"), spulse * 0.6), 18, scol, 2)
-		u.txt("SLOWED! Drop Oil (R) or stay near squad", 434, center_y, 572, 44, 20, scol)
+		u.txt("GRABBED! Press Shift to break free", 434, center_y, 572, 44, 20, scol)
 		center_y += 52.0
 	if p.knocked_out:
 		u.slab(Rect2(400, center_y, 640, 56), Color("633800eb"), 18, u.GOLD, 3)
@@ -347,7 +347,7 @@ static func render(u):
 	if not game.exploring and game.mode in ["run", "adventure"]:
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
-		for i in range(1, mini(4, m.runners.size())):
+		for i in range(1, mini(m.squad, m.runners.size())):
 			if m.runners[i].knocked_out:
 				jailed_ids.append(i)
 				jailed_list.append(m.runners[i].name)
@@ -413,7 +413,7 @@ static func render(u):
 		var adv_hints := [
 			["Hold Q", "Pin" if game.marked_place >= 0 else "Road", 60, 42],
 			["Click/F", "Swing", 66, 50],
-			["R/RMB", "Oil", 58, 30],
+			["R/RMB", "Bow", 58, 32],
 			["Shift", "Dodge", 52, 50],
 			["Space", "Jump", 58, 46],
 			["V", "Zoom", 24, 46],
@@ -430,8 +430,8 @@ static func render(u):
 			var hcol: Color = u.WHITE
 			if pair[0] == "Hold Q":
 				hcol = u.CYAN
-			elif pair[1] == "Oil":
-				hcol = Color("e87bff") if int(p.oil_charges) > 0 else Color("829bc1")
+			elif pair[1] == "Bow":
+				hcol = u.CYAN if p.arrows > 0 else Color("829bc1")
 			elif pair[1] == "Dodge" and p.cooldown > 0.0:
 				hcol = Color("829bc1")
 			u.txt(pair[1], hx, 733, lw, 44, 16, hcol, u.TITLE, 0)
@@ -538,8 +538,17 @@ static func _in_hud_zone(sp: Vector2, game) -> bool:
 		return true
 	return false
 
+## What a friend is saying, in a white bubble above their head.
+static func _speech(u, at: Vector2, line: String, fade: float) -> void:
+	var width: float = u.TITLE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 28.0
+	var paper := Color(1.0, 1.0, 1.0, 0.95 * fade)
+	u.slab(Rect2(at.x - width * 0.5, at.y - 38.0, width, 32.0), paper, 14)
+	u.draw_colored_polygon(PackedVector2Array([at + Vector2(-8, -7), at + Vector2(8, -7), at + Vector2(0, 5)]), paper)
+	u.txt(line, at.x - width * 0.5, at.y - 38.0, width, 32.0, 18, Color(0.05, 0.12, 0.27, fade), u.TITLE, 1, false)
+
 static func nameplates(u):
 	var game = u.g
+	var speech: Array[Callable] = []
 	for a in game.sim.runners:
 		if a.id==0 or a.knocked_out:
 			continue
@@ -581,15 +590,19 @@ static func nameplates(u):
 			continue
 		var point = a.pos+Vector3.UP*2.7
 		var distance: float = game.sim.player.pos.distance_to(point) if game.mode == "adventure" else game.camera.position.distance_to(point)
-		if distance < 3 or distance > 59.0 or game.camera.is_position_behind(point):
+		var speaking: bool = a.say_left > 0.0
+		if (distance < 3 and not speaking) or distance > 59.0 or game.camera.is_position_behind(point):
 			continue
 		if a.side != 1 and (a.cloak > 0.0 or (a.hidden and distance > 10.0)):
 			continue
-		# Three name tags over one fight hide the monsters, so drop them until it ends.
-		if game.mode == "adventure" and game.sim.runners.any(func(z): return z.zombie and z.flung <= 0.0 and z.flat().distance_to(a.flat()) < 11.0):
+		# Name tags over a fight hide the monsters, so drop them until it ends.
+		if game.mode == "adventure" and not speaking and game.sim.runners.any(func(z): return z.zombie and z.flung <= 0.0 and z.flat().distance_to(a.flat()) < 11.0):
 			continue
 		var screen = game.camera.unproject_position(point)-u.margin
 		if screen.y<175 or screen.y>706 or abs(screen.x-720)>630 or _in_hud_zone(screen, game):
+			continue
+		if speaking:
+			speech.append(_speech.bind(u, screen, a.say, clampf(a.say_left * 5.0, 0.0, 1.0)))
 			continue
 		var x = screen.x-40
 		var y = screen.y-30
@@ -625,6 +638,9 @@ static func nameplates(u):
 				u.draw_circle(Vector2(screen.x, y - 16), 13, Color("664c00eb"))
 				u.draw_arc(Vector2(screen.x, y - 16), 13, 0, TAU, 16, u.GOLD, 2.0)
 				u.txt("?", screen.x - 10, y - 29, 20, 26, 20, u.GOLD)
+	# Friends speak over every bar and name tag.
+	for line in speech:
+		line.call()
 
 static func loot_labels(u) -> void:
 	var game = u.g
@@ -647,7 +663,7 @@ static func item_labels(u) -> void:
 		"aegis": ["BLAST SHIELD", u.CYAN],
 		"magnet": ["TEAM CORE", u.GREEN],
 		"key": ["SKY KEY", u.GOLD],
-		"oil_flask": ["SLIPPERY OIL", Color("d86bff")],
+		"quiver": ["ARROWS", u.CYAN],
 	}
 	var iso: bool = game.mode == "adventure"
 	var eye: Vector3 = game.sim.player.pos if iso else game.camera.global_position
@@ -684,7 +700,7 @@ static func item_labels(u) -> void:
 			u.txt(place.name, point.x - 65, point.y - 16, 155, 32, 17)
 		var npc_specs := {
 			"blacksmith": ["BLACKSMITH", Color("ff9f43")],
-			"trader": ["OIL TRADER", u.CYAN],
+			"trader": ["ARROW TRADER", u.CYAN],
 			"scout": ["VILLAGE SCOUT", u.GREEN],
 		}
 		for npc in game.track.npcs:
@@ -931,7 +947,7 @@ static func minimap(u):
 					if a.held_flag != 0:
 						_draw_mini_flag(u, rp.x + 14.0, rp.y - 10.0, a.held_flag, true)
 		for a in game.sim.runners:
-			if a.side != 1 or a.id == 0:
+			if a.side != 1 or a.id == 0 or a.id >= game.sim.squad:
 				continue
 			var bp := _project_overview(cam, vp_size, inner, a.pos + Vector3.UP * 1.6, a.held_flag != 0)
 			if bp.x > -1000.0:

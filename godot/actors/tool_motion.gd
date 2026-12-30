@@ -12,6 +12,7 @@ const SWORD_TIP := Vector3(0, 1.42, -0.49)
 const PICK_TIP := Vector3(0, 0.86, -0.66)
 
 var pick := false
+var bow := false
 var phase := 1.0
 var wind := 0.0
 var follow := 0.0
@@ -19,7 +20,14 @@ var drive := 0.0
 
 func sample(kind: String, progress: float) -> void:
 	pick = kind == "pickaxe"
+	bow = kind == "bow"
 	phase = progress
+	if bow:
+		# The arrow leaves at once. Snap the bow up, hold the aim and lower it.
+		wind = _raise(phase)
+		follow = 0.0
+		drive = wind
+		return
 	# Lift the pick for longer and let its head settle after the chop.
 	var ready := PICK_LIFT if pick else SWORD_DRAW
 	var release := smoothstep(ready, PICK_END if pick else SWORD_END, phase)
@@ -28,21 +36,34 @@ func sample(kind: String, progress: float) -> void:
 	follow = release * (1.0 - recover)
 	drive = wind + follow
 
+static func _raise(at: float) -> float:
+	return smoothstep(-0.05, 0.10, at) * (1.0 - smoothstep(0.62, 1.0, at))
+
 func chest() -> Vector3:
+	if bow:
+		return Vector3(-0.05, 0.52, 0.0) * wind
 	if pick:
 		return Vector3(0.15 * wind - 0.32 * follow, -0.17 * wind + 0.20 * follow, 0.08 * wind)
 	return Vector3(0.07 * wind - 0.14 * follow, -0.46 * wind + 0.56 * follow, 0.09 * wind - 0.11 * follow)
 
 func shoulder(breath: float) -> Vector3:
 	var guard := Vector3(0.54 + 0.06 * breath, -0.12, 0.22)
+	if bow:
+		return guard.lerp(Vector3(1.52, -0.46, 0.10), wind)
 	var raised := Vector3(2.18, -0.20, 0.50) if pick else Vector3(1.10, -0.78, 0.56)
 	var finish := Vector3(1.34, 0.18, 0.08) if pick else Vector3(1.27, 0.86, -0.12)
 	return guard * (1.0 - drive) + raised * wind + finish * follow
 
 func elbow() -> float:
+	if bow:
+		return lerpf(0.42, 0.04, wind)
 	return 0.42 + (0.50 if pick else 0.26) * wind - 0.32 * follow
 
 func tool_basis(at: float) -> Basis:
+	if bow:
+		# Carried slanted at the side, upright to shoot.
+		var up := _raise(at)
+		return Basis.from_euler(Vector3(lerpf(-0.42, 0.0, up), lerpf(-0.35, 0.0, up), lerpf(-0.55, -0.10, up)))
 	# The authored meshes point up and slightly forward. Rotate the actual
 	# striking tip onto the arc, independently of the elbow and torso.
 	var tip := PICK_TIP if pick else SWORD_TIP
@@ -92,7 +113,7 @@ func draw_trail(trail: MeshInstance3D, hand: Vector3, tint: Color) -> void:
 	var stop := PICK_END if pick else SWORD_END
 	var head := minf(phase, stop)
 	var tail := maxf(start, phase - 0.23)
-	trail.visible = head - tail > 0.01
+	trail.visible = head - tail > 0.01 and not bow
 	if not trail.visible:
 		return
 	var strip := trail.mesh as ImmediateMesh
