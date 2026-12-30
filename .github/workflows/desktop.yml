@@ -19,8 +19,14 @@ jobs:
       - name: Install Linux cross-build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64-posix python3-venv
-          rustup target add x86_64-pc-windows-gnu x86_64-apple-darwin aarch64-apple-darwin
+          sudo apt-get install -y python3-venv
+          rustup target add x86_64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz -o llvm-mingw.tar.xz
+          echo "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be  llvm-mingw.tar.xz" | sha256sum --check
+          mkdir llvm-mingw
+          tar -xf llvm-mingw.tar.xz -C llvm-mingw --strip-components=1
+          echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
           python3 -m venv "$RUNNER_TEMP/cross"
           "$RUNNER_TEMP/cross/bin/pip" install cargo-zigbuild==0.25.1 ziglang==0.15.2
           echo "$RUNNER_TEMP/cross/bin" >> "$GITHUB_PATH"
@@ -53,3 +59,26 @@ jobs:
           path: build/Skybolt-*.zip
           compression-level: 0
           if-no-files-found: error
+
+  smoke:
+    needs: desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: Skybolt-desktop
+          path: build
+      - name: Launch the extracted game with a disposable profile
+        run: python tools/test-package.py

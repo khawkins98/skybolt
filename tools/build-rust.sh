@@ -52,8 +52,15 @@ case "${1:-}" in
       echo "Use Linux x86_64 to cross-build all platforms, or tools/build-native.sh --host for this platform." >&2
       exit 1
     fi
-    cargo build "${args[@]}" --target x86_64-pc-windows-gnu
-    stage "$target_dir/x86_64-pc-windows-gnu/release/skybolt_godot.dll"
+    # The GNU/MSVCRT DLL failed to initialise on Windows before Godot could
+    # register the game classes. Use LLVM-MinGW with the Universal CRT.
+    if ! command -v x86_64-w64-mingw32-clang >/dev/null; then
+      echo "Install the LLVM-MinGW UCRT toolchain from docs/maintenance.md and add its bin directory to PATH." >&2
+      exit 1
+    fi
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang \
+      cargo build "${args[@]}" --target x86_64-pc-windows-gnullvm
+    stage "$target_dir/x86_64-pc-windows-gnullvm/release/skybolt_godot.dll"
     build_macos
     ;;
   --macos) build_macos; exit ;;
@@ -64,5 +71,5 @@ case "$host" in
   aarch64-apple-darwin|x86_64-apple-darwin) library=libskybolt_godot.dylib ;;
   *) echo "Unsupported Skybolt host: $host" >&2; exit 1 ;;
 esac
-cargo build "${args[@]}"
-stage "$target_dir/release/$library"
+cargo build "${args[@]}" --target "$host"
+stage "$target_dir/$host/release/$library"
