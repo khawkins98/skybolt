@@ -132,6 +132,7 @@ impl Brook {
 struct District {
     start_z: f64,
     camp: Option<usize>,
+    stage: usize,
     wet: bool,
     side: f64,
     phase: f64,
@@ -187,10 +188,16 @@ impl Terrain {
             return Err("Camps and brooks must match the elevation profile");
         }
         let mut districts = Vec::with_capacity(course.districts);
+        let mut stage = 0;
         for (i, &water) in wet.iter().enumerate() {
+            let camp = camps.iter().position(|&id| id as usize == i);
+            if let Some(index) = camp {
+                stage = index;
+            }
             let mut district = District {
                 start_z: -(i as f64) * spacing,
-                camp: camps.iter().position(|&id| id as usize == i),
+                camp,
+                stage,
                 wet: water != 0,
                 side: if (variant & 1) == (i as i64 & 1) {
                     1.0
@@ -268,6 +275,30 @@ impl Terrain {
             }
             Shape::Valley { course, .. } | Shape::Race { course, .. } => course.zone(z),
         }
+    }
+
+    /// Adventure changes enemies at camps, even if districts move between stages.
+    /// The race introduces stronger zombies before the giant changes appearance.
+    pub fn tier(&self, z: f64) -> i32 {
+        let zone = self.zone_index(z);
+        match &self.0 {
+            Shape::Valley { districts, .. } => match districts[zone].stage {
+                0 => 0,
+                1 => 2,
+                _ => 3,
+            },
+            Shape::Race { .. } => match zone {
+                0..=3 => 0,
+                4..=8 => 1,
+                9..=13 => 2,
+                _ => 3,
+            },
+            Shape::Islands { .. } => 0,
+        }
+    }
+
+    pub fn era(&self, z: f64) -> i32 {
+        (self.tier(z) - 1).max(0)
     }
 
     pub fn height_at(&self, x: f64, z: f64) -> f64 {
@@ -451,6 +482,25 @@ mod tests {
         assert_eq!(map.height_at(20.0, -197.99), VOID);
         assert_eq!(map.height_at(0.0, -415.0), 0.0);
         assert_eq!(map.height_at(0.0, -415.1), VOID);
+    }
+
+    #[test]
+    fn adventure_dimensions_follow_the_authored_camps() {
+        for (camps, start, end) in [([0, 3, 6], -600., -1200.), ([0, 4, 7], -800., -1400.)] {
+            let map = Terrain::valley(&[0.; 51], 200., 128., 1, &camps, &[0; 10], water()).unwrap();
+            let positions = [start + 0.1, start, end + 0.1, end, -1900.];
+            assert_eq!(positions.map(|z| map.era(z)), [0, 1, 1, 2, 2]);
+            assert_eq!(positions.map(|z| map.tier(z)), [0, 2, 2, 3, 3]);
+        }
+    }
+
+    #[test]
+    fn race_dimensions_change_on_the_right_district() {
+        let map = Terrain::race(&[0.; 91], 200.).unwrap();
+        assert_eq!(
+            [3, 4, 8, 9, 13, 14].map(|d| map.tier(-200. * f64::from(d))),
+            [0, 1, 1, 2, 2, 3]
+        );
     }
 
     #[test]

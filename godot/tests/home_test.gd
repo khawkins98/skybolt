@@ -11,6 +11,10 @@ const STEP := 1.0 / 60.0
 var checks := 0
 var errors := 0
 
+class BosslessMatch extends Match:
+	func has_bosses() -> bool:
+		return false
+
 func _init() -> void:
 	for seed_id in [1, 1248]:
 		var track := Track.new("adventure", seed_id)
@@ -27,6 +31,7 @@ func _init() -> void:
 		_district_choices(sim)
 		_pin_trips(track)
 		_skipped_warden(track)
+		_bossless_finish(track)
 		_free_roam_finish(track)
 	print("Skybolt home: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
@@ -121,7 +126,7 @@ func _skipped_warden(track: Track) -> void:
 	sim.runners.resize(1)
 	var guide := Guide.new()
 	sim.teleport(46.0, -1792.0)
-	var goal := Guide.objective(track, sim.player.pos, sim.defeated_bosses)
+	var goal := Guide.objective(sim)
 	check(goal.name == "Deep Warden" and goal.target.z == -1590.0, "Objective points back to the skipped boss")
 	for tick in 1800:
 		sim.tick(STEP, guide.follow_road(sim), false, false)
@@ -132,6 +137,26 @@ func _skipped_warden(track: Track) -> void:
 	sim.teleport(0.0, -1730.0)
 	guide.cancel()
 	check(guide.follow_road(sim).y < 0.0, "Free roam ignores unfinished bosses")
+
+func _bossless_finish(track: Track) -> void:
+	var sim := BosslessMatch.new(track, true)
+	sim.runners.resize(1)
+	var guide := Guide.new()
+	var gate := track.gate_z(track.warden_gate())
+	sim.teleport(0.0, gate + 30.0)
+	check(Guide.objective(sim).target.z == gate, "With no Warden the arrow points at the gate")
+	var target := Vector2(0, gate - 30.0)
+	var path := Guide.HomePath.find(sim, target, true)
+	check(not path.is_empty() and path == Guide.HomePath.find(sim, target, false),
+			"Side trips need no detour around an empty gate")
+	sim.teleport(0.0, -track.course_length() + 50.0)
+	var goal := Guide.objective(sim)
+	check(goal.name == "Finish" and goal.target.z == -track.course_length(), "With no Dragon the arrow points at the finish")
+	for tick in 360:
+		sim.tick(STEP, guide.follow_road(sim), false, false)
+		if sim.done or _interrupted(sim):
+			break
+	check(sim.done and sim.active_encounter.is_empty(), "Hold Q crosses the finish without turning back to an absent Warden")
 
 func _free_roam_finish(track: Track) -> void:
 	var sim := Match.new(track, false)

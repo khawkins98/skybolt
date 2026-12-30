@@ -74,15 +74,13 @@ impl SkyboltTerrain {
         Self::build(build())
     }
 
+    /// The caller adds the visible platform only after collision accepts it.
     #[func]
-    fn add_platform(&mut self, x: f64, y: f64, z: f64, width: f64, depth: f64) {
+    fn add_platform(&mut self, x: f64, y: f64, z: f64, width: f64, depth: f64) -> bool {
         let Some(course) = Rc::get_mut(&mut self.terrain) else {
-            godot_error!("Add sky platforms before sharing the course with a match");
-            return;
+            return false;
         };
-        if let Err(message) = course.add_platform(x, y, z, width, depth) {
-            godot_error!("{message}");
-        }
+        course.add_platform(x, y, z, width, depth).is_ok()
     }
 
     #[func]
@@ -98,6 +96,16 @@ impl SkyboltTerrain {
     #[func]
     fn zone_index(&self, z: f64) -> i64 {
         self.terrain.zone_index(z) as i64
+    }
+
+    #[func]
+    fn tier(&self, z: f64) -> i32 {
+        self.terrain.tier(z)
+    }
+
+    #[func]
+    fn era(&self, z: f64) -> i32 {
+        self.terrain.era(z)
     }
 
     #[func]

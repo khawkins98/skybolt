@@ -12,6 +12,7 @@ var errors := 0
 func _init() -> void:
 	var track := Track.new("flag", 1248)
 	_placement(track)
+	_live_edit(Track.new("flag", 1248))
 	_combat(track)
 	_corner_shots(track)
 	_roof(track)
@@ -60,6 +61,18 @@ func _placement(t: Track) -> void:
 	m.cover.advance(t, Cover.DURATION)
 	m._flags(STEP)
 	check(m.flag_world_pos(-1) == t.ground(0, 4), "A dropped flag lands safely when its block expires")
+
+func _live_edit(t: Track) -> void:
+	var m := Match.new(t)
+	m.player.reset_to(t.ground(0, 4.0 + Cover.REACH))
+	check(m.cover.place(m, Vector2.UP), "Build cover before editing the same cell")
+	t._block(4, 4, 1, 1, 4, "wall")
+	var wall: Dictionary = t.blocks.back()
+	check(wall in m.blocks_at(4, 4) and not m._can_enter(m.player, 4, 4), "Camera and movement see the new wall")
+	check(wall in m.cover.around(t, 4), "Placement checks see the new wall")
+	check(not m._can_enter(m.player, 0, 4), "Adding a wall leaves existing cover in place")
+	m.cover.advance(t, Cover.DURATION)
+	check(m._can_enter(m.player, 0, 4) and not m._can_enter(m.player, 4, 4), "Only temporary cover expires")
 
 func _combat(t: Track) -> void:
 	var m := Match.new(t)

@@ -77,16 +77,6 @@ impl SkyboltRules {
     }
 
     #[func]
-    fn tier(&self, district: u32) -> i32 {
-        self.scenario.mode().tier(district as usize)
-    }
-
-    #[func]
-    fn era(&self, district: u32) -> i32 {
-        self.scenario.mode().era(district as usize)
-    }
-
-    #[func]
     fn course(
         &self,
         spacing: f64,
@@ -94,10 +84,12 @@ impl SkyboltRules {
         finish: i32,
         barriers: PackedInt32Array,
         trigger: Vector4,
+        has_bosses: bool,
     ) -> Gd<SkyboltCourse> {
         Gd::from_object(SkyboltCourse {
             course: Course {
                 mode: self.scenario.mode(),
+                has_bosses,
                 spacing,
                 warden,
                 finish,

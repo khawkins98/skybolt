@@ -122,10 +122,11 @@ func _init(course: Track, rookie: bool = true, selection: SkyboltRules = null) -
 	spec = Mode.of(mode)
 	_rules = selection if selection else SkyboltRules.choose(mode, false)
 	assert(_rules != null and _rules.mode() == mode)
-	if spec.has_bosses:
+	boss_rush = _rules.boss_rush()
+	if mode in ["run", "adventure"]:
 		var trigger := Vector4(Track.WARDEN_FRONT, Track.WARDEN_BACK, Track.DRAGON_FRONT, Track.BOSS_HALF_WIDTH)
 		_course = _rules.course(track.checkpoint_spacing, track.warden_gate(), track.finish_gate(),
-			PackedInt32Array(Track.BARRIER_GATES), trigger)
+			PackedInt32Array(Track.BARRIER_GATES), trigger, has_bosses())
 	easy = rookie
 	_spatial = track.create_spatial(smashed_blocks, BODY_RADIUS)
 	# Multiple replays may share the same procedural geometry, never pickup state.
@@ -137,6 +138,7 @@ func _init(course: Track, rookie: bool = true, selection: SkyboltRules = null) -
 	if mode == "flag":
 		cover = FieldCover.new()
 		cover.layout_changed.connect(_spatial.set_cover)
+		track.block_added.connect(_on_track_block_added)
 		player.max_hp = LIVES
 		player.hp = LIVES
 		for i in range(1, runners.size()):
@@ -196,7 +198,8 @@ func _spawn_team() -> void:
 		actor.heading = PI if entry.faces_back else 0.0
 		actor.zombie = entry.zombie
 		actor.giant = entry.giant
-		actor.creeper = entry.creeper
+		actor.starts_as_creeper = entry.creeper
+		actor.creeper = actor.starts_as_creeper
 		if actor.creeper:
 			actor.name = "Creeper"
 		actor.spawn = track.ground(entry.start.x, entry.start.y)
@@ -207,14 +210,18 @@ func _spawn_team() -> void:
 		actor.reset_to(actor.spawn)
 		runners.append(actor)
 
+func has_bosses() -> bool:
+	return boss_rush or spec.has_bosses
+
 func giant_zombie() -> Runner:
-	if runners.size() > 8 and runners[8].giant:
-		return runners[8]
+	for actor in runners:
+		if actor.giant:
+			return actor
 	return null
 
 func giant_era(z_pos: float = NAN) -> int:
 	var z_val := player.pos.z if is_nan(z_pos) else z_pos
-	return _rules.era(track.zone_index(z_val))
+	return track.giant_era(z_val)
 
 ## How far the camera has turned to show the giant, from 0 to 1.
 func giant_turn() -> float:
@@ -231,7 +238,7 @@ func _adv_camp_north(z: float) -> float:
 	return -float(track.zone_index(z) + 1) * track.checkpoint_spacing
 
 func _adv_act_exit_z(z: float) -> float:
-	return -float(giant_era(z) * 3 + 1) * track.checkpoint_spacing
+	return track.gate_z(Track.CAMP_ZONES[giant_era(z)] + 1)
 
 ## Loose one arrow for the player. The nearest monster close to the aim is the
 ## mark, so a rough click still counts.
@@ -749,6 +756,10 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 		fire = false
 		dt -= step
 
+func _on_track_block_added(_block: Dictionary) -> void:
+	if not cover.blocks.is_empty():
+		cover.refresh_index(track)
+
 func _advance_arena(step: float) -> void:
 	if not cover.blocks.is_empty():
 		cover.advance(track, step)
@@ -823,7 +834,7 @@ func _step_adventure(step: float) -> void:
 	_race()
 
 func zone_tier(z: float) -> int:
-	return _rules.tier(track.zone_index(z))
+	return track.monster_tier(z)
 
 func _standing_mates() -> Array[Runner]:
 	var out: Array[Runner] = []
@@ -887,7 +898,7 @@ func _near_encounter_gate(z: float) -> bool:
 		for gate in Track.BARRIER_GATES:
 			if absf(z - track.gate_z(gate)) < 22.0:
 				return true
-	return absf(z - track.gate_z(track.warden_gate())) < 22.0 or absf(z - track.gate_z(track.finish_gate())) < 22.0
+	return has_bosses() and (absf(z - track.gate_z(track.warden_gate())) < 22.0 or absf(z - track.gate_z(track.finish_gate())) < 22.0)
 
 func _spawn_flank_zombie(a: Runner) -> void:
 	_place_flank_zombie(a)
@@ -2295,7 +2306,8 @@ func _zombie_pace(a: Runner) -> float:
 	return base + (a.id - 5.5) * 0.25
 
 func _next_locked_gate_z() -> float:
-	var nearest := track.gate_z(track.finish_gate() if defeated_bosses.has("warden") else track.warden_gate())
+	var warden_locked: bool = has_bosses() and not defeated_bosses.has("warden")
+	var nearest := track.gate_z(track.warden_gate() if warden_locked else track.finish_gate())
 	if mode == "run":
 		for gate in Track.BARRIER_GATES:
 			if not unlocked_gates.has(gate):
@@ -2582,9 +2594,7 @@ func encounter_correct() -> Dictionary:
 					run_gold += 40
 				upgrade_armor()
 			elif boss == "dragon":
-				done = true
-				if race != null and not boss_rush:
-					res.bonus_coins += race.finish(self)
+				res.bonus_coins += _finish_course()
 		"rescue":
 			res.bonus_coins = 5
 			_revive_all_mates()
@@ -2628,6 +2638,14 @@ func encounter_wrong() -> String:
 			return runners[i].name
 	return ""
 
+## A boss quiz grants its bonus through the classroom. Crossing the line
+## without a boss pays the same placement prize directly to the player.
+func _finish_course() -> int:
+	if done:
+		return 0
+	done = true
+	return race.finish(self) if race != null and not boss_rush else 0
+
 func _race() -> void:
 	var era := giant_era()
 	if mode == "adventure":
@@ -2661,7 +2679,7 @@ func _race() -> void:
 		return
 	match event.kind:
 		"finish":
-			done = true
+			coins += _finish_course()
 		"checkpoint":
 			checkpoint = event.gate
 			var news := "Gate %d of %d!" % [checkpoint, track.finish_gate() - 1]

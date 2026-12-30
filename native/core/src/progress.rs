@@ -22,6 +22,7 @@ pub enum Event {
 
 pub struct Course {
     pub mode: Mode,
+    pub has_bosses: bool,
     pub spacing: f64,
     pub warden: i32,
     pub finish: i32,
@@ -63,7 +64,7 @@ impl Course {
         };
         // Adventure allows walking past the gate and approaching from behind.
         let in_lane = !adventure || p.x.abs() <= self.half_width;
-        if in_lane {
+        if self.has_bosses && in_lane {
             let centre = gate_z(self.warden);
             let back = centre - self.warden_back;
             let front = centre + self.warden_front;
@@ -92,10 +93,11 @@ impl Course {
             return None;
         }
         if p.z <= gate_z(self.finish) {
-            return (!adventure || (p.dragon_down && in_lane)).then_some(Event::Finish);
+            return (!adventure || (in_lane && (!self.has_bosses || p.dragon_down)))
+                .then_some(Event::Finish);
         }
         let mut gate = (-p.z / self.spacing).floor() as i32;
-        if adventure {
+        if adventure && self.has_bosses {
             gate = gate.min(self.warden - i32::from(!p.warden_down));
         }
         (gate > p.checkpoint).then_some(Event::Checkpoint(gate))
@@ -108,6 +110,7 @@ mod tests {
     fn course(mode: Mode) -> Course {
         Course {
             mode,
+            has_bosses: true,
             spacing: 200.,
             warden: 8,
             finish: 9,
@@ -126,6 +129,28 @@ mod tests {
             checkpoint: 7,
             warden_down: false,
             dragon_down: false,
+        }
+    }
+
+    #[test]
+    fn no_bosses_still_allows_barriers_checkpoints_and_finish() {
+        for mode in [Mode::Run, Mode::Adventure] {
+            let mut race = course(mode);
+            race.has_bosses = false;
+            if mode == Mode::Run {
+                assert!(matches!(
+                    race.advance(player(-800.), |_| false),
+                    Some(Event::Stop {
+                        encounter: Encounter::Barrier,
+                        ..
+                    })
+                ));
+            }
+            assert_eq!(
+                race.advance(player(-1601.), |_| true),
+                Some(Event::Checkpoint(8))
+            );
+            assert_eq!(race.advance(player(-1801.), |_| true), Some(Event::Finish));
         }
     }
 

@@ -40,6 +40,8 @@ func _shared_map(track: Track) -> WeakRef:
 	check(first._has_los(origin, end, ground + 5, ground + 4), "The wall leaves an opening above")
 
 	first.smashed_blocks[id] = true
+	var replay := Match.new(track)
+	check(not replay._can_enter(replay.player, 0, -8), "A fresh replay sees the new wall even after mining it")
 	check(first._can_enter(first.player, 0, -8) and first._has_los(origin, end), "Mining opens both movement and aim")
 	check(not second._has_los(origin, end), "Another match still has its own wall")
 	first.smashed_blocks.clear()

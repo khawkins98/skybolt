@@ -1,5 +1,59 @@
 extends RefCounted
 
+const CHECKPOINT_SPACING := 200.0
+
+## Adventure follows this order. Each "overworld" slot draws a different
+## seeded theme. A camp has a scout tip. Dungeons place two supplies along
+## the safe road, one on the trail and one in the Treasure Wing.
+## Landmarks are in grove, hamlet, ruins, lookout order.
+const ADVENTURE_ZONES := [
+	{
+		"kind": "village", "name": "Oakhearth Village",
+		"scout_tip": "Try Willow Woods or Honey Lane! Press M, pick a star and hold Q to walk there. You can also wander off the paths with WASD.",
+		"landmarks": ["Willow Woods", "Honey Lane", "Moss Garden", "Windmill Hill"],
+	},
+	{
+		"kind": "overworld",
+		"supplies": ["quiver", "aegis", "quiver", "turbo"],
+		"landmarks": ["Foxglove Wood", "Brookside", "Lost Chapel", "Pine Watch"],
+	},
+	{
+		"kind": "overworld",
+		"supplies": ["turbo", "forge", "forge", "key"],
+		"landmarks": ["Fern Hollow", "Acorn Row", "Ivy Court", "High Beacon"],
+	},
+	{
+		"kind": "nether", "name": "Emberwatch Camp",
+		"scout_tip": "Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
+		"landmarks": ["Cinder Grove", "Coalbend", "Red Kilns", "Ember Peak"],
+	},
+	{
+		"kind": "nether", "name": "Crimson Wastes",
+		"supplies": ["aegis", "key", "quiver", "forge"],
+		"landmarks": ["Lantern Woods", "Copper Row", "Old Foundry", "Fire Watch"],
+	},
+	{
+		"kind": "nether", "name": "Blaze Fortress",
+		"supplies": ["forge", "turbo", "turbo", "aegis"],
+		"landmarks": ["Ashwood", "Forge Lane", "Sunken Hall", "Flame Spire"],
+	},
+	{
+		"kind": "end", "name": "Starlight Sanctuary",
+		"scout_tip": "Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
+		"landmarks": ["Moonlit Grove", "Star Market", "Echo Court", "Sky Watch"],
+	},
+	{
+		"kind": "end", "name": "Obsidian Spires",
+		"supplies": ["quiver", "aegis", "forge", "key"],
+		"landmarks": ["Violet Wood", "Opal Lane", "Broken Arch", "North Star"],
+	},
+	{
+		"kind": "end", "name": "Dragon's Roost",
+		"supplies": ["key", "quiver", "quiver", "turbo"],
+		"landmarks": ["Dusk Grove", "Last Haven", "Dragon Court", "Dawn Beacon"],
+	},
+]
+
 ## Explicit configuration for each playable game mode. Unknown mode IDs fail
 ## loudly instead of silently falling through into another mode's rules.
 const SPECS := {
@@ -61,7 +115,7 @@ const SPECS := {
 		"id": "adventure",
 		"title": "Adventure Mode",
 		"subtitle": "Explore • Fight • Bosses",
-		"explore_subtitle": "Explore  •  1.8 km quest",
+		"explore_subtitle": "Explore  •  %.1f km quest" % (len(ADVENTURE_ZONES) * CHECKPOINT_SPACING / 1000.0),
 		"map_caption": "Explore the valley",
 		"controls_goal": "Roam with WASD. Press M and pick a star, then hold Q to walk there. With no pin, Q takes you back to the road. Aim and click to fight or break walls, or right-click to shoot. Solve puzzles to heal and beat bosses!",
 		"controls_pairs": [
@@ -73,7 +127,7 @@ const SPECS := {
 			["Esc", "Pause or close"],
 		],
 		"intro_hint": "Click to swing   •   Right-click to shoot",
-		"districts": 9,
+		"districts": len(ADVENTURE_ZONES),
 		"player_pace": 12.8,
 		"has_flags": false,
 		"has_rear_view": false,

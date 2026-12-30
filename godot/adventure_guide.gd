@@ -31,7 +31,7 @@ func follow_road(sim: Match, marked_place: int = -1) -> Vector2:
 
 	var pos := sim.player.pos
 	var zone := track.zone_index(pos.z)
-	var missed_warden := not sim.explore and zone >= track.warden_gate() and not sim.defeated_bosses.has("warden")
+	var missed_warden := not sim.explore and sim.has_bosses() and zone >= track.warden_gate() and not sim.defeated_bosses.has("warden")
 	if absf(pos.x) <= 5.0:
 		if not _path.is_empty():
 			cancel()
@@ -82,22 +82,26 @@ static func road_direction(track: Track, pos: Vector3) -> Vector2:
 	var next_x := track.adventure_road_x(pos.z - LOOK_AHEAD)
 	return Vector2(next_x - pos.x, -LOOK_AHEAD).normalized()
 
-static func objective(track: Track, pos: Vector3, defeated: Dictionary, marked_place: int = -1) -> Dictionary:
+static func objective(sim: Match, marked_place: int = -1) -> Dictionary:
+	var track := sim.track
 	if marked_place >= 0 and marked_place < track.places.size():
 		var pin: Dictionary = track.places[marked_place]
 		return {"name": pin.name, "target": pin.pos}
+	var pos := sim.player.pos
+	var bosses := not sim.explore and sim.has_bosses()
 	var zone := track.zone_index(pos.z)
 	var gate := zone + 1
 	var destination := track.gate_z(gate)
 	var name := "Gate %d" % gate
 	if zone in Track.CAMP_ZONES:
 		name = track.zones[gate].name
-	elif gate >= track.warden_gate() and not defeated.has("warden"):
+	elif bosses and gate >= track.warden_gate() and not sim.defeated_bosses.has("warden"):
 		name = "Deep Warden"
 		destination = track.gate_z(track.warden_gate()) + Track.WARDEN_FRONT
 	elif gate == track.finish_gate():
-		name = "Finish" if defeated.has("dragon") else "Ender Dragon"
-		if not defeated.has("dragon"):
+		name = "Finish"
+		if bosses and not sim.defeated_bosses.has("dragon"):
+			name = "Ender Dragon"
 			destination += Track.DRAGON_FRONT
 	elif gate in Track.CAMP_ZONES:
 		name = track.zones[gate].name

@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Exercise the same handlers as the live menu, with a scratch profile.
 const Journal = preload("res://journal.gd")
+const Match = preload("res://match.gd")
 const Mode = preload("res://mode.gd")
 var errors := 0
 var checks := 0
@@ -953,11 +954,15 @@ func _adventure_controls() -> void:
 	var initial_height: float = app.camera.position.y
 	var start: Vector3 = player.pos
 	var guide = app.Guide
-	var village: Dictionary = guide.objective(app.track, start, {})
+	var village: Dictionary = guide.objective(app.sim)
 	check(village.name == app.track.zones[1].name and guide.screen_angle(app.camera, start, village.target) > 0.3, "The village road points up and right in isometric view")
 	check(guide.detour(app.sim).name == "Village Scout", "First stop leads to the scout")
-	check(guide.objective(app.track, Vector3(0, 0, -1545), {}).name == "Deep Warden", "Warden objective stays visible in the last stretch")
-	check(guide.objective(app.track, Vector3(0, 0, -1660), {"warden": true}).name == "Ender Dragon", "Dragon objective follows the Warden")
+	var preview := Match.new(app.track)
+	preview.player.pos.z = -1545
+	check(guide.objective(preview).name == "Deep Warden", "Warden objective stays visible in the last stretch")
+	preview.player.pos.z = -1660
+	preview.defeated_bosses.warden = true
+	check(guide.objective(preview).name == "Ender Dragon", "Dragon objective follows the Warden")
 	key(KEY_Q)
 	for frame in 15:
 		app.advance(1.0 / 30.0)
@@ -1043,7 +1048,7 @@ func _visit_village() -> void:
 	click.pressed = true
 	app._input(click)
 	check(app.state == "play" and app.marked_place == 0, "Clicking Willow Woods pins its star and resumes")
-	var pin: Dictionary = app.Guide.objective(app.track, app.sim.player.pos, {}, app.marked_place)
+	var pin: Dictionary = app.Guide.objective(app.sim, app.marked_place)
 	check(pin.name == "Willow Woods" and pin.target == app.track.places[0].pos, "The main arrow follows the chosen map pin")
 	key(KEY_Q)
 	for frame in 200:
