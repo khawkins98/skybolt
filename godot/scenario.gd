@@ -2,30 +2,31 @@ extends RefCounted
 
 ## One selection for one launch. Play again starts a fresh instance.
 ## A variant can reuse a mode's course and rules without becoming a new mode.
-const Mode = preload("mode.gd")
 const Track = preload("track.gd")
 const Match = preload("match.gd")
 const BOSS_BATTLE := "boss_battle"
 
 var id: String
+var rules: SkyboltRules
+var mode: String
 var free_roam: bool
-var boss_rush: bool:
-	get: return id == BOSS_BATTLE
-var mode: String:
-	get: return "run" if boss_rush else id
+var boss_rush: bool
 
 func _init(selection: String, roam: bool) -> void:
 	id = selection
-	free_roam = roam and not boss_rush
+	rules = SkyboltRules.choose(id, roam)
+	if rules:
+		mode = rules.mode()
+		free_roam = rules.free_roam()
+		boss_rush = rules.boss_rush()
 
 func start(course: Track, rookie: bool) -> Match:
 	assert(course.mode == mode)
-	var sim := Match.new(course, rookie)
+	var sim := Match.new(course, rookie, rules)
 	if free_roam:
 		sim.explore = true
 		sim.runners.resize(1)
 	elif boss_rush:
-		sim.boss_rush = true
 		sim.player.armor_tier = 3
 		sim.player.armor_plates = 3
 		for gate in Track.BARRIER_GATES:
@@ -48,26 +49,6 @@ func _stage_boss(sim: Match, gate: int, approach: float, clearance: float) -> vo
 		sim.runners[i].reset_to(sim.track.safe_point(start_z + 4.0 + i))
 	sim.push_zombies_back(clearance)
 
-## The bare world number and adv_ prefix are existing save keys.
-func record_key(route: int) -> String:
-	var format: String = Mode.of(mode).record_format
-	if free_roam or boss_rush or format.is_empty():
-		return ""
-	return format % route
-
-class Result:
-	var coins := 0
-	var tokens := 0
-	var record_key := ""
-
-## Compute the payout without writing to the player's profile.
-func score(sim: Match) -> Result:
-	var result := Result.new()
-	result.coins = sim.coins + 2 * sim.tags + 5 * sim.player.score
-	if not free_roam:
-		result.coins += 10
-		result.tokens = sim.spec.round_tokens
-		result.record_key = record_key(sim.track.variant)
-		if not boss_rush and sim.caught == 0:
-			result.coins += sim.spec.uncaught_bonus
-	return result
+## Persistence belongs to the controller, including applying the result only once.
+func score(sim: Match) -> Dictionary:
+	return rules.score(sim.track.variant, sim.coins, sim.tags, sim.player.score, sim.caught)

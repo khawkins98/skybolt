@@ -1,6 +1,8 @@
 extends RefCounted
 
 ## Metres, with up along y. The renderer and simulation consume the same geometry.
+signal block_added(block: Dictionary)
+
 const Mode = preload("mode.gd")
 const VOID := -100.0
 const BIN_SIZE := 8.0
@@ -17,7 +19,6 @@ const WARDEN_BACK := 15.0
 const DRAGON_FRONT := 12.0
 const BOSS_HALF_WIDTH := 12.0
 const CHEST_LOOT := ["arrows", "sword", "pickaxe", "forge", "heart", "gold"]
-const CAMP_ZONES := [0, 3, 6]
 const Country = preload("adventure_country.gd")
 const ROAM_HALF_WIDTH := 128.0
 const SITE_RADIUS := 4.0
@@ -48,12 +49,14 @@ const THEMES := {
 	"end": ["Void Crossing", "Chorus Reach", "Obsidian Spires", "Dragon's Roost"]
 }
 
+static var CAMP_ZONES := _camp_zones()
+
 var base_z := 260.0
 var flag_z := 236.0
 var respawn_z := 266.0
-var race_length := 3600.0
-var adventure_length := 1800.0
-var checkpoint_spacing := 200.0
+var checkpoint_spacing := Mode.CHECKPOINT_SPACING
+var race_length: float = checkpoint_spacing * Mode.of("run").districts
+var adventure_length: float = checkpoint_spacing * Mode.ADVENTURE_ZONES.size()
 var mode: String
 var variant: int
 var zones: Array[Dictionary] = []
@@ -73,7 +76,9 @@ var trails: Array[Dictionary] = []
 var npcs: Array[Dictionary] = []
 var oil_puddles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
-var _elevations := PackedFloat32Array()
+var _terrain: SkyboltTerrain
+var _seed_solids: SkyboltLayout
+var _seed_radius := 0.0
 var _bins: Dictionary = {}
 var _collision_cells: Dictionary[Vector2i, Array] = {}
 var _oil_bins: Dictionary = {}
@@ -85,100 +90,84 @@ var _sky_bins: Dictionary = {}
 var _chest_bins: Dictionary = {}
 var _npc_bins: Dictionary = {}
 
+static func _camp_zones() -> Array[int]:
+	var camps: Array[int] = []
+	for i in Mode.ADVENTURE_ZONES.size():
+		if Mode.ADVENTURE_ZONES[i].has("scout_tip"):
+			camps.append(i)
+	camps.make_read_only()
+	return camps
+
 func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
 	variant = layout
 	_rng.seed = layout
-	_zones()
 	match mode:
 		"flag":
+			_flag_zones()
 			_build_islands()
 		"run":
+			_race_zones()
 			_build_race()
 		"adventure":
+			_adventure_zones()
 			_build_adventure()
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 
-func _start_z() -> float:
-	match mode:
-		"flag":
-			return base_z
-		"run", "adventure":
-			return 0.0
-		_:
-			push_error("Unknown Skybolt mode: " + mode)
-			return base_z
+func _flag_zones() -> void:
+	var bag := OVERWORLD_THEMES.duplicate()
+	bag.erase("castle")
+	# Keep both draws in order so shared world numbers reproduce the same islands.
+	bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0, 2)])
+	var count: int = Mode.of(mode).districts
+	for i in range(count):
+		var kind := "castle"
+		if i > 0 and i < count - 1:
+			kind = bag.pop_at(_rng.randi_range(0, bag.size() - 1))
+		var visit := 1 if i == count - 1 else 0
+		var z := float(1 - i) * FLAG_SPACING
+		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
 
-func _zones() -> void:
+func _race_zones() -> void:
 	var bag: Array = []
 	var visits := {}
 	var count: int = Mode.of(mode).districts
-	var start_z := _start_z()
-	if mode == "adventure":
-		var ow_bag := OVERWORLD_THEMES.duplicate()
-		ow_bag.erase("village")
-		zones.append({"name": "Oakhearth Village", "kind": "village", "z": start_z - 100.0, "camp": 0})
-		for i in [1, 2]:
-			var pick := _rng.randi_range(0, ow_bag.size() - 1)
-			var ow_kind: String = ow_bag.pop_at(pick)
-			zones.append({"name": THEMES[ow_kind][0], "kind": ow_kind, "z": start_z - 100.0 - i * checkpoint_spacing})
-		zones.append({"name": "Emberwatch Camp", "kind": "nether", "z": start_z - 100.0 - 3 * checkpoint_spacing, "camp": 1})
-		zones.append({"name": "Crimson Wastes", "kind": "nether", "z": start_z - 100.0 - 4 * checkpoint_spacing})
-		zones.append({"name": "Blaze Fortress", "kind": "nether", "z": start_z - 100.0 - 5 * checkpoint_spacing})
-		zones.append({"name": "Starlight Sanctuary", "kind": "end", "z": start_z - 100.0 - 6 * checkpoint_spacing, "camp": 2})
-		zones.append({"name": "Obsidian Spires", "kind": "end", "z": start_z - 100.0 - 7 * checkpoint_spacing})
-		zones.append({"name": "Dragon's Roost", "kind": "end", "z": start_z - 100.0 - 8 * checkpoint_spacing})
-		return
-	if mode == "run":
-		for i in range(count):
-			var z := start_z - 100.0 - i * checkpoint_spacing
-			var kind: String
-			if i < 9:
-				if bag.is_empty():
-					bag = OVERWORLD_THEMES.duplicate()
-				var choice := _rng.randi_range(0, bag.size() - 1)
-				if not zones.is_empty() and zones.back().kind == bag[choice]:
-					choice = (choice + 1) % bag.size()
-				kind = bag.pop_at(choice)
-			elif i < 14:
-				kind = "nether"
-			else:
-				kind = "end"
-			var visit := int(visits.get(kind, 0))
-			visits[kind] = visit + 1
-			zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
-		return
 	for i in range(count):
-		var z := float(1 - i) * FLAG_SPACING if mode == "flag" else (start_z - 100.0 - i * checkpoint_spacing)
+		var z := -100.0 - i * checkpoint_spacing
 		var kind: String
-		if mode == "flag" and (i == 0 or i == count - 1):
-			kind = "castle"
-		else:
+		if i < 9:
 			if bag.is_empty():
 				bag = OVERWORLD_THEMES.duplicate()
-				match mode:
-					"flag":
-						bag.erase("castle")
-						# Keep every core destination. Two additional biomes vary by seed.
-						bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0,2)])
-					"run":
-						pass
-					_:
-						push_error("Unknown Skybolt mode: " + mode)
-			var choice := _rng.randi_range(0, bag.size()-1)
+			var choice := _rng.randi_range(0, bag.size() - 1)
 			if not zones.is_empty() and zones.back().kind == bag[choice]:
-				choice = (choice+1) % bag.size()
+				choice = (choice + 1) % bag.size()
 			kind = bag.pop_at(choice)
+		elif i < 14:
+			kind = "nether"
+		else:
+			kind = "end"
 		var visit := int(visits.get(kind, 0))
 		visits[kind] = visit + 1
 		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
 
+func _adventure_zones() -> void:
+	var ow_bag := OVERWORLD_THEMES.duplicate()
+	ow_bag.erase("village")
+	for i in Mode.ADVENTURE_ZONES.size():
+		var plan: Dictionary = Mode.ADVENTURE_ZONES[i]
+		var kind: String = plan.kind
+		var label: String = plan.get("name", "")
+		if kind == "overworld":
+			kind = ow_bag.pop_at(_rng.randi_range(0, ow_bag.size() - 1))
+			label = THEMES[kind][0]
+		var zone := {"name": label, "kind": kind, "z": -(i + 0.5) * checkpoint_spacing}
+		if i in CAMP_ZONES:
+			zone.camp = CAMP_ZONES.find(i)
+		zones.append(zone)
+
 func zone_index(z: float) -> int:
-	if mode == "flag":
-		return 0 if z > 85.0 else (2 if z < -85.0 else 1)
-	var distance := _start_z() - z
-	return clampi(floori(distance / checkpoint_spacing), 0, zones.size()-1)
+	return _terrain.zone_index(z)
 
 func zone_kind(z: float) -> String:
 	return zones[zone_index(z)].kind
@@ -198,87 +187,25 @@ func has_brook(zi: int) -> bool:
 
 ## World z of the brook's centre where it passes x. Village brooks run diagonally.
 func brook_z(zi: int, x: float) -> float:
-	var local := 90.8 + 0.6 * sin(x * 0.32 + float(variant % 7))
-	if zi in CAMP_ZONES:
-		local = 79.5 + 0.25 * x + 0.7 * sin(x * 0.3 + 1.0)
-	return -float(zi) * checkpoint_spacing - local
+	return _terrain.brook_z(zi, x)
 
 ## Half the brook's width at x. It opens into a round pool at each end.
 func brook_half(x: float) -> float:
-	var past := absf(x) - BROOK_POOL_X
-	var pool := sqrt(maxf(0.0, BROOK_POOL_RADIUS * BROOK_POOL_RADIUS - past * past))
-	return maxf(pool, BROOK_HALF if past < 0.0 else 0.0)
+	return _terrain.brook_half(x)
 
 ## Bridges over a zone's brook as [centre x, half width].
 func brook_bridges(zi: int) -> Array:
-	var road := adventure_road_x(brook_z(zi, 0.0))
-	return [[road, 3.8], [13.0, 1.9]] if zi in CAMP_ZONES else [[road, 5.7]]
+	return _terrain.brook_bridges(zi)
 
 func brook_offset(x: float, z: float) -> float:
-	if absf(x) >= BROOK_POOL_X + BROOK_POOL_RADIUS:
-		return 0.0
-	var zi := zone_index(z)
-	if not has_brook(zi):
-		return 0.0
-	# A dungeon's brook runs into a culvert under the Treasure Wing's divider.
-	if zi not in CAMP_ZONES and x * adventure_trail_side(zi) > BROOK_CULVERT_X:
-		return 0.0
-	var half := brook_half(x)
-	var away := absf(z - brook_z(zi, x))
-	if away >= half + 0.9:
-		return 0.0
-	for bridge in brook_bridges(zi):
-		if absf(x - float(bridge[0])) <= float(bridge[1]):
-			var t := away / (half + 0.9)
-			return BRIDGE_HUMP * (1.0 - t * t)
-	return -BROOK_DEPTH * minf(1.0, half) * (1.0 - smoothstep(half - 0.5, half + 0.5, away))
+	return _terrain.brook_offset(x, z)
 
 func height_at(x: float, z: float) -> float:
-	var floor_y := base_height_at(x, z)
-	if mode == "adventure" and floor_y > VOID and z < 0.0:
-		return floor_y + brook_offset(x, z)
-	return floor_y
+	return _terrain.height_at(x, z)
 
 ## Floor height before brooks and bridges, used for whole ground slabs.
 func base_height_at(x: float, z: float) -> float:
-	var ax := absf(x)
-	match mode:
-		"adventure":
-			# The entire valley is walkable. Camps, treasure wings and the
-			# countryside meet at the same grade, including across districts.
-			if ax > ROAM_HALF_WIDTH or z > 10.0 or z < -adventure_length - 15.0:
-				return VOID
-			if z >= 0.0 or z <= -adventure_length:
-				return 0.0
-			var section := floori(-z / 40.0)
-			return lerpf(_elevations[section], _elevations[section + 1], -z / 40.0 - section)
-		"run":
-			if z > 10 or z < -race_length - 15.0 or ax > 42:
-				return VOID
-			var district := fposmod(-z, 200.0)
-			if ax > 14 and (district < 40 or district > 160):
-				for sb in _sky_bins.get(floori(z / BIN_SIZE), EMPTY_BIN):
-					if absf(x - float(sb.x)) <= float(sb.w) * 0.5 and absf(z - float(sb.z)) <= float(sb.d) * 0.5:
-						return float(sb.y)
-				return VOID
-			if z >= 0 or z <= -race_length:
-				return 0.0
-			var section := floori(-z / 40.0)
-			return lerpf(_elevations[section], _elevations[section+1], -z/40.0 - section)
-		"flag":
-			if ax > 54.0 or absf(z) > base_z + 16.0:
-				return VOID
-			if absf(z) >= 110.0:
-				return _elevations[0 if z > 0.0 else 2]
-			if absf(z) <= 60.0:
-				return _elevations[1]
-			if ax > 6.0 and absf(ax - SIDE_LANE) > 4.5:
-				return VOID
-			var end_i := 0 if z > 0.0 else 2
-			return lerpf(_elevations[1], _elevations[end_i], (absf(z) - 60.0) / 50.0)
-		_:
-			push_error("Unknown Skybolt mode: " + mode)
-			return VOID
+	return _terrain.base_height_at(x, z)
 
 func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, height_at(x,z), z)
@@ -316,10 +243,21 @@ func _index(bins: Dictionary, z: float, radius: float, entry: Dictionary) -> voi
 			bins[i] = []
 		bins[i].append(entry)
 
+## Each replay uses the same terrain with its own removed and temporary blocks.
+func create_spatial(smashed: Dictionary, radius: float) -> SkyboltSpatial:
+	if not _seed_solids or radius != _seed_radius:
+		_seed_solids = SkyboltLayout.build(_terrain, blocks, BIN_SIZE, BLOCK_MARGIN, radius)
+		_seed_radius = radius
+	var spatial := _seed_solids.for_match(smashed)
+	block_added.connect(spatial.add_block)
+	return spatial
+
 func _block(x: float, z: float, w: float, d: float, h: float, kind: String) -> void:
 	var b := {"id": blocks.size(), "x": x, "y": height_at(x, z), "z": z, "w": w, "d": d, "h": h, "kind": kind}
 	blocks.append(b)
 	index_block(b, _bins, _collision_cells)
+	_seed_solids = null
+	block_added.emit(b)
 
 ## Temporary cover uses the same margins in its own per-match index.
 func index_block(b: Dictionary, rows: Dictionary, cells: Dictionary[Vector2i, Array]) -> void:
@@ -377,36 +315,22 @@ func warden_gate() -> int:
 # The paved route and steering assistance use the same centreline.
 # Ease into the straight road at each gate so the turn is gradual.
 func adventure_road_x(z: float) -> float:
-	if z >= 0.0 or z <= -adventure_length or zone_index(z) in CAMP_ZONES:
-		return 0.0
-	var local := fposmod(-z, checkpoint_spacing)
-	var bend := smoothstep(0.0, 22.0, minf(local, checkpoint_spacing - local))
-	return sin(z * 0.042) * 2.8 * bend
+	return _terrain.road_x(z)
 
 func adventure_trail_side(zi: int) -> float:
-	return 1.0 if (variant + zi) % 2 == 0 else -1.0
+	return _terrain.trail_side(zi)
+
+func monster_tier(z: float) -> int:
+	return _terrain.tier(z)
+
+func giant_era(z: float) -> int:
+	return _terrain.era(z)
 
 func is_safe_camp(z: float) -> bool:
-	if mode != "adventure":
-		return false
-	var zi := zone_index(z)
-	if zi not in CAMP_ZONES:
-		return false
-	var camp_south: float = 10.0 if zi == 0 else -float(zi) * checkpoint_spacing
-	var camp_north: float = -float(zi + 1) * checkpoint_spacing
-	return z <= camp_south and z >= camp_north + 10.0
+	return _terrain.is_safe_camp(z)
 
 func camp_index(z: float) -> int:
-	if mode != "adventure":
-		return -1
-	var zi := zone_index(z)
-	if zi == 0:
-		return 0
-	if zi == 3:
-		return 1
-	if zi == 6:
-		return 2
-	return -1
+	return _terrain.camp_index(z)
 
 func chests_near(z: float) -> Array:
 	return _chest_bins.get(floori(z / BIN_SIZE), EMPTY_BIN)
@@ -432,10 +356,14 @@ func _oil_puddle(x: float, z: float, r: float = 3.6) -> void:
 	oil_puddles.append(entry)
 	_index(_oil_bins, z, r, entry)
 
-func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> void:
+func _sky_block(x: float, y: float, z: float, w: float, d: float, launch: bool = false, side: float = 0.0) -> bool:
+	# A match may already share the immutable ground. Reject the entire edit.
+	if not _terrain.add_platform(x, y, z, w, d):
+		return false
 	var entry := {"x": x, "y": y, "z": z, "w": w, "d": d, "launch": launch, "side": side}
 	sky_blocks.append(entry)
 	_index(_sky_bins, z, d * 0.5 + 1.0, entry)
+	return true
 
 func _bush(x: float, z: float, r: float = 2.7) -> void:
 	var y := height_at(x, z)
@@ -469,9 +397,11 @@ func _star(x: float, z: float, bonus: bool = false, lift: float = 1.15, place_id
 	_index(_star_bins, z, SITE_RADIUS if place_id >= 0 else 2.0, p)
 
 func _build_islands() -> void:
+	var elevations := PackedFloat32Array()
 	var count: int = zones.size()
 	for i in range(count):
-		_elevations.push_back(0.0 if i == 0 or i == count - 1 else _rng.randi_range(-6,12))
+		elevations.push_back(0.0 if i == 0 or i == count - 1 else _rng.randi_range(-6,12))
+	_terrain = SkyboltTerrain.islands(elevations, base_z, SIDE_LANE)
 	_pad(-9,base_z - 9.0,"classroom")
 	for i in range(count):
 		var z: float = zones[i].z
@@ -645,17 +575,18 @@ func _divide(x: float,z: float,w: float,d: float) -> void:
 
 func _build_race() -> void:
 	# Four sampled elevations per district. Keep checkpoints perfectly flat.
-	_elevations.push_back(0.0)
-	for district in range(18):
-		_elevations.push_back(_rng.randi_range(-6,9))
-		_elevations.push_back(_rng.randi_range(0,6))
-		_elevations.push_back(_rng.randi_range(-5,7))
-		_elevations.push_back(_rng.randi_range(-3,6))
-		_elevations.push_back(0.0)
+	var elevations := PackedFloat32Array([0.0])
+	for district in zones.size():
+		elevations.push_back(_rng.randi_range(-6,9))
+		elevations.push_back(_rng.randi_range(0,6))
+		elevations.push_back(_rng.randi_range(-5,7))
+		elevations.push_back(_rng.randi_range(-3,6))
+		elevations.push_back(0.0)
+	_terrain = SkyboltTerrain.race(elevations, checkpoint_spacing)
 	_surface(0,5,28,10,"road")
 	_pad(-10.5,-10.0,"classroom")
-	for district in range(18):
-		var start := district * 200
+	for district in zones.size():
+		var start := int(district * checkpoint_spacing)
 		if district > 0:
 			_pad(-11,-start-9,"classroom")
 		for section in range(5):
@@ -678,7 +609,7 @@ func _build_race() -> void:
 		_race_line(start,district)
 		var side_a := 1.0 if (variant + district) % 2 == 0 else -1.0
 		_build_sky_chain(start, district, 14.0, side_a, ["forge", "sword", "pickaxe", "aegis", "turbo"][district % 5])
-		if district < 17:
+		if district < zones.size() - 1:
 			_build_sky_chain(start, district, 168.0, -side_a, ["sword", "turbo", "forge", "chicken", "pickaxe"][district % 5])
 		if zones[district].kind == "nether":
 			_build_fortresses(start, district)
@@ -759,30 +690,30 @@ func _race_line(start: int,district: int) -> void:
 	_star(0,-start-196)
 
 func _build_adventure() -> void:
-	# 9 zones x 5 sections = 46 samples. Camps and zone boundaries stay dead flat at 0.0.
-	_elevations.push_back(0.0)
-	for zi in range(9):
+	# Camps and zone boundaries stay flat at 0.0.
+	var elevations := PackedFloat32Array([0.0])
+	var brooks := PackedByteArray()
+	for zi in zones.size():
+		brooks.append(int(has_brook(zi)))
 		if zi in CAMP_ZONES:
 			for _s in range(5):
-				_elevations.push_back(0.0)
+				elevations.push_back(0.0)
 		else:
-			_elevations.push_back(0.0 if zi == 8 else _rng.randi_range(-2, 3))
-			_elevations.push_back(_rng.randi_range(-2, 3))
-			_elevations.push_back(_rng.randi_range(-2, 3))
-			_elevations.push_back(_rng.randi_range(-2, 3))
-			_elevations.push_back(0.0)
-	var scout_tips := [
-		"Try Willow Woods or Honey Lane! Press M, pick a star and hold Q to walk there. You can also wander off the paths with WASD.",
-		"Welcome to The Nether! Watch for Big Piglin guarding the basalt rooms — upgrade Sword & Armor to cleave right through!",
-		"Final stage: The End! Raid the obsidian wings for shields and gold before facing Deep Warden and Ender Dragon!",
-	]
-	var safe_item_a := ["quiver", "turbo", "aegis", "forge", "quiver", "key"]
-	var safe_item_b := ["aegis", "forge", "key", "turbo", "aegis", "quiver"]
-	var trail_item_a := ["quiver", "forge", "quiver", "turbo", "forge", "quiver"]
-	var trail_item_b := ["turbo", "key", "forge", "aegis", "key", "turbo"]
+			elevations.push_back(0.0 if zi == zones.size() - 1 else _rng.randi_range(-2, 3))
+			elevations.push_back(_rng.randi_range(-2, 3))
+			elevations.push_back(_rng.randi_range(-2, 3))
+			elevations.push_back(_rng.randi_range(-2, 3))
+			elevations.push_back(0.0)
+	# Keep the RNG sequence in the generator. Rust samples these same shapes
+	# for scenery, collision, camp safety and navigation throughout the match.
+	_terrain = SkyboltTerrain.valley(elevations, checkpoint_spacing, variant, PackedInt32Array(CAMP_ZONES), brooks, {
+		"roam_half_width": ROAM_HALF_WIDTH,
+		"depth": BROOK_DEPTH, "half_width": BROOK_HALF, "pool_x": BROOK_POOL_X,
+		"pool_radius": BROOK_POOL_RADIUS, "culvert_x": BROOK_CULVERT_X, "hump": BRIDGE_HUMP,
+	})
 	_surface(0.0, 5.0, 48.0, 10.0, "plaza")
-	var d_idx := 0
-	for zi in range(9):
+	for zi in zones.size():
+		var plan: Dictionary = Mode.ADVENTURE_ZONES[zi]
 		var start := float(zi) * checkpoint_spacing
 		var camp_center_z := -start - 100.0
 		if has_brook(zi):
@@ -790,14 +721,14 @@ func _build_adventure() -> void:
 			var pool_x := BROOK_POOL_X * (-1.0 if zi in CAMP_ZONES else -adventure_trail_side(zi))
 			_block(pool_x, brook_z(zi, pool_x) - BROOK_POOL_RADIUS - 2.6, 6.5, 5.0, 4.0, "spring")
 		if zi in CAMP_ZONES:
-			var ci := zi / 3
+			var ci: int = zones[zi].camp
 			for section in range(5):
 				_surface(0.0, -start - 20.0 - float(section) * 40.0, 48.0, 40.0, "plaza")
 			_pad(-16.0, camp_center_z + 30.0, "classroom")
 			_pad(0.0, -start - 182.0, "speed")
 			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
 			_npc(12.0, camp_center_z - 12.0, "trader", "Arrow Trader", ci, "Stock up on Arrows (R), Hearts and Shields!")
-			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, scout_tips[ci])
+			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, plan.scout_tip)
 			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
 				_star(0.0, -start - z_local)
 			_star(-8.0, camp_center_z - 4.0)
@@ -907,10 +838,10 @@ func _build_adventure() -> void:
 		_oil_puddle(side * 5.0, -start - 84.0, 3.6)
 		_oil_puddle(side * 26.0, -start - 40.0, 3.6)
 		_oil_puddle(side * WING_X, -start - 106.0, 3.6)
-		_item(-side * 6.0, -start - 46.0, safe_item_a[d_idx])
-		_item(0.0, -start - 140.0, safe_item_b[d_idx])
-		_item(side * 25.0, -start - 28.0, trail_item_a[d_idx])
-		_item(side * WING_X, -start - 96.0, trail_item_b[d_idx])
+		_item(-side * 6.0, -start - 46.0, plan.supplies[0])
+		_item(0.0, -start - 140.0, plan.supplies[1])
+		_item(side * 25.0, -start - 28.0, plan.supplies[2])
+		_item(side * WING_X, -start - 96.0, plan.supplies[3])
 		var trail_stars := [
 			Vector2(side * 21.0, 32.0), Vector2(side * 26.0, 46.0), Vector2(side * WING_X, 64.0),
 			Vector2(side * WING_X, 86.0), Vector2(side * 28.5, 96.0), Vector2(side * 25.5, 112.0),
@@ -919,6 +850,5 @@ func _build_adventure() -> void:
 		]
 		for ts in trail_stars:
 			_star(ts.x, -start - ts.y, ts.y == 96.0 or ts.y == 136.0)
-		d_idx += 1
 	_surface(0.0, -adventure_length - 7.5, 36.0, 15.0, "dungeon")
 	Country.new().build(self)

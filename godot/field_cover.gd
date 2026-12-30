@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Capture the Flag building kit. Only the match owns these blocks. The same
 ## generated island can be reused for a second match without any cleanup.
+signal layout_changed(blocks: Array[Dictionary])
+
 const Track = preload("res://track.gd")
 const Runner = preload("res://runner.gd")
 const CAPACITY := 3
@@ -106,9 +108,13 @@ func intercept(from: Vector3, to: Vector3, padding := 0.0) -> Dictionary:
 func protects(target: Runner, shot: Vector3) -> bool:
 	return not blocks.is_empty() and not intercept(shot, target.pos + Vector3.UP).is_empty()
 
-## Combine the handful of touched cells with the original geometry once per
-## placement or expiry. Movement, camera and bot queries reuse the arrays.
 func _rebuild(track: Track) -> void:
+	refresh_index(track)
+	layout_changed.emit(blocks)
+
+## Camera and placement checks share these merged cells and rows. Permanent
+## edits refresh the snapshots without resending unchanged cover to Rust.
+func refresh_index(track: Track) -> void:
 	_cells.clear()
 	_rows.clear()
 	for b in blocks:

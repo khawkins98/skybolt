@@ -10,8 +10,6 @@ const Track = preload("res://track.gd")
 const HEARTS := 3
 const PLACES := ["1st", "2nd", "3rd", "4th"]
 const PRIZES := [30, 20, 10, 5]
-## These three runners are Creepers, then Blazes. The rest walk and grab.
-const SPARKY := [6, 10, 12]
 const WALKERS := ["zombie", "piglin", "enderman"]
 const LOOK_NAMES := {"zombie": "Zombie", "creeper": "Creeper", "piglin": "Piglin", "blaze": "Blaze", "enderman": "Enderman"}
 
@@ -40,7 +38,6 @@ const RUNWAY := 100.0
 var fireballs: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 var moment := 0.0
-var moments := 0
 var finish_place := 0
 var _next_moment := FIRST_MOMENT
 var _line := INF
@@ -65,7 +62,7 @@ func dress(m, a: Runner) -> void:
 	if a.giant:
 		return
 	var era: int = m.giant_era(a.pos.z)
-	var sparky := a.id in SPARKY
+	var sparky := a.starts_as_creeper
 	a.creeper = sparky and era == 0
 	a.look = "creeper" if a.creeper else ("blaze" if sparky and era == 1 else WALKERS[era])
 	a.name = LOOK_NAMES[a.look]
@@ -432,6 +429,27 @@ func _rival_swing(m, a: Runner, dt: float) -> void:
 
 # --- Monsters ---
 
+func spawn_flank(m, a: Runner) -> void:
+	var track: Track = m.track
+	var player_z: float = m.player.pos.z
+	var limit := -track.course_length() + 45.0
+	var x := a.flank_side * 12.2
+	var z := minf(8.0, player_z + 26.0 + float(a.id - 4) * 8.0)
+	if a.id >= 9:
+		var idx := a.id - 9
+		x = [-7.5, 7.5, -3.5, 4.0][idx]
+		z = maxf(limit, player_z - 26.0 - float(idx) * 14.0)
+		if m._near_encounter_gate(z):
+			z = maxf(limit, z - 26.0)
+	elif a.id >= 6:
+		var ahead_z := maxf(limit, player_z - 68.0 - float(a.id - 6) * 16.0)
+		if not m._near_encounter_gate(ahead_z):
+			z = ahead_z
+	a.reset_to(m._lift_above_blocks(track.ground(x, z)))
+	a.spawn_fade = 0.75
+	a.heading = 0.0
+	dress(m, a)
+
 func _monster(m, a: Runner, dt: float) -> void:
 	var player: Runner = m.player
 	if a.flung > 0.0:
@@ -439,11 +457,11 @@ func _monster(m, a: Runner, dt: float) -> void:
 		a.pos += a.knock_vel * dt
 		a.knock_vel.y -= m.FALL_GRAVITY * dt
 		if a.pos.y < -18.0:
-			m._spawn_flank_zombie(a)
+			spawn_flank(m, a)
 		return
 	var gap: float = a.pos.z - player.pos.z
 	if a.knock_vel != Vector3.ZERO or a.pos.y < -40.0 or gap > (22.0 if a.id >= 9 else 48.0) or gap < -92.0:
-		m._spawn_flank_zombie(a)
+		spawn_flank(m, a)
 		gap = a.pos.z - player.pos.z
 	if a.creeper and _creep(m, a, dt):
 		return
@@ -512,7 +530,7 @@ func _creep(m, a: Runner, dt: float) -> bool:
 		return false
 	m.cue.emit("creeper_boom", "", a)
 	var centre := a.pos
-	m._spawn_flank_zombie(a)
+	spawn_flank(m, a)
 	for i in m.squad:
 		var racer: Runner = m.runners[i]
 		if absf(racer.pos.y - centre.y) <= 2.5 and racer.flat().distance_to(Vector2(centre.x, centre.z)) <= 6.2:
@@ -623,8 +641,9 @@ func _runway(m) -> bool:
 
 func _start_moment(m) -> void:
 	var giant: Runner = m.giant_zombie()
+	if giant == null:
+		return
 	moment = MOMENT
-	moments += 1
 	_next_moment = MOMENT_EVERY
 	fireballs.clear()
 	for a: Runner in m.runners:
@@ -637,6 +656,8 @@ func _start_moment(m) -> void:
 func _end_moment(m) -> void:
 	var giant: Runner = m.giant_zombie()
 	moment = 0.0
+	if giant == null:
+		return
 	giant.reset_to(m._lift_above_blocks(m.track.ground(clampf(giant.pos.x, -8.0, 8.0), minf(9.0, m.player.pos.z + 26.0))))
 	giant.stun = 1.2
 	if not m.player.knocked_out:

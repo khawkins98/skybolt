@@ -1,0 +1,84 @@
+name: Desktop packages
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Linux cross-build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv
+          rustup target add x86_64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz -o llvm-mingw.tar.xz
+          echo "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be  llvm-mingw.tar.xz" | sha256sum --check
+          mkdir llvm-mingw
+          tar -xf llvm-mingw.tar.xz -C llvm-mingw --strip-components=1
+          echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/cross"
+          "$RUNNER_TEMP/cross/bin/pip" install cargo-zigbuild==0.25.1 ziglang==0.15.2
+          echo "$RUNNER_TEMP/cross/bin" >> "$GITHUB_PATH"
+      - name: Install Godot 4.8 and matching desktop templates
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable
+          curl -fsSL --retry 3 "${url}_linux.x86_64.zip" -o engine.zip
+          curl -fsSL --retry 3 "${url}_export_templates.tpz" -o templates.tpz
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum --check
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz" | sha256sum --check
+          unzip -q engine.zip
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+          dest="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$dest"
+          unzip -qj templates.tpz templates/version.txt templates/macos.zip \
+            templates/linux_release.x86_64 'templates/windows_release_x86_64*.exe' -d "$dest"
+      - name: Check game and simulation
+        run: |
+          npm ci
+          npm run bank:check
+          npm test
+          npm run test:rust
+          npm run test:native -- --full
+      - name: Export and verify all desktop archives
+        run: ./tools/build-native.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Skybolt-desktop
+          path: build/Skybolt-*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  smoke:
+    needs: desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: Skybolt-desktop
+          path: build
+      - name: Launch the extracted game with a disposable profile
+        run: python tools/test-package.py

@@ -2,17 +2,7 @@ extends RefCounted
 
 ## Adventure's outer districts. The same paths, landmarks and solid footprints
 ## drive the landscape, collision, player map and navigation. X is east, -Z north.
-const NAMES := [
-	["Willow Woods", "Honey Lane", "Moss Garden", "Windmill Hill"],
-	["Foxglove Wood", "Brookside", "Lost Chapel", "Pine Watch"],
-	["Fern Hollow", "Acorn Row", "Ivy Court", "High Beacon"],
-	["Cinder Grove", "Coalbend", "Red Kilns", "Ember Peak"],
-	["Lantern Woods", "Copper Row", "Old Foundry", "Fire Watch"],
-	["Ashwood", "Forge Lane", "Sunken Hall", "Flame Spire"],
-	["Moonlit Grove", "Star Market", "Echo Court", "Sky Watch"],
-	["Violet Wood", "Opal Lane", "Broken Arch", "North Star"],
-	["Dusk Grove", "Last Haven", "Dragon Court", "Dawn Beacon"],
-]
+const Mode = preload("mode.gd")
 const KINDS := ["grove", "hamlet", "ruins", "lookout"]
 const SIDES := [-1.0, 1.0]
 const CROSSINGS := [38.0, 162.0]
@@ -128,7 +118,7 @@ func _site(zone: int, p: Vector2, kind: int) -> void:
 	_sites.append(p)
 	var id: int = _track.places.size()
 	_track.places.append({"id": id, "zone": zone, "pos": _track.ground(p.x, p.y),
-			"name": NAMES[zone][kind], "kind": KINDS[kind]})
+			"name": Mode.ADVENTURE_ZONES[zone].landmarks[kind], "kind": KINDS[kind]})
 	_track._star(p.x, p.y, true, 1.4, id)
 	if KINDS[kind] in ["grove", "hamlet"]:
 		_treasure_trail(p, _track.places[id])

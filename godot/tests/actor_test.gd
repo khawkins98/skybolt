@@ -3,6 +3,7 @@ extends SceneTree
 ## Rendering should retain every visible pickup in either view while avoiding
 ## duplicate geometry. No frame-rate assertions depend on the host machine.
 const Actors = preload("res://actors.gd")
+const Bosses = preload("res://bosses.gd")
 const Match = preload("res://match.gd")
 const Track = preload("res://track.gd")
 const Geometry = preload("res://actors/geometry.gd")
@@ -22,8 +23,23 @@ func check(ok: bool, message: String) -> void:
 func _exercise() -> void:
 	_geometry()
 	_pickups()
+	_barriers_without_bosses()
 	print("Skybolt actors: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+func _barriers_without_bosses() -> void:
+	var track := Track.new("run", 1248)
+	var sim := Match.new(track)
+	var view := Bosses.new()
+	view.build(track, false)
+	view.update(0.0, sim)
+	check(view._warden == null and view._dragon == null, "A race without bosses omits both models")
+	for gate in Track.BARRIER_GATES:
+		check(view._barriers[gate].node.visible, "A locked barrier is visible without bosses")
+		sim.unlocked_gates[gate] = true
+		view.update(0.0, sim)
+		check(not view._barriers[gate].node.visible, "The barrier clears when unlocked")
+	view.free()
 
 func _geometry() -> void:
 	var shape := Geometry.new()

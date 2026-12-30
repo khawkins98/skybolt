@@ -3,6 +3,8 @@ extends SceneTree
 ## Rules for the Zombie Run race and for the gear in Capture the Flag.
 const Track = preload("res://track.gd")
 const Match = preload("res://match.gd")
+const FlagRound = preload("res://flag_round.gd")
+const FlagCombat = preload("res://flag_combat.gd")
 const Runner = preload("res://runner.gd")
 const Race = preload("res://race.gd")
 const STEP := 1.0 / 60.0
@@ -68,6 +70,20 @@ func _match_at(t: Track, z: float, easy := true) -> Match:
 	return m
 
 func _looks(t: Track) -> void:
+	# A different roster can choose the monsters without changing slot IDs.
+	var custom := _match_at(t, -500.0)
+	var mob := custom.runners[7]
+	custom.giant_zombie().giant = false
+	mob.giant = true
+	check(custom.giant_zombie() == mob, "Find the active giant by role in a changed roster")
+	mob.giant = false
+	custom.race._start_moment(custom)
+	check(custom.giant_zombie() == null and custom.race.moment == 0.0, "Skip giant chases when the roster has none")
+	mob.starts_as_creeper = true
+	for phase in [[-500.0, "creeper"], [-2300.0, "blaze"], [-3100.0, "enderman"], [-500.0, "creeper"]]:
+		mob.pos.z = phase[0]
+		custom.race.dress(custom, mob)
+		check(mob.look == phase[1], "Monster changes use the roster across dimensions")
 	for spot: Array in [[-500.0, ["zombie", "creeper"]], [-2300.0, ["piglin", "blaze"]], [-3100.0, ["enderman"]]]:
 		var m := _match_at(t, spot[0])
 		var seen := {}
@@ -183,6 +199,14 @@ func _places(t: Track) -> void:
 	check(m.race.place(m) == 3, "A rival who is out drops behind the player")
 	m.teleport(0.0, -340.0)
 	check(m.race.finish(m) == Race.PRIZES[0] and m.race.finish_place == 1, "First place earns the biggest prize")
+	# Crossing the line with no pending boss must still award the placement once.
+	m = _match_at(t, -3400.0)
+	m.defeated_bosses["dragon"] = true
+	m.player.reset_to(t.ground(0.0, t.gate_z(t.finish_gate())))
+	var before := m.coins
+	m.course_events.advance(m)
+	m.course_events.advance(m)
+	check(m.done and m.race.finish_place == 1 and m.coins == before + Race.PRIZES[0], "A finish without a quiz pays once")
 	# Rivals keep up with a steady runner, and nobody disappears.
 	m = _match_at(t, -20.0)
 	var close := 0
@@ -358,12 +382,12 @@ func _lives(t: Track) -> void:
 		m.teleport(0.0, 0.0)
 		m.player.sword_tier = 2
 		m.player.arrows = 6
-		m._give_flag(-1, m.player)
+		FlagRound.give_flag(m, -1, m.player)
 		m.blue = 1
 		for hit in 3:
 			m.player.safe = 0.0
 			m.player.stun = 0.0
-			m._bolt_hit(m.runners[6], m.player, Vector2.DOWN)
+			FlagCombat.bolt_hit(m, m.runners[6], m.player, Vector2.DOWN)
 			if hit < 2:
 				check(m.player.hp == 2 - hit and m.player.sword_tier == 2, "Each hit costs one life and keeps the gear")
 		check("ko_player" in cues and m.player.hp == 3 and m.player.pos.distance_to(m.player.respawn) < 0.5, "Losing all three lives starts the player again at the castle")
@@ -396,7 +420,7 @@ func _flag_gear(t: Track) -> void:
 		m.player.safe = 0.0
 		m.bolts.append({"pos": m.player.pos + Vector3(0.0, 1.1, -3.0), "vel": Vector2.DOWN * 40.0, "rise": 0.0, "side": foe.side, "owner_id": foe.id, "life": 0.5})
 		for i in 12:
-			m._update_bolts(STEP)
+			FlagCombat.update_bolts(m, STEP)
 		check(m.player.hp == (3 if guarded else 2), "A bolt costs a life only without the shield (guarded=%s)" % guarded)
 	m.player.guard = Match.GUARD_TIME
 	m.player.stun = 0.0

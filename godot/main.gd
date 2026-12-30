@@ -251,7 +251,7 @@ func _dispose():
 
 func launch(selection: String = mode, roam: bool = exploring) -> void:
 	var request := Scenario.new(selection, roam)
-	if not Mode.SPECS.has(request.mode):
+	if not request.rules or not Mode.SPECS.has(request.mode):
 		return
 	_dispose()
 	_scenario = request
@@ -327,10 +327,10 @@ func _build_stage(request: Scenario) -> void:
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
-	if spec.has_bosses and not exploring:
+	if not exploring and (sim.has_bosses() or mode == "run"):
 		bosses = load("res://bosses.gd").new()
 		stage.add_child(bosses)
-		bosses.build(track)
+		bosses.build(track, sim.has_bosses())
 	if spec.has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
@@ -740,7 +740,7 @@ func finish() -> void:
 	var result := _scenario.score(sim)
 	reward = result.coins
 	if not _scenario.free_roam:
-		prefs.xp += 35
+		prefs.xp += result.xp
 		prefs.rounds += 1
 		prefs.tokens += result.tokens
 		round_tokens += result.tokens
