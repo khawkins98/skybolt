@@ -10,6 +10,48 @@ const SIDES: Array[float] = [-1.0, 1.0]
 func style_id() -> String:
 	return "arcade_islands"
 
+func layer_specs() -> Array:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/islands.gdshader")
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.vertex_color_use_as_albedo = true
+	var flat := StandardMaterial3D.new()
+	flat.vertex_color_use_as_albedo = true
+	flat.roughness = 1.0
+	var contact := ShaderMaterial.new()
+	contact.shader = preload("res://world/contact.gdshader")
+	var road := ShaderMaterial.new()
+	road.shader = preload("res://world/paving.gdshader")
+	var cloth := ShaderMaterial.new()
+	cloth.shader = preload("res://world/pennant.gdshader")
+	var specs: Array = []
+	var materials_by_layer := [material, material, glow, flat, contact, flat, road, cloth]
+	for layer in materials_by_layer.size():
+		var mesh: PrimitiveMesh = BoxMesh.new()
+		if layer == Bld.Layer.CONTACT:
+			var plane := PlaneMesh.new()
+			plane.size = Vector2.ONE
+			mesh = plane
+		elif layer == Bld.Layer.PENNANT:
+			mesh.subdivide_width = 15
+		mesh.material = materials_by_layer[layer]
+		specs.append({
+			"mesh": mesh, "custom": false,
+			"shadow": layer in [Bld.Layer.SOLID, Bld.Layer.LEAVES],
+			"reach": 340.0 if layer == Bld.Layer.FAR else 224.0,
+		})
+	return specs
+
+func mood(_kind: String, _night: bool = false) -> Dictionary:
+	var pal := Pal.of("village")
+	return {
+		"fog_col": Color.hex((int(pal.fog_col) << 8) | 255), "fog_density": float(pal.fog_density),
+		"ambient_col": Color.hex((int(pal.ambient_col) << 8) | 255), "ambient_energy": float(pal.ambient_energy),
+		"sun_col": Color.hex((int(pal.sun_col) << 8) | 255), "sun_energy": float(pal.sun_energy),
+		"night_sky": 0.0,
+	}
+
 func render_surface(b: Bld, s: Dictionary) -> void:
 	var x: float = float(s.x)
 	var z: float = float(s.z)

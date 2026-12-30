@@ -1,5 +1,6 @@
 shader_type sky;
 
+uniform float night_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float nether_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float end_mix : hint_range(0.0, 1.0) = 0.0;
 
@@ -48,6 +49,20 @@ void sky() {
 	}
 	float sun = max(dot(v,normalize(vec3(-0.74,0.95,0.4))),0.0);
 	base += vec3(1.0,0.88,0.64)*(pow(sun,21.) * 0.27 + pow(sun,190.) * 0.72 + smoothstep(0.9978,0.9985,sun));
+
+	if (night_mix > 0.001) {
+		// Moonlit village sky: the same clouds in deep blue, with sparse stars.
+		float shape = dot(base, vec3(0.30, 0.40, 0.30));
+		vec3 dusk = mix(vec3(0.20, 0.26, 0.52), vec3(0.03, 0.05, 0.17), smoothstep(0.0, 0.55, elevation));
+		dusk += vec3(0.10, 0.12, 0.20) * smoothstep(0.72, 1.0, shape);
+		if (v.y > 0.02) {
+			float star = random2d(floor((v.xz / (0.30 + elevation)) * 74.0) + 5.3);
+			dusk += vec3(0.85, 0.90, 1.0) * smoothstep(0.988, 0.999, star) * smoothstep(0.05, 0.3, elevation) * (1.0 - smoothstep(0.70, 0.9, shape));
+		}
+		float moon = max(dot(v, normalize(vec3(0.52, 0.62, -0.58))), 0.0);
+		dusk += vec3(0.75, 0.85, 1.0) * (pow(moon, 60.0) * 0.22 + smoothstep(0.9970, 0.9978, moon));
+		base = mix(base, dusk, night_mix);
+	}
 
 	if (nether_mix > 0.001) {
 		vec3 n_col = mix(vec3(0.98, 0.44, 0.14), vec3(0.46, 0.12, 0.12), smoothstep(0.0, 0.42, elevation));

@@ -35,7 +35,141 @@ const LAND_ARCADE := {
 	"end": [0xd8d094, 0x2a1f3d, 0xd84cff],
 }
 
+const Bld = preload("res://world/builder.gd")
+
+## Dungeons-style lighting per biome: fog colour and density, ambient colour and
+## energy, sun colour and energy. The arcade style keeps the values in of().
+const NIGHT_SKIES := {"night": 1.0, "cave": 0.9}
+const MOODS := {
+	"village": [0xc9e2f2, 0.0009, 0xc3cdec, 0.46, 0xffeccb, 0.56],
+	"night": [0x1a2550, 0.0018, 0x6f83d8, 0.54, 0x9db4ff, 0.28],
+	"castle": [0xc9e2f2, 0.0010, 0xc3cdea, 0.46, 0xffeed2, 0.55],
+	"forest": [0xb9d6c4, 0.0012, 0xb4c6c8, 0.43, 0xffe9bf, 0.55],
+	"maze": [0xbcdcc8, 0.0012, 0xb8cbc8, 0.44, 0xffebc4, 0.55],
+	"canyon": [0xffd3aa, 0.0012, 0xd2c2da, 0.47, 0xffe4bc, 0.57],
+	"snow": [0xd6e9fa, 0.0014, 0xbccff2, 0.47, 0xfff2de, 0.40],
+	"cave": [0x232a52, 0.0026, 0xa8aee0, 0.48, 0xc9d2ff, 0.30],
+	"crystal": [0xb0dce6, 0.0010, 0xb8c8ec, 0.44, 0xfff2e0, 0.50],
+	"nether": [0x5a2620, 0.0020, 0xc2aab2, 0.52, 0xffdcc0, 0.46],
+	"end": [0x2a1650, 0.0012, 0xb9b0dc, 0.46, 0xfff4f4, 0.40],
+}
+
+## Palette changes that only the Dungeons style uses. The arcade islands read of().
+const SCENE := {
+	"village": {"ground_base": 0x6d9439, "ground_patches": [0x648c34, 0x799f43, 0x5d8331], "cliff_top": 0x6b9238,
+		"cliff_mid": 0xa9713f, "cliff_deep": [0x8d8f92, 0x7d8084, 0x9b9c9c],
+		"path_stones": [0xb3ab9a, 0xc3bba9, 0x9f988a], "ruin_stones": [0x9a9c98, 0xafb0aa, 0x858883],
+		"ruin_moss": 0x6f9f3c, "vine_col": 0x4f9a34, "water_col": 0x2f9fe0, "wall_cols": [0xeadbb8, 0xf2e6c8, 0xdfcda6],
+		"roof_cols": [0xa0693c, 0xb07645, 0x8f5c33]},
+	"castle": {"ground_base": 0x67923b, "ground_patches": [0x5d8835, 0x739d45, 0x578033], "cliff_top": 0x65903a,
+		"cliff_mid": 0xa06c40, "cliff_deep": [0x868b94, 0x757b85, 0x969aa1],
+		"path_stones": [0xacaeb2, 0xbcbdc0, 0x989ba1], "ruin_stones": [0x9aa0a9, 0xb0b5bc, 0x858b95],
+		"ruin_moss": 0x6f9f3c, "vine_col": 0x4f9a34, "water_col": 0x2f9fe0},
+	"forest": {"ground_base": 0x588132, "ground_patches": [0x4f762c, 0x638c39, 0x486c28], "cliff_top": 0x567f31,
+		"cliff_mid": 0x9a673c, "cliff_deep": [0x7f8381, 0x6e7371, 0x8f9290],
+		"path_stones": [0xa3a396, 0xb3b2a3, 0x8f9085], "ruin_stones": [0x91968f, 0xa6aaa1, 0x7b807a],
+		"ruin_moss": 0x6b9a38, "vine_col": 0x4a8f30, "water_col": 0x23a3ad},
+	"maze": {"ground_base": 0x628e36, "ground_patches": [0x598431, 0x6e9940, 0x50792d], "cliff_top": 0x608c35,
+		"cliff_mid": 0x94683e, "cliff_deep": [0x7c8682, 0x6b7672, 0x8c9591],
+		"path_stones": [0xb2b0a0, 0xc2bfae, 0x9d9c8e], "ruin_stones": [0x969d96, 0xaab0a8, 0x808780],
+		"ruin_moss": 0x639a3a, "vine_col": 0x44902f, "water_col": 0x27b3a0},
+	"canyon": {"ground_base": 0xdb9a5c, "ground_patches": [0xcd8a4d, 0xe6aa6d, 0xc07c43], "cliff_top": 0xdf9f61,
+		"cliff_mid": 0xb9643a, "cliff_deep": [0xb4623d, 0x9d5133, 0xc67549],
+		"path_stones": [0xc79a78, 0xd6ab88, 0xb58766], "ruin_stones": [0xc08a66, 0xd29d78, 0xa87553],
+		"ruin_moss": 0xc9a35a, "vine_col": 0x93994a, "water_col": 0x2bb0bd},
+	"snow": {"ground_base": 0xcfdcec, "ground_patches": [0xc0d1e6, 0xdbe6f3, 0xb4c8e0], "cliff_top": 0xd6e2f0,
+		"cliff_mid": 0x8d8078, "cliff_deep": [0x7f90a8, 0x6d7f98, 0x92a2b8],
+		"path_stones": [0xa9b5c6, 0xb9c4d3, 0x95a2b5], "ruin_stones": [0x9ba9bc, 0xb1bdcd, 0x8593a8],
+		"water_col": 0x4fb8ee},
+	"crystal": {"ground_base": 0x4fa08f, "ground_patches": [0x469483, 0x5dae9a, 0x3d8778], "cliff_top": 0x4d9d8c,
+		"cliff_mid": 0x5a7f96, "cliff_deep": [0x5f7ea0, 0x506d8f, 0x7190b0],
+		"path_stones": [0x9fb0c0, 0xb0c0cf, 0x8b9daf], "ruin_stones": [0x86a0b4, 0x9ab2c4, 0x728ca1],
+		"ruin_moss": 0x55a898,
+		"water_col": 0x35c9d8},
+	"cave": {"ground_base": 0x4b5273, "ground_patches": [0x434a69, 0x565e81, 0x3b4260], "cliff_top": 0x4e5577,
+		"cliff_mid": 0x4c5384, "cliff_deep": [0x4a5080, 0x3f4570, 0x565d8f],
+		"path_stones": [0x8a90ac, 0x9aa0ba, 0x787e9b], "ruin_stones": [0x767c9b, 0x868cab, 0x666c8a],
+		"ruin_moss": 0x3f8f9a,
+		"water_col": 0x2bb4e6},
+	"nether": {"ground_base": 0x6d3739, "ground_patches": [0x7a3f3f, 0x613034, 0x562a30], "cliff_top": 0x743a39,
+		"cliff_mid": 0x5a3036, "cliff_deep": [0x564b55, 0x4a4049, 0x655a63],
+		"path_stones": [0x8b8083, 0x9a8f90, 0x7b7174], "ruin_stones": [0x7a6f75, 0x8a7f84, 0x685e65],
+		"kerb_stone": 0x3d333d, "water_col": 0xff8126, "vine_col": 0xc93a2c},
+	"end": {"ground_base": 0xd9d39f, "ground_patches": [0xcec892, 0xe3ddb0, 0xc4bd88], "cliff_top": 0xdcd6a3,
+		"cliff_mid": 0xc2b884, "cliff_deep": [0x7c7694, 0x6a6482, 0x8d87a4],
+		"path_stones": [0xab84b6, 0xb992c4, 0x9b74a6], "ruin_stones": [0xa57db0, 0x946c9f, 0xb790c1],
+		"kerb_stone": 0x7f5790},
+}
+
+static var _scenes: Dictionary = {}
 static var _cache: Dictionary = {}
+static var _materials: Dictionary = {}
+
+static func mood(kind: String) -> Dictionary:
+	var m: Array = MOODS.get(kind, MOODS["castle"])
+	return {
+		"night_sky": float(NIGHT_SKIES.get(kind, 0.0)),
+		"fog_col": Color.hex((int(m[0]) << 8) | 255), "fog_density": float(m[1]),
+		"ambient_col": Color.hex((int(m[2]) << 8) | 255), "ambient_energy": float(m[3]),
+		"sun_col": Color.hex((int(m[4]) << 8) | 255), "sun_energy": float(m[5]),
+	}
+
+## Palette for the Dungeons style: of() plus its own retuned ground and masonry.
+static func scene(kind: String) -> Dictionary:
+	if not _scenes.has(kind):
+		var pal: Dictionary = of(kind).duplicate()
+		pal.merge(SCENE.get(kind, {}), true)
+		_scenes[kind] = pal
+	return _scenes[kind]
+
+## Voxel materials per biome. Integer keys map a Bld.Mat to [default wear, accent];
+## "ground", "path", "cliff" and "core" name the terrain; "by_rgb" lets shared prop
+## kits that only pass a palette colour still pick up the right texture.
+static func materials(kind: String) -> Dictionary:
+	if _materials.has(kind):
+		return _materials[kind]
+	var pal := scene(kind)
+	var ground: int = {
+		"snow": Bld.Mat.SNOW, "canyon": Bld.Mat.SAND, "cave": Bld.Mat.ROCK,
+		"nether": Bld.Mat.NYLIUM, "end": Bld.Mat.ENDSTONE,
+	}.get(kind, Bld.Mat.GRASS)
+	var path: int = {
+		"village": Bld.Mat.COBBLE, "canyon": Bld.Mat.COBBLE, "end": Bld.Mat.PURPUR,
+	}.get(kind, Bld.Mat.BRICK)
+	var cliff: int = {"end": Bld.Mat.ENDSTONE, "nether": Bld.Mat.COLUMN}.get(kind, Bld.Mat.ROCK)
+	var moss: int = int(pal.ruin_moss)
+	var damp: float = {"nether": 0.0, "end": 0.0, "canyon": 0.10, "cave": 0.12, "crystal": 0.22}.get(kind, 0.42)
+	var data := {
+		"ground": ground, "path": path, "cliff": cliff,
+		Bld.Mat.GRASS: [0.0, int(pal.cliff_mid)], Bld.Mat.SNOW: [0.0, int(pal.cliff_mid)],
+		Bld.Mat.SAND: [0.0, int(pal.cliff_mid)], Bld.Mat.NYLIUM: [0.0, 0x6e2a2c],
+		Bld.Mat.DIRT: [0.0, moss], Bld.Mat.ROCK: [damp * 0.8, moss],
+		Bld.Mat.BRICK: [damp, moss], Bld.Mat.COBBLE: [damp * 0.9, moss],
+		Bld.Mat.PURPUR: [0.0, 0xe866ff], Bld.Mat.ENDSTONE: [0.0, 0xc9bf86],
+		Bld.Mat.OBSIDIAN: [0.0, 0xb44cff], Bld.Mat.LOG: [0.0, 0xc79a63],
+		Bld.Mat.LEAF: [0.0, 0xffffff], Bld.Mat.NETHERRACK: [0.0, 0xff7a3a],
+	}
+	var by_rgb := {}
+	for tone in [int(pal.ground_base), int(pal.cliff_top)] + pal.ground_patches:
+		by_rgb[tone] = ground
+	for tone in pal.cliff_deep:
+		by_rgb[int(tone)] = cliff
+	by_rgb[int(pal.cliff_mid)] = Bld.Mat.DIRT if kind not in ["nether", "end"] else cliff
+	for tone in [int(pal.wood_dark), int(pal.wood_mid), TIMBER, TIMBER_DARK, TIMBER_WARM] + OAK \
+			+ [0x985732, 0xc78145, 0x5c2b30, 0x7d3a3a, 0x6e428c, 0x9260a3, 0x8a522c, 0x693a1f]:
+		by_rgb[int(tone)] = Bld.Mat.WOOD
+	for tone in pal.roof_cols:
+		by_rgb[int(tone)] = Bld.Mat.SHINGLE
+	for tone in pal.path_stones:
+		by_rgb[int(tone)] = path
+	for tone in [int(pal.kerb_stone), int(of(kind).kerb_stone)] + pal.ruin_stones:
+		by_rgb[int(tone)] = Bld.Mat.PURPUR if kind == "end" else Bld.Mat.BRICK
+	for tone in pal.hedge_cols:
+		by_rgb[int(tone)] = Bld.Mat.LEAF
+	by_rgb[int(pal.trim_metal)] = Bld.Mat.METAL
+	data["by_rgb"] = by_rgb
+	_materials[kind] = data
+	return data
 
 static func _make(
 	ground_base: int,

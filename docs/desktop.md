@@ -57,7 +57,7 @@ Each world number records its own best time. Checkpoints apply to the current ru
 
 ### Adventure Mode
 
-Adventure Mode is a three-stage dungeon adventure across 1.8 km with calm, walkable 3D village camps before each stage: Oakhearth Village (Overworld), Emberwatch Camp (The Nether) and Starlight Sanctuary (The End). Mobs stay outside safe village camps so you can take your time gearing up before stepping through the next stage gate.
+Adventure Mode is a three-stage dungeon adventure across 1.8 km with calm, walkable 3D village camps before each stage: Oakhearth Village (Overworld), Emberwatch Camp (The Nether) and Starlight Sanctuary (The End). Mobs stay outside safe village camps so you can take your time gearing up before stepping through the next stage gate. Some routes reach Oakhearth Village by day and others after dark. A route keeps the same time of day whenever you replay it.
 
 - Safe village stalls: Walk up to the Blacksmith to upgrade your Armor, Sword or Block-Breaker Pickaxe (up to Tier 4 Netherite) using Run Gold earned from chests, cracked walls and combat, or solve one untimed Classroom puzzle for a free forge. Visit the Oil Trader for Slippery Oil refills, full Hearts or a 35 s Shield Bubble (or solve a puzzle for free Oil). Talk to the Village Scout for stage tips and a one-time Scout Riddle worth +25 Run Gold.
 - Safe Road vs Treasure Trail: Each dungeon zone gives you a straight, well-lit Safe Road and a winding side Treasure Trail. Follow the golden signpost to smash cracked block walls (+6 Run Gold each) with your persistent Pickaxe and open glowing Treasure Chests for bonus Run Gold, Oil, Hearts and free gear upgrades.

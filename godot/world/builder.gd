@@ -3,10 +3,23 @@ extends RefCounted
 ## Low-level MultiMesh batching and scene-query facade passed into PropKit
 ## and WorldStyle renderers. Keeps all node lifetimes inside the active zone.
 
-enum Layer { SOLID, GROUND, GLOW, FAR, CONTACT, LEAVES, PAVE, PENNANT }
+## Styles describe how each layer draws in layer_specs(). The arcade style uses
+## the first eight. The Dungeons style adds sprigs, liquids and additive light.
+enum Layer { SOLID, GROUND, GLOW, FAR, CONTACT, LEAVES, PAVE, PENNANT, SPRIG, LIQUID, POOL, BEAM, MOTE }
+
+## Material ids read by voxel.gdshader. The first sixteen match voxel_atlas.gd tiles.
+enum Mat {
+	PLAIN, GRASS, DIRT, ROCK, BRICK, COBBLE, WOOD, LEAF,
+	SHINGLE, NETHERRACK, COLUMN, ENDSTONE, PURPUR, OBSIDIAN, LOG, STRAW,
+	SNOW, METAL, CLOTH, SAND, NYLIUM,
+}
+
+enum Mote { EMBER, SMOKE, FIREFLY, PETAL, SPARKLE, SPRAY }
+enum Shine { STEADY, FLAME, PULSE }
 
 const MAX_ZONE_LIGHTS := 6
 const NAVY := 0x27365e
+const UP := Vector3.UP
 
 var track: RefCounted
 var origin: float = 0.0
@@ -14,12 +27,15 @@ var kind: String = "castle"
 var mode: String = "flag"
 var mode_spec: Dictionary = {}
 var zone_index: int = 0
+## True in village districts that this layout visits after dark.
+var night := false
 var zone: Node3D
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 
 var _batches: Dictionary = {}
-var _meshes: Array = []
+var _layers: Array = []
+var _materials: Dictionary = {}
 var _spin: Array[Node3D] = []
 var _hover: Array[Node3D] = []
 var _water: Array[Node3D] = []
@@ -28,10 +44,13 @@ var _breakable_nodes: Dictionary = {}
 var _smashed_ids: Dictionary = {}
 var _zone_lights: int = 0
 var _group_stack: Array[Node3D] = []
+var _frame := Transform3D.IDENTITY
+var _framed := false
+var _frame_stack: Array[Transform3D] = []
 
-func configure(meshes: Array, spin: Array[Node3D], hover: Array[Node3D], water: Array[Node3D],
+func configure(layers: Array, spin: Array[Node3D], hover: Array[Node3D], water: Array[Node3D],
 		ceilings: Array[Dictionary], breakable_nodes: Dictionary, smashed_ids: Dictionary) -> void:
-	_meshes = meshes
+	_layers = layers
 	_spin = spin
 	_hover = hover
 	_water = water
@@ -40,7 +59,7 @@ func configure(meshes: Array, spin: Array[Node3D], hover: Array[Node3D], water: 
 	_smashed_ids = smashed_ids
 
 func begin_zone(p_track: RefCounted, p_zone: Node3D, p_origin: float, p_kind: String,
-		p_mode_spec: Dictionary, p_zone_index: int) -> void:
+		p_mode_spec: Dictionary, p_zone_index: int, p_materials: Dictionary = {}) -> void:
 	track = p_track
 	zone = p_zone
 	root = p_zone
@@ -49,9 +68,26 @@ func begin_zone(p_track: RefCounted, p_zone: Node3D, p_origin: float, p_kind: St
 	mode = str(p_track.mode)
 	mode_spec = p_mode_spec
 	zone_index = p_zone_index
+	night = bool(p_track.is_night(p_zone_index))
+	_materials = p_materials
 	_zone_lights = 0
 	_group_stack.clear()
+	_frame_stack.clear()
+	_frame = Transform3D.IDENTITY
+	_framed = false
 	rng.seed = int(p_track.variant) * 397 + int(p_origin) * 421 + 4902
+
+## Kits between enter() and leave() work in local metres: x/z centred on the spot
+## and y = 0 on its ground. Yaw turns a whole building, `lean` settles old towers.
+func enter(x: float, y: float, z: float, yaw: float = 0.0, lean: Vector2 = Vector2.ZERO, scale: float = 1.0) -> void:
+	_frame_stack.append(_frame)
+	var turn := Basis(UP, yaw) * Basis(Vector3.RIGHT, lean.x) * Basis(Vector3.BACK, lean.y)
+	_frame = _frame * Transform3D(turn.scaled(Vector3.ONE * scale), Vector3(x, y, z))
+	_framed = true
+
+func leave() -> void:
+	_frame = _frame_stack.pop_back()
+	_framed = not _frame_stack.is_empty()
 
 func color(rgb: int) -> Color:
 	return Color.hex((rgb << 8) | 255)
@@ -62,25 +98,107 @@ func box(x: float, y: float, z: float, w: float, h: float, d: float, rgb: int,
 	base.z.y = d * slope
 	if roll != 0.0:
 		base = base.rotated(Vector3.BACK, roll)
-	var tr := Transform3D(base, Vector3(x, y + h * 0.5, z))
-	_push_instance(z, layer, tr, rgb)
+	_push_instance(z, layer, Transform3D(base, Vector3(x, y + h * 0.5, z)), rgb, _trait_of(layer, rgb))
 
-func box_yaw(x: float, y: float, z: float, w: float, h: float, d: float, rgb: int,
-		yaw: float, layer: int = Layer.SOLID) -> void:
+## Textured voxel with an explicit material. `wear` (0..0.95) is how much moss, ash
+## or dirt the accent colour adds. Leave accent at -1 for the biome default.
+func vox(mat: int, x: float, y: float, z: float, w: float, h: float, d: float, rgb: int,
+		yaw: float = 0.0, wear: float = -1.0, accent: int = -1, layer: int = Layer.SOLID, slope: float = 0.0) -> void:
+	var base := Basis.from_scale(Vector3(w, h, d))
+	base.z.y = d * slope
+	if yaw != 0.0:
+		base = base.rotated(UP, yaw)
+	_push_instance(z, layer, Transform3D(base, Vector3(x, y + h * 0.5, z)), rgb, surface_trait(mat, wear, accent))
+
+## Free orientation: `at` is the centre and `turn` carries yaw, pitch and roll.
+func vox_turned(mat: int, at: Vector3, size: Vector3, rgb: int, turn: Basis,
+		wear: float = -1.0, accent: int = -1, layer: int = Layer.SOLID) -> void:
+	_push_instance(at.z, layer, Transform3D(turn * Basis.from_scale(size), at), rgb, surface_trait(mat, wear, accent))
+
+func surface_trait(mat: int, wear: float = -1.0, accent: int = -1) -> Color:
+	var defaults: Array = _materials.get(mat, [0.0, 0x808080])
+	var amount: float = clampf(wear if wear >= 0.0 else float(defaults[0]), 0.0, 0.95)
+	var tint := color(accent if accent >= 0 else int(defaults[1]))
+	return Color(float(mat) + amount, tint.r, tint.g, tint.b)
+
+func glow(x: float, y: float, z: float, w: float, h: float, d: float, rgb: int,
+		energy: float = 1.6, shine: int = Shine.STEADY, yaw: float = 0.0) -> void:
 	var base := Basis.from_scale(Vector3(w, h, d))
 	if yaw != 0.0:
-		base = base.rotated(Vector3.UP, yaw)
-	var tr := Transform3D(base, Vector3(x, y + h * 0.5, z))
-	_push_instance(z, layer, tr, rgb)
+		base = base.rotated(UP, yaw)
+	_push_instance(z, Layer.GLOW, Transform3D(base, Vector3(x, y + h * 0.5, z)), rgb, Color(float(shine), energy, 0.0, 0.0))
 
-func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int) -> void:
+## Grass blade, fern frond, vine or petal. `lean` tilts it around Z.
+func sprig(x: float, y: float, z: float, w: float, h: float, d: float, rgb: int,
+		lean: float = 0.0, yaw: float = 0.0) -> void:
+	var base := Basis.from_scale(Vector3(w, h, d))
+	if lean != 0.0:
+		base = base.rotated(Vector3.BACK, lean)
+	if yaw != 0.0:
+		base = base.rotated(UP, yaw)
+	_push_instance(z, Layer.SPRIG, Transform3D(base, Vector3(x, y, z) + base.y * 0.5), rgb, Color())
+
+func liquid(x: float, y: float, z: float, w: float, h: float, d: float, rgb: int, lava: bool,
+		flow: Vector2 = Vector2.ZERO, foam: float = 1.0, slope: float = 0.0) -> void:
+	var base := Basis.from_scale(Vector3(w, h, d))
+	base.z.y = d * slope
+	_push_instance(z, Layer.LIQUID, Transform3D(base, Vector3(x, y + h * 0.5, z)), rgb,
+		Color(1.0 if lava else 0.0, flow.x, flow.y, foam))
+
+func light_pool(x: float, y: float, z: float, radius: float, rgb: int, strength: float = 0.5) -> void:
+	# Pale or sunlit ground is already near white, so firelight adds less there.
+	if night:
+		radius *= 1.2
+		strength *= 1.5
+	else:
+		strength *= {"end": 0.45, "snow": 0.5, "village": 0.75, "castle": 0.75, "canyon": 0.7}.get(kind, 0.85)
+	var tint := color(rgb)
+	var dim := Color(tint.r * strength, tint.g * strength, tint.b * strength).to_rgba32() >> 8
+	_push_instance(z, Layer.POOL, Transform3D(Basis.from_scale(Vector3(radius * 2.0, 1.0, radius * 2.0)),
+		Vector3(x, y + 0.12, z)), dim, Color())
+
+func beam(x: float, y: float, z: float, w: float, h: float, rgb: int) -> void:
+	_push_instance(z, Layer.BEAM, Transform3D(Basis.from_scale(Vector3(w, h, w)), Vector3(x, y + h * 0.5, z)), rgb, Color())
+
+func motes(which: int, at: Vector3, spread: Vector3, count: int, size: float, rgbs: Array,
+		reach: float, drift: float) -> void:
+	for i in count:
+		var p := at + Vector3(rng.randf_range(-spread.x, spread.x), rng.randf_range(-spread.y, spread.y), rng.randf_range(-spread.z, spread.z))
+		var s := size * rng.randf_range(0.7, 1.3)
+		_push_instance(p.z, Layer.MOTE, Transform3D(Basis.from_scale(Vector3(s, s, s)), p), pick(rgbs),
+			Color(float(which), rng.randf(), reach * rng.randf_range(0.75, 1.2), drift))
+
+func _trait_of(layer: int, rgb: int) -> Color:
+	if _materials.is_empty():
+		return Color()
+	match layer:
+		Layer.GLOW:
+			return Color(float(Shine.STEADY), 1.35, 0.0, 0.0)
+		Layer.LEAVES:
+			return surface_trait(Mat.LEAF)
+		Layer.GROUND:
+			return surface_trait(int(_materials.get("ground", Mat.PLAIN)))
+		Layer.PAVE:
+			return surface_trait(int(_materials.get("path", Mat.COBBLE)))
+	return surface_trait(int(_materials.get("by_rgb", {}).get(rgb, Mat.PLAIN)))
+
+func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int, custom: Color) -> void:
+	if _framed:
+		tr = _frame * tr
+		z = tr.origin.z
 	var segment: int = floori((z + 32.0) / 64.0) if root == zone else 0
 	var key := Vector3i(segment, layer, root.get_instance_id())
-	if not _batches.has(key):
-		_batches[key] = {"root": root, "transforms": [], "colors": []}
-	var batch: Dictionary = _batches[key]
+	var batch: Dictionary
+	if _batches.has(key):
+		batch = _batches[key]
+	else:
+		batch = {"root": root, "transforms": [] as Array[Transform3D], "colors": PackedColorArray(), "custom": PackedColorArray()}
+		_batches[key] = batch
 	batch.transforms.append(tr)
-	batch.colors.append(color(rgb).srgb_to_linear())
+	# The Compatibility renderer lights in sRGB space, so voxel pigments stay as authored.
+	# The arcade style was balanced around darkened pigments and keeps them.
+	batch.colors.append(color(rgb) if bool(_layers[layer].custom) else color(rgb).srgb_to_linear())
+	batch.custom.append(custom)
 
 func shade(x: float, y: float, z: float, w: float, d: float, slope: float = 0.0) -> void:
 	box(x, y - 0.43, z, w, 1.0, d, NAVY, Layer.CONTACT, 0.0, slope)
@@ -90,9 +208,9 @@ func add_light(pos: Vector3, rgb: int, energy: float, radius: float) -> void:
 		return
 	_zone_lights += 1
 	var light := OmniLight3D.new()
-	light.position = pos
+	light.position = _frame * pos
 	light.light_color = color(rgb)
-	light.light_energy = energy
+	light.light_energy = energy * (1.3 if night else 1.0)
 	light.omni_range = radius
 	light.omni_attenuation = 0.72
 	light.distance_fade_enabled = true
@@ -139,23 +257,40 @@ func add_ceiling(min_x: float, max_x: float, min_z: float, max_z: float, y: floa
 	_ceilings.append({"origin": origin, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "y": y, "relative": relative})
 
 func flush() -> void:
-	for key in _batches:
-		var b: Dictionary = _batches[key]
-		var mesh := MultiMesh.new()
-		mesh.transform_format = MultiMesh.TRANSFORM_3D
-		mesh.use_colors = true
-		mesh.mesh = _meshes[key.y]
-		mesh.instance_count = b.transforms.size()
-		for i in mesh.instance_count:
-			mesh.set_instance_transform(i, b.transforms[i])
-			mesh.set_instance_color(i, b.colors[i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mesh
-		if key.y not in [Layer.SOLID, Layer.LEAVES]:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 340.0 if key.y == Layer.FAR else 224.0
-		b.root.add_child(node)
-	_batches.clear()
+	while flush_next():
+		pass
+
+## Uploads one batch, so streamed zones can spread the work over several frames.
+func flush_next() -> bool:
+	if _batches.is_empty():
+		return false
+	var key: Vector3i = _batches.keys()[0]
+	var b: Dictionary = _batches[key]
+	_batches.erase(key)
+	var spec: Dictionary = _layers[key.y]
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.use_colors = true
+	mesh.use_custom_data = bool(spec.custom)
+	mesh.mesh = spec.mesh
+	var transforms: Array[Transform3D] = b.transforms
+	var colors: PackedColorArray = b.colors
+	mesh.instance_count = transforms.size()
+	for i in transforms.size():
+		mesh.set_instance_transform(i, transforms[i])
+		mesh.set_instance_color(i, colors[i])
+	if mesh.use_custom_data:
+		var custom: PackedColorArray = b.custom
+		for i in custom.size():
+			mesh.set_instance_custom_data(i, custom[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mesh
+	if not bool(spec.shadow):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = float(spec.reach)
+	node.extra_cull_margin = float(spec.get("margin", 0.0))
+	b.root.add_child(node)
+	return not _batches.is_empty()
 
 func clear_batches() -> void:
 	_batches.clear()
