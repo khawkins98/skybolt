@@ -99,6 +99,7 @@ var marked_place := -1
 var _road_guide := Guide.new()
 var iso_zoom := false
 var _boss_framing := 0.0
+var _lookout := 0.0
 var iso_mouse_pos := Vector2(720.0, 405.0)
 var iso_aim_world := Vector3.ZERO
 var iso_aim_valid := false
@@ -167,7 +168,7 @@ func apply_preferences():
 	journal.write()
 
 func _draw_bow() -> void:
-	if mode == "adventure" and sim:
+	if mode in ["adventure", "flag"] and sim:
 		started = true
 		bow_held = true
 		_bow_press = BOW_BUFFER
@@ -365,9 +366,13 @@ func align_camera():
 	arena.focus_on(sim.player.pos)
 	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
 	follow(0.25)
-	party.update(0.2,camera,prefs.first and not Mode.of(mode).get("isometric", false))
+	party.update(0.2, camera, first_view())
 	if bosses:
 		bosses.update(0.0, sim)
+
+## During a giant moment the camera turns to face the player, even in first person.
+func first_view() -> bool:
+	return prefs.first and not Mode.of(mode).get("isometric", false) and not (sim and sim.giant_turn() > 0.0)
 
 ## Opens a screen the player did not ask for.
 func interrupt(page: String) -> void:
@@ -396,7 +401,7 @@ func toggle_view():
 	_update_camera_near()
 	if sim:
 		follow(0.25)
-		party.update(0.0,camera,prefs.first)
+		party.update(0.0, camera, first_view())
 		notify("First person" if prefs.first else "Third person",1.3)
 	journal.write()
 
@@ -509,6 +514,50 @@ func event(key: String, message: String, actor):
 		audio.fx("reward")
 		if party:
 			party.burst(actor, 22)
+	elif key == "eat":
+		if actor == sim.player:
+			audio.fx("eat")
+			if party:
+				party.burst_at(_just_ahead(actor) + Vector3.UP * 1.3, 14, Color("6bff8a"))
+	elif key == "guard_get":
+		audio.fx("armor_block")
+		if party:
+			party.burst_at(_just_ahead(actor) + Vector3.UP * 1.0, 18, Kit.CYAN)
+	elif key == "rod_get":
+		audio.fx("reward")
+		if party:
+			party.burst_at(_just_ahead(actor) + Vector3.UP * 1.2, 18, Kit.GOLD)
+	elif key == "fireball":
+		if is_other:
+			audio.play_3d("fireball", actor.pos, -1.0, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("fireball")
+	elif key == "fire_hit":
+		audio.play_3d("creeper_boom", actor.pos, -9.0, 1.6, 38.0, 5.5)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.1, 24, Color("ff8a2a"))
+	elif key == "blink":
+		audio.play_3d("blink", actor.pos, -4.0, 1.0, 34.0, 5.0)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.4, 18, Color("c65cff"))
+	elif key == "rival_hit":
+		audio.play_3d("hit", actor.pos, -1.0, 1.15, 38.0, 5.5)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.1, 16, Color.WHITE)
+	elif key == "rival_out":
+		audio.play_3d("ko", actor.pos, 0.0, 1.0, 46.0, 7.0)
+		if party:
+			party.burst(actor, 34)
+	elif key == "giant_moment":
+		audio.fx("roar", -1.0, [1.0, 1.22, 0.82][clampi(sim.giant_era(), 0, 2)])
+		shake = maxf(shake, 0.5)
+		# Face the finish again, so the camera swings back to an open road.
+		yaw = roundf(view / TAU) * TAU
+		fire = false
+		jump = false
+		dash = false
+	elif key == "giant_lost":
+		audio.fx("reward")
 	elif key == "mate_back":
 		if party:
 			party.burst_at(actor.pos + Vector3.UP * 0.9, 24, Kit.CYAN)
@@ -793,11 +842,11 @@ func _on_encounter_correct(_q, word := "") -> void:
 		encounter_banner = ""
 		audio.cheer(word, "victory" if was_kind == "boss" else "")
 		if was_kind == "barrier":
-			notify("Gate unlocked! Zombies blasted away!", 2.5)
+			notify("Gate open! All your hearts are back!" if mode == "run" else "Gate unlocked! Zombies blasted away!", 2.5)
 		elif was_kind == "rescue":
 			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
 		elif was_kind == "jailbreak":
-			notify("Broke free from Sky Jail! Zombies blasted away!", 2.8)
+			notify("You broke free from Sky Jail! Run!", 2.8)
 		elif was_kind == "checkpoint_rally":
 			notify("Rallied with all your gear! Push on!", 2.8)
 		elif res.boss_defeated == "warden":
@@ -1284,17 +1333,14 @@ func _input(e):
 				KEY_Q:
 					if Mode.of(mode).get("isometric", false):
 						keys[key] = true
-					else:
+					elif not sim.giant_moment():
 						yaw += PI
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
 				KEY_R: _draw_bow()
 				KEY_F:
-					if mode == "run" and sim and sim.player.sword <= 0.0 and sim.player.pickaxe <= 0.0:
-						dash = true
-					elif mode in ["flag", "run", "adventure"]:
-						fire = true
+					fire = true
 				_: keys[key] = true
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
@@ -1326,7 +1372,7 @@ func _input(e):
 		if state=="play":
 			if Mode.of(mode).get("isometric", false):
 				iso_mouse_pos = e.position
-			elif mouse_settle <= 0.0:
+			elif mouse_settle <= 0.0 and not sim.giant_moment():
 				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
 				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
 				yaw += dx * 0.00105 * prefs.sensitivity
@@ -1369,10 +1415,7 @@ func _input(e):
 			elif e.button_index == MOUSE_BUTTON_LEFT:
 				if mode == "adventure":
 					iso_mouse_pos = e.position
-				if mode in ["flag", "adventure"] or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
-					fire = true
-				else:
-					dash = true
+				fire = true
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			ui.hover(e.position)
 			if state=="question" and journal.is_tiles() and ui.pointed.begins_with("answer"):
@@ -1444,7 +1487,8 @@ func advance(dt: float):
 			aim_vec = motion.normalized()
 		iso_aim_direction = aim_vec if not aim_vec.is_zero_approx() else Vector2(sin(p.heading), -cos(p.heading))
 	else:
-		yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
+		if not sim.giant_moment():
+			yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
 		view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
 		pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
 		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
@@ -1480,7 +1524,7 @@ func advance(dt: float):
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
 	_show_breaks()
 	follow(dt)
-	party.update(dt,camera,prefs.first if not is_iso else false,audio)
+	party.update(dt, camera, first_view(), audio)
 	if bosses:
 		bosses.update(dt, sim)
 	discover()
@@ -1514,6 +1558,28 @@ func _update_inset(dt: float) -> bool:
 	_inset_delay = period if dt >= period else period + _inset_delay
 	inset.render_target_update_mode = SubViewport.UPDATE_ONCE
 	return true
+
+## Sparkles for something the runner picks up on the move. Starting them a
+## little ahead keeps them out of the chase camera that follows.
+func _just_ahead(actor) -> Vector3:
+	return actor.pos + Vector3(actor.velocity.x, 0.0, actor.velocity.y) * 0.3
+
+## Swings the chase camera round to the front, so the player sees themself
+## running with the giant filling the picture behind them.
+func _face_giant(turned: float, dt: float) -> void:
+	var p = sim.player
+	var ahead: Vector3 = camera.position - camera.global_basis.z * 8.0
+	var angle := view + PI * turned
+	var out := Vector3(-sin(angle), 0.0, cos(angle))
+	var spot: Vector3 = p.pos + out * lerpf(0.4 if prefs.first else boom, 5.6, turned)
+	var above := maxf(0.0, track.height_at(spot.x, spot.z) - p.pos.y)
+	for b in track.blocks_at(spot.x, spot.z):
+		if not sim.smashed_blocks.has(b.get("id", -1)) and absf(spot.x - b.x) < b.w * 0.5 + 0.5 and absf(spot.z - b.z) < b.d * 0.5 + 0.9:
+			above = maxf(above, minf(b.y + b.h - p.pos.y, 3.6))
+	_lookout = lerpf(_lookout, above, 1.0 - exp(-9.0 * dt))
+	spot.y = p.pos.y + lerpf(camera.position.y - p.pos.y, 1.05 + _lookout, turned) + 0.9 * sin(PI * turned)
+	camera.position = spot
+	camera.look_at(ahead.lerp(p.pos + Vector3(0.0, 2.75, 1.5), turned))
 
 func follow(dt: float):
 	var refresh_inset := _update_inset(dt)
@@ -1592,6 +1658,12 @@ func follow(dt: float):
 		fov += 10.0
 	elif p.rush > 0.0 or sim.boosts.speed > 0.0:
 		fov += 8.0
+	var turned: float = sim.giant_turn()
+	if turned > 0.0:
+		_face_giant(turned, dt)
+		fov = lerpf(fov, 68.0, turned)
+	else:
+		_lookout = 0.0
 	camera.fov = lerpf(camera.fov,fov,1-exp(-11*dt))
 	if shake > 0.0:
 		var s2: float = shake * shake

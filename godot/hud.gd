@@ -6,6 +6,9 @@ const AdventureMap = preload("adventure_map.gd")
 const INK := Color("061944ed")
 const HUD_BLUE := Color("1464d9")
 const AHEAD := Color("ffdd3d")
+const FIRE := Color("ff8a2a")
+const PLACES: Array[String] = ["1st", "2nd", "3rd", "4th"]
+const MEDALS: Array[Color] = [Color("ffcf33"), Color("d7e2f2"), Color("e39a5c"), Color("9db4d6")]
 
 static func render(u):
 	var game = u.g
@@ -14,6 +17,9 @@ static func render(u):
 	var p = m.player
 	var position: Vector3 = p.pos
 	var track = game.track
+	if m.giant_turn() > 0.2:
+		_giant_moment(u, m)
+		return
 	var area = track.zone_at(position.z)
 	var carrier = m.carrier(1)
 	var target = Vector3(0,0,-track.flag_z)
@@ -81,7 +87,7 @@ static func render(u):
 					u.slab(Rect2(1164,20,251,144),INK,8)
 					u.draw_texture_rect(game.rear_view.get_texture(),Rect2(1168,24,243,136),false)
 				u.slab(Rect2(1184,141,212,43),INK,22)
-				var pursuer: String = m.giant_name() if closest_giant else "Zombies"
+				var pursuer: String = m.giant_name() if closest_giant else ["Zombies", "Piglins", "Endermen"][m.giant_era()]
 				var z_label := "Clear behind!" if gap == INF else ("%s   %d m" % [pursuer, roundi(gap)])
 				var z_col: Color = u.RED if (closest_giant and gap <= 15.0) else (u.GREEN if (gap == INF or gap > 10.0) else u.GOLD)
 				u.txt(z_label,1192,141,196,43,18 if closest_giant else 19,z_col)
@@ -90,6 +96,8 @@ static func render(u):
 				var stage_border: Color = Color("ff5c2b") if tier == 2 else (Color("d84cff") if tier == 3 else INK)
 				u.slab(Rect2(1176,189,228,34),INK,15,stage_border,2 if tier >= 2 else 0)
 				u.txt("Stage %d • %s" % [1 if tier < 2 else tier, m.TIER_NAMES[tier]],1184,189,212,34,17,stage_col)
+				if not m.boss_rush:
+					_standings(u, m)
 			"adventure":
 				var in_camp: bool = track.is_safe_camp(position.z)
 				var c_idx: int = track.camp_index(position.z)
@@ -194,22 +202,12 @@ static func render(u):
 	if not game.exploring and game.mode == "flag":
 		var max_hp := maxi(1, int(p.max_hp))
 		var cur_hp := clampi(int(p.hp), 0, max_hp)
-		var hp_col: Color = u.GREEN if cur_hp >= 3 else (u.GOLD if cur_hp == 2 else u.RED)
-		var low_pulse := 0.68 + 0.32 * sin(game.timer * 10.0) if cur_hp == 1 else 1.0
-		var hp_border := Color(hp_col.r, hp_col.g, hp_col.b, low_pulse)
-		u.slab(Rect2(26, 154, 292, 44), Color("4a1020eb") if cur_hp == 1 else INK, 16, hp_border, 2)
-		var hcx := 48.0
-		var hcy := 176.0
-		u.draw_rect(Rect2(hcx - 8.0, hcy - 3.0, 16.0, 6.0), hp_border)
-		u.draw_rect(Rect2(hcx - 3.0, hcy - 8.0, 6.0, 16.0), hp_border)
-		u.txt("HP %d/%d" % [cur_hp, max_hp], 62, 154, 88, 44, 18, hp_border, u.TITLE, 0)
-		var seg_gap := 6.0
-		var total_w := 152.0
-		var seg_w := (total_w - seg_gap * float(max_hp - 1)) / float(max_hp)
+		var last_life := cur_hp == 1
+		var low_pulse := 0.68 + 0.32 * sin(game.timer * 10.0) if last_life else 1.0
+		u.slab(Rect2(26, 154, 292, 44), Color("4a1020eb") if last_life else INK, 16, Color(1.0, 0.25, 0.35, low_pulse) if last_life else INK, 2)
+		u.txt("Lives  %d/%d" % [cur_hp, max_hp], 38, 154, 150, 44, 19, Color("ff8096") if last_life else u.WHITE, u.TITLE, 0)
 		for hi in max_hp:
-			var sx := 154.0 + float(hi) * (seg_w + seg_gap)
-			var filled := hi < cur_hp
-			u.slab(Rect2(sx, 167, seg_w, 18), hp_border if filled else Color("ffffff20"), 6, Color("001039aa"), 1)
+			_draw_heart(u, 212.0 + float(hi) * 35.0, 176.0, 13.0, hi < cur_hp, low_pulse)
 		var on_blue: bool = position.z >= 0.0
 		var blue_stolen: bool = m.flags[1].state != "home"
 		var turf_txt := "Red Turf  •  Danger!"
@@ -258,7 +256,7 @@ static func render(u):
 	nameplates(u)
 	item_labels(u)
 	loot_labels(u)
-	if game.prefs.first and not spec.isometric:
+	if game.first_view():
 		u.draw_circle(Vector2(720,405),4,INK)
 		u.draw_circle(Vector2(720,405),2.5,u.WHITE)
 	if spec.isometric and not p.knocked_out:
@@ -344,7 +342,7 @@ static func render(u):
 		var stun_y := center_y
 		u.slab(Rect2(580, stun_y, 280, 44), Color("5e3800eb"), 16, u.GOLD, 2)
 		u.txt("STUNNED!  %.1fs" % p.stun, 580, stun_y, 280, 44, 22, u.GOLD)
-	if not game.exploring and game.mode in ["run", "adventure"]:
+	if not game.exploring and (game.mode == "adventure" or m.boss_rush):
 		var jailed_ids: Array[int] = []
 		var jailed_list: Array[String] = []
 		for i in range(1, mini(m.squad, m.runners.size())):
@@ -386,6 +384,15 @@ static func render(u):
 		chips.append(["Sword %ds" % ceili(p.sword), Color("ff8c42") if int(p.armor_tier) == 4 else u.CYAN])
 	if p.pickaxe > 0:
 		chips.append(["Pickaxe %ds" % ceili(p.pickaxe), u.GOLD])
+	if p.rod > 0:
+		chips.append(["Fire x%d" % p.rod, FIRE])
+	if game.mode == "flag":
+		if p.sword_tier >= 2:
+			chips.append(["Sword", u.CYAN])
+		if p.arrows > 0:
+			chips.append(["Arrows %d" % p.arrows, u.CYAN])
+		if p.guard > 0.0:
+			chips.append(["Shield %ds" % ceili(p.guard), u.CYAN])
 	if p.cloak > 0:
 		chips.append(["Cloak %ds" % ceili(p.cloak), u.CYAN])
 	if p.magnet > 0:
@@ -399,14 +406,14 @@ static func render(u):
 		u.txt(chips[i][0], chip.position.x + 6.0, chip.position.y, 131, 38, 19, chips[i][1])
 	var x := 0
 	if game.mode == "flag" and not game.exploring:
-		var ctf_hints = [["Click/F","Blast",68],["Shift","Dash",56],["C","Sneak",32],["Space","Jump",64],["M","Map",34]]
-		x = 672
-		u.slab(Rect2(x,727,744,55),INK,19)
+		var ctf_hints = [["Click/F","Blast",68],["Shift","Dash",56],["R","Bow",24],["C","Sneak",24],["Space","Jump",64],["M","Map",34]]
+		x = 666
+		u.slab(Rect2(x,727,750,55),INK,19)
 		for pair in ctf_hints:
 			x+=10
 			u.keycap(pair[0],x,740,pair[2])
 			x+=pair[2]+6
-			var ready: bool = (pair[1] != "Blast" or p.fire_cd <= 0.0) and (pair[1] != "Dash" or p.cooldown <= 0.0)
+			var ready: bool = (pair[1] != "Blast" or p.fire_cd <= 0.0) and (pair[1] != "Dash" or p.cooldown <= 0.0) and (pair[1] != "Bow" or p.arrows > 0)
 			u.txt(pair[1],x,733,66,44,20,u.WHITE if ready else Color("829bc1"),u.TITLE,0)
 			x+=62
 	elif game.mode == "adventure":
@@ -437,9 +444,9 @@ static func render(u):
 			u.txt(pair[1], hx, 733, lw, 44, 16, hcol, u.TITLE, 0)
 			hx += lw + 8.0
 	else:
-		var has_tool: bool = p.sword > 0.0 or p.pickaxe > 0.0
-		var hints = [["Click/F", "Swing", 68], ["Space", "Jump", 76], ["Shift", "Dash", 65], ["Q", "Turn", 38], ["V", "View", 38], ["M", "Map", 38], ["Esc", "Pause", 51]]
-		if game.exploring or not has_tool:
+		var has_fire: bool = p.rod > 0 and p.sword <= 0.0
+		var hints = [["Click/F", "Fire" if has_fire else "Swing", 68], ["Space", "Jump", 76], ["Shift", "Dash", 65], ["Q", "Turn", 38], ["V", "View", 38], ["M", "Map", 38], ["Esc", "Pause", 51]]
+		if game.exploring:
 			hints.pop_front()
 		var hints_wide := 10
 		for pair in hints:
@@ -450,9 +457,42 @@ static func render(u):
 			x+=10
 			u.keycap(pair[0],x,740,pair[2])
 			x+=pair[2]+6
-			var hint_col: Color = (Color("ff8c42") if int(p.armor_tier) == 4 else (u.CYAN if p.sword > 0.0 else u.GOLD)) if pair[1] == "Swing" else (u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"))
-			u.txt(pair[1],x,733,60,44,21 if not has_tool else 19,hint_col,u.TITLE,0)
+			var hint_col: Color = (FIRE if has_fire else (u.CYAN if p.sword > 0.0 else u.GOLD)) if pair[0] == "Click/F" else (u.WHITE if pair[1]!="Dash" or p.cooldown<=0.0 else Color("829bc1"))
+			u.txt(pair[1],x,733,60,44,21 if game.exploring else 19,hint_col,u.TITLE,0)
 			x+=56
+
+## Who is winning, best first, with everyone's hearts.
+static func _standings(u, m) -> void:
+	var order: Array = m.race.standings(m)
+	var mine := order.find(m.player)
+	u.slab(Rect2(1164, 231, 251, 146), INK, 16)
+	for i in order.size():
+		var a = order[i]
+		var y := 236.0 + float(i) * 34.0
+		if i == mine:
+			u.slab(Rect2(1168, y, 243, 33), Color("1b56b8"), 11, u.GOLD, 2)
+		u.txt(PLACES[i], 1174, y, 40, 33, 18, MEDALS[i], u.TITLE, 0)
+		u.runner_avatar(1231, y + 16.5, 25.0, a.id, a.knocked_out)
+		u.txt("You" if i == mine else a.name, 1250, y, 66, 33, 18, u.WHITE, u.TITLE, 0)
+		if a.knocked_out and i != mine:
+			u.txt("Next gate", 1318, y, 90, 33, 15, u.GOLD, u.BODY)
+			continue
+		for heart in int(a.max_hp):
+			_draw_heart(u, 1340.0 + float(heart) * 24.0, y + 17.0, 8.5, heart < a.hp, 1.0)
+	u.slab(Rect2(26, 632, 152, 80), INK, 20, MEDALS[mine], 3)
+	u.txt(PLACES[mine], 34, 632, 136, 56, 46, MEDALS[mine])
+	u.txt("of %d" % order.size(), 34, 682, 136, 24, 16, u.PALE, u.BODY)
+
+## Big letters for the seconds when the camera has swung round to the giant.
+static func _giant_moment(u, m) -> void:
+	var game = u.g
+	var turned: float = m.giant_turn()
+	var beat := 1.0 + 0.05 * sin(game.timer * 13.0)
+	var tint: Color = [Color("8dff6a"), Color("ff9a3c"), Color("e28bff")][clampi(m.giant_era(), 0, 2)]
+	u.slab(Rect2(420, 30, 600, 54), INK, 21, tint, 3)
+	u.txt("%s is right behind you!" % m.giant_name(), 436, 30, 568, 54, 28, tint)
+	var call_out := "RUN, %s!" % str(game.prefs.player_name).to_upper()
+	u.txt(call_out, 220, 676.0 + 60.0 * (1.0 - turned), 1000, 110, roundi(84.0 * beat * turned) + 1, tint)
 
 static func _pointer(u, center: Vector2, angle: float, color: Color) -> void:
 	var points := PackedVector2Array()
@@ -531,7 +571,7 @@ static func _explore_panel(u, pos: Vector3, zone: int) -> void:
 static func _in_hud_zone(sp: Vector2, game) -> bool:
 	if Rect2(14.0, 14.0, 324.0, 348.0).has_point(sp):
 		return true
-	if Rect2(1148.0, 10.0, 286.0, 392.0 if game.mode == "adventure" else 302.0).has_point(sp):
+	if Rect2(1148.0, 10.0, 286.0, 302.0 if game.mode == "flag" else 392.0).has_point(sp):
 		return true
 	var top_h: float = 315.0 if game.announce_left > 0.0 else 210.0
 	if Rect2(396.0, 14.0, 648.0, top_h).has_point(sp):
@@ -548,6 +588,8 @@ static func _speech(u, at: Vector2, line: String, fade: float) -> void:
 
 static func nameplates(u):
 	var game = u.g
+	if game.sim.giant_turn() > 0.0:
+		return
 	var speech: Array[Callable] = []
 	for a in game.sim.runners:
 		if a.id==0 or a.knocked_out:
@@ -566,10 +608,7 @@ static func nameplates(u):
 			var zsp: Vector2 = game.camera.unproject_position(zpt) - u.margin
 			if a.windup > 0.0 and absf(zsp.x - 720.0) < 700.0 and zsp.y > 20.0 and zsp.y < 790.0:
 				# About to strike: shown even through trees, walls and panels.
-				var mark := zsp + Vector2(0.0, -46.0 if a.giant else -20.0)
-				u.draw_circle(mark, 15.0, u.RED)
-				u.draw_arc(mark, 15.0, 0, TAU, 18, u.WHITE, 2.5, true)
-				u.txt("!", mark.x - 12.0, mark.y - 15.0, 24, 30, 24, u.WHITE)
+				_warning(u, zsp + Vector2(0.0, -46.0 if a.giant else -20.0))
 			if not a.giant and a.hp >= a.max_hp:
 				continue
 			# Keep a giant's bar below the messages instead of losing it behind them.
@@ -616,6 +655,11 @@ static func nameplates(u):
 			u.slab(Rect2(x, y + 31, 80, 9), INK, 4)
 			for hi in m_hp:
 				u.draw_rect(Rect2(x + 2.0 + float(hi) * (bw + 3.0), y + 33.0, bw, 5.0), bar_col if hi < c_hp else Color("ffffff25"))
+		elif game.mode == "run" and not game.exploring:
+			for hi in int(a.max_hp):
+				_draw_heart(u, screen.x + (float(hi) - float(a.max_hp - 1) * 0.5) * 23.0, y + 42.0, 8.5, hi < a.hp, 1.0)
+			if a.windup > 0.0:
+				_warning(u, Vector2(screen.x, y - 18.0))
 		if a.side == -1:
 			if a.stun > 0.0:
 				var sc_n := Vector2(screen.x, y - 42.0)
@@ -642,6 +686,12 @@ static func nameplates(u):
 	for line in speech:
 		line.call()
 
+## About to strike.
+static func _warning(u, at: Vector2) -> void:
+	u.draw_circle(at, 15.0, u.RED)
+	u.draw_arc(at, 15.0, 0, TAU, 18, u.WHITE, 2.5, true)
+	u.txt("!", at.x - 12.0, at.y - 15.0, 24, 30, 24, u.WHITE)
+
 static func loot_labels(u) -> void:
 	var game = u.g
 	for f in game.floaters:
@@ -653,6 +703,8 @@ static func loot_labels(u) -> void:
 
 static func item_labels(u) -> void:
 	var game = u.g
+	if game.sim.giant_turn() > 0.0:
+		return
 	var labels := {
 		"shockwave": ["BLAST WAVE", u.GOLD],
 		"cloak": ["STEALTH CLOAK", Color("a26bff")],
@@ -661,7 +713,12 @@ static func item_labels(u) -> void:
 		"pickaxe": ["PICKAXE", u.GOLD],
 		"forge": ["ARMOR FORGE", Color("ff6b2b")],
 		"aegis": ["BLAST SHIELD", u.CYAN],
-		"magnet": ["TEAM CORE", u.GREEN],
+		"magnet": ["COIN MAGNET" if game.mode == "run" else "TEAM CORE", u.GREEN],
+		"apple": ["APPLE", u.GREEN],
+		"bread": ["BREAD", u.GREEN],
+		"chicken": ["CHICKEN", u.GREEN],
+		"bow": ["BOW", u.CYAN],
+		"guard": ["SHIELD", u.CYAN],
 		"key": ["SKY KEY", u.GOLD],
 		"quiver": ["ARROWS", u.CYAN],
 	}

@@ -7,6 +7,7 @@ const Match = preload("res://match.gd")
 const Track = preload("res://track.gd")
 const ToolMotion = preload("tool_motion.gd")
 const Kit = preload("kit.gd")
+const Creature = preload("creature.gd")
 const PAINT = preload("paint.gdshader")
 const CLOTH = preload("cloth.gdshader")
 const SHADOW = preload("shadow.gdshader")
@@ -26,6 +27,9 @@ class Limb:
 		thigh = leg
 		boot = foot
 
+
+## How much a giant grows when the camera turns to face it.
+const LOOM := [8.6, 7.9, 4.6]
 
 var runner: Runner
 var torso: MeshInstance3D
@@ -69,8 +73,12 @@ var _piglin_head: MeshInstance3D
 var _piglin_limbs: Array[Limb] = []
 var _dragon_root: Node3D
 var _dragon_wings: Array[Node3D] = []
+var _dragon_face: MeshInstance3D
 var _creeper_base_scale := Vector3.ONE
 var _creeper_lit := false
+## Bodies for the other dimensions' monsters, by look. Zombie Run only.
+var _forms: Dictionary[String, Creature] = {}
+var _guard: MeshInstance3D
 var _slip_lit := false
 var _wind_lit := false
 ## Eases a giant along the ground when the match shoves it down the road.
@@ -372,7 +380,29 @@ func _build_giant_forms() -> void:
 		wp.add_child(wing)
 		_dragon_root.add_child(wp)
 		_dragon_wings.append(wp)
+	_dragon_face = MeshInstance3D.new()
+	_dragon_face.mesh = Creature.part_mesh("dragon_face")
+	_dragon_face.material_override = armour
+	_dragon_face.visible = false
+	_dragon_root.add_child(_dragon_face)
 
+
+## A small monster changes with the dimension it appears in.
+func add_forms(looks: Array) -> void:
+	for kind: String in looks:
+		var form := Creature.new()
+		add_child(form)
+		form.build(kind, armour)
+		_forms[kind] = form
+
+## A shield on the left arm for Capture the Flag.
+func add_guard() -> void:
+	_guard = MeshInstance3D.new()
+	_guard.mesh = Creature.part_mesh("held_shield")
+	_guard.material_override = armour
+	_guard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guard.visible = false
+	torso.add_child(_guard)
 
 func _contact(track: Track, p: Vector3) -> void:
 	var y: float = track.height_at(p.x,p.z)
@@ -419,6 +449,11 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 	var who: int = runner.id
 	# A pursuer's long body reaches past the follow camera before it reaches the player.
 	var gap := 0.0 if not runner.giant else (1.4 if first else 5.9)
+	var looming: float = sim.giant_turn() if sim.race != null else 0.0
+	if runner.giant and sim.race != null:
+		# Turned to face its victim, the camera should see all of the giant.
+		gap = 0.0 if looming > 0.0 else gap
+		scale = _creeper_base_scale * lerpf(1.0, LOOM[sim.giant_era()], looming)
 	if gap != _lens_gap:
 		armour.set_shader_parameter("lens_gap", gap)
 		_lens_gap = gap
@@ -476,7 +511,7 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 		var flash_on := int(t * 20.0) % 2 == 0
 		_creeper_lit = true
 		armour.set_shader_parameter("charge", Color(1.45, 1.45, 1.45) if flash_on else Color("2a6620"))
-	elif z and runner.creeper and _creeper_lit:
+	elif _creeper_lit:
 		_creeper_lit = false
 		scale = _creeper_base_scale
 		_last_tier = -1
@@ -489,7 +524,8 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 		_last_tier = -1
 	if z and not _creeper_lit and not _slip_lit and runner.windup > 0.0:
 		_wind_lit = true
-		armour.set_shader_parameter("charge", Color(1.5, 0.12, 0.08) * (0.55 + 0.45 * sin(t * 26.0)))
+		var warning := Color(1.5, 0.75, 0.10) if runner.look == "blaze" else Color(1.5, 0.12, 0.08)
+		armour.set_shader_parameter("charge", warning * (0.55 + 0.45 * sin(t * 26.0)))
 	elif _wind_lit:
 		_wind_lit = false
 		_last_tier = -1
@@ -527,7 +563,7 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 					held_tool.visible = false
 				else:
 					if not _tool_cache.has(tool_key):
-						_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, tool_tier)
+						_tool_cache[tool_key] = Creature.part_mesh("held_rod") if tool_kind == "rod" else Kit.held_tool_mesh(tool_kind, tool_tier)
 					held_tool.mesh = _tool_cache[tool_key]
 					held_tool.visible = true
 		if armor_overlay.visible:
@@ -550,6 +586,11 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 		elif runner.slow_timer > 0.0:
 			var slow_tint := Color("b07320") * (0.62 + 0.12 * sin(t * 5.0))
 			desired_charge = slow_tint if desired_charge == Color.BLACK else desired_charge.lerp(slow_tint, 0.72)
+		if runner.hit_flash > 0.0:
+			desired_charge = Color(1.6, 1.45, 1.2) * clampf(runner.hit_flash / 0.22, 0.3, 1.0)
+		elif runner.windup > 0.0 and sim.runners[runner.windup_at].side == 1:
+			# A rival about to swing at another racer flashes red.
+			desired_charge = Color(1.5, 0.12, 0.08) * (0.55 + 0.45 * sin(t * 26.0))
 		if desired_charge != _last_charge:
 			_last_charge = desired_charge
 			armour.set_shader_parameter("charge", desired_charge)
@@ -716,6 +757,21 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 			else:
 				_creeper_legs[li].rotation.x = s_diag * sway * 0.78
 				_creeper_legs[li].rotation.z = 0.0
+	if not _forms.is_empty():
+		var form: Creature = _forms.get(runner.look)
+		torso.visible = form == null
+		for kind in _forms:
+			_forms[kind].visible = _forms[kind] == form
+		if form != null:
+			form.pose(t, runner, sway, bounce, tilt, breath)
+			step = step and runner.look != "blaze"
+	if runner.giant and looming > 0.0 and sim.giant_era() == 0:
+		_crawl(torso, helmet, limbs, looming, t)
+	if _guard != null:
+		_guard.visible = runner.guard > 0.0 and fade > 0.3 and (runner.guard > 2.0 or fmod(t, 0.3) < 0.2)
+		if _guard.visible:
+			_guard.position = Vector3(-0.44, 0.02, -0.52)
+			_guard.rotation = Vector3(-torso.rotation.x, 0.24, 0.0)
 	if runner.giant and _piglin_root and _dragon_root:
 		var era: int = sim.giant_era()
 		torso.visible = (era == 0)
@@ -739,10 +795,17 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 					pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
 					pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
 					pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
+			if looming > 0.0:
+				_crawl(_piglin_torso, _piglin_head, _piglin_limbs, looming, t)
 		elif era == 2:
 			_dragon_root.position.y = 1.65 + 0.34 * sin(t * 2.8)
 			_dragon_root.rotation = Vector3(-0.14 + 0.06 * sin(t * 1.9), 0.0, -0.25 * tilt)
+			_dragon_root.position.y = lerpf(_dragon_root.position.y, 0.56 + 0.03 * sin(t * 2.8), looming)
+			_dragon_face.visible = looming > 0.0
 			var flap := 0.54 * sin(t * 4.4)
+			for wing in _dragon_wings:
+				# Rear up with both wings turned to the camera like sails.
+				wing.rotation.x = -1.05 * looming
 			_dragon_wings[0].rotation.z = flap
 			_dragon_wings[1].rotation.z = -flap
 			step = false
@@ -778,6 +841,18 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 			stun_spiral.rotation = Vector3(0.22 * sin(t * 7.0), t * 9.5, 0.0)
 			stun_spiral.position.y = 2.32 + 0.09 * sin(t * 10.0)
 
+
+## A giant this size only fits the picture on its hands and knees: the face
+## comes down behind the player and big hands slam the road on both sides.
+func _crawl(chest: Node3D, head: Node3D, pairs: Array, amount: float, t: float) -> void:
+	var beat := t * 7.5
+	chest.position.y = lerpf(chest.position.y, 0.12 + 0.03 * absf(sin(beat)), amount)
+	chest.rotation = chest.rotation.lerp(Vector3(-1.22, 0.10 * sin(beat), 0.09 * sin(beat)), amount)
+	head.rotation = head.rotation.lerp(Vector3(1.26 + 0.07 * sin(t * 5.0), 0.12 * sin(t * 2.6), 0.10 * sin(t * 3.4)), amount)
+	for pair in pairs:
+		var slam := sin(beat + (0.0 if pair.sign == 1 else PI))
+		pair.arm.rotation = pair.arm.rotation.lerp(Vector3(1.95 + 0.75 * slam, 0.0, 0.62 * pair.sign), amount)
+		pair.glove.rotation.x = lerpf(pair.glove.rotation.x, 0.35 - 0.25 * slam, amount)
 
 func pose_preview(t: float, yaw: float) -> void:
 	visible = true

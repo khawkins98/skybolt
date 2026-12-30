@@ -18,9 +18,9 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | V | Zoom in or out in Adventure Mode. Switch first and third person in the other modes. |
 | Q | In Adventure Mode, hold to walk to your pin or follow the road. In the other modes, tap to turn around. |
 | Space | Jump |
-| Left-click or F | Fire the Bolt Blaster in Capture the Flag. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run, or dash in Zombie Run when you have no tool. |
+| Left-click or F | Fire the Bolt Blaster in Capture the Flag, or swing a Sword you have found when a rival is close. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. With a blaze rod in Zombie Run, throw fire. |
 | Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click shoots your bow. |
-| R | Shoot an arrow towards the pointer. Hold it to keep shooting (Adventure Mode) |
+| R | Shoot an arrow. Hold it to keep shooting. In Capture the Flag, find a bow first. |
 | C | Hold to sneak and hide (Capture the Flag) |
 | M | Pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Open the classroom and pause everyone |
@@ -43,21 +43,49 @@ Four blue runners face four red runners across a compact three-island arena (520
 - Stealth: Duck behind walls, towers and maze corners to break line-of-sight, step into glowing Stealth Bushes (no extra key needed), or hold C to sneak. Red guards switch between patrol, spotted (!) and searching your last-seen spot (?).
 - Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
 - **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving.
-- Health and shields: Every runner has a health bar (4 HP for Rookie Spark, 3 HP for Standard Spark and bots). Zaps, tackles, tags and Blast Waves take 1 HP; reaching 0 HP respawns you back at your castle behind the forward flag pedestal with full HP. Standing near your castle heals you immediately, and calm time out of combat heals +1 HP. Active shields show a countdown bar and start to fade and flicker during the final 5 seconds.
+- Three lives: Each zap, tackle, tag or Blast Wave costs you one life. Eat apples, bread or roast chicken to get lives back. If you lose all three, you start again at your castle with three new lives, but without the gear you collected. The score stays the same. Computer players have three hearts and heal at their own castle.
+
+#### Climb the little mountains
+
+Six little mountains stand beside the road. Press Space at each step to climb. The best gear waits on top and comes back after 24 seconds:
+
+| Gear | What it does |
+| --- | --- |
+| Sword | Click close to a rival to take two hearts and send them flying. A rival carrying your flag loses it to you. |
+| Bow and 8 arrows | Press R to shoot. Arrows bend a little towards the rival you aimed at, so a mountain top is a good place to shoot from. |
+| Shield | Blocks every hit for 10 seconds. |
+| Roast chicken | Gives two lives back. |
 
 When a flag drops, one available teammate goes to collect it. Other runners can cover the carrier or stay on guard. Break sight around a tower to shake a pursuer.
 
 Gold strips boost speed, green pads launch you, and classroom books pause everyone while you solve a puzzle for Blue Team.
 
-### Zombie Run and Boss Battle
+### Zombie Run
 
-Zombie Run is a 3.6 km race across 18 districts split into three stages: Overworld (Districts 1 to 9), The Nether (Districts 10 to 14) and The End (Districts 15 to 18). A giant pursuer chases you from behind the whole way and changes with each stage: Big Zombie in the Overworld, Big Piglin in the Nether and Ender Dragon in The End. Eight smaller foes patrol the road and flanks, including classic zombies in blue t-shirts and purple pants plus green Creepers that hiss, flash white and explode if you stay too close (dash or slash away to defuse them). Your teammates Pip, Nova and Jet race independently, dodge hazards, weave around walls and wait actively in front of locked gates even if you stop.
+Zombie Run is a 3.6 km race against Pip, Nova and Jet. It crosses 18 districts in three dimensions. The panel on the right shows who is winning and how many hearts everyone has. First place earns 30 extra coins, then 20, 10 and 5.
 
-- Floating side sky-blocks: Look for golden edge chevrons on open road stretches where floating sky-block stepping stones branch out over the void. Jump across them for bonus coins, swords, pickaxes, shields, turbos and armor forges, but watch out because the giant pursuer can leap or soar after you onto the blocks.
-- Pickups, tools and blasts: Grab Turbo Cells (speed burst plus nearby knockback), Blast Shields (protection plus wide blast), Team Cores (coin magnet, +1 heart, zombie blast and squad rescue) and golden Sky Jail Keys (starts a 1-puzzle rescue if teammates are jailed, or grants +5 coins and blasts zombies). Timed 16 s Swords slash zombies and Creepers out of your way (+2 coins each) and timed 16 s Pickaxes smash road crates, hedges and hurdles (+2 coins each) while knocking back close zombies; press Left-click or F to swing anytime, or let them auto-slash and auto-smash on contact. Both match your current armor tier. Your teammates can also grab road pickups and use Swords, Pickaxes and Armor Forges themselves; once a teammate picks up an item in Zombie Run, it is used by them and gone for you. Dashing or running with an active shield blasts flank foes sideways and staggers the giant pursuer back down the road.
-- Hearts and armor up to Netherite Armor: You start with 3 Hearts (shown at the top left). Start as a Recruit and upgrade through Iron, Gold, Diamond and Netherite Armor by solving Classroom puzzles, defeating barriers and bosses, grabbing glowing Armor Forge pickups on the road, or clicking Forge in the Classroom (15 coins). Higher tiers upgrade your 3D armor and held tools, add a small speed boost and give 1 to 4 armor plates that absorb hits before your hearts. After armor plates break, each hit or Creeper blast removes 1 heart and knocks enemies back; losing your last heart sends you to Sky Jail. Classroom puzzles, Team Cores, barriers, stage shifts and Sky Jailbreaks restore hearts. Boss Battle starts you in Diamond Armor.
-- Sky Jail and rescues: Check the small rear camera for oncoming zombies, Creepers and the current giant pursuer behind you. If a zombie catches a teammate, a message names them and they go to Sky Jail (shown with mini robot avatars behind bars). Run over an on-road Classroom Book, grab a Sky Jail Key, or press E and solve one puzzle to free everyone in jail (+5 bonus coins). If you lose your last heart, solve one untimed Sky Jailbreak puzzle to break free with full hearts, release any jailed teammates and blast nearby enemies away. If you get turned around, a yellow hint reminds you to press Q to face forward.
-- Barriers and bosses: Gates 4, 8 and 12 hold glowing energy barriers: solve one untimed classroom puzzle to shatter the barrier, blast nearby enemies away and free any jailed teammates. Deep Warden guards Gate 15 at the entrance to The End (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles). During a boss battle, a wrong choice sends a standing teammate to Sky Jail while keeping hints and worked examples open; your next correct hit damages the boss and frees a jailed teammate. You can also jump straight into Boss Battle from the lobby bottom bar. It starts just before Gate 15, so it does not count towards your best race time.
+| Dimension | Districts | Who chases you | The giant |
+| --- | --- | --- | --- |
+| Overworld | 1 to 9 | Zombies, and Creepers that hiss before they explode | Big Zombie |
+| The Nether | 10 to 14 | Piglins, and Blazes that throw fireballs, under floating fortresses | Big Piglin |
+| The End | 15 to 18 | Endermen that teleport | Ender Dragon |
+
+- Hearts: Everyone starts with three. A monster, a Creeper blast, a fireball or a rival’s sword takes one, and you keep running with a short head start. Armor blocks a hit before you lose a heart.
+- Food: Run over an apple or bread to get one heart back, or roast chicken for two. With full hearts, food is worth 3 coins.
+- Fight your rivals: Click or press F beside Pip, Nova or Jet to take a heart. They fight back, but lift their sword first, so step away or jump. A rival with no hearts misses the rest of that stretch and returns at the next gate.
+- Giant moments: Every so often the giant catches up. The camera spins round to show it filling the sky behind you. You keep running by yourself and nothing can hurt you until the camera turns back.
+- Blaze rods: Jump over fireballs. Beat a Blaze to make it drop a rod, then click to throw fire up to five times.
+- Sky Jail: If you lose your last heart, solve one untimed puzzle to break out with full hearts.
+- Gates: Gates 4, 8 and 12 are locked. Solve one untimed puzzle to open each one, refill your hearts and improve your armor. Deep Warden guards Gate 15 (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles).
+- Pickups: Turbo Cells make you faster, Blast Shields protect you, and Coin Magnets pull in coins and give a heart back. Swords reach further and Pickaxes smash crates, hedges and hurdles, each for 16 seconds. Rivals can take pickups before you do.
+- Armor: Move up through Iron, Gold, Diamond and Netherite with Classroom puzzles, gates, Armor Forge pickups or the Forge button in the Classroom (15 coins). Better armor blocks more hits and makes you a little faster.
+- Floating side blocks: Golden arrows on open stretches point to blocks over the void. Jump across them for coins and gear.
+
+A small camera shows what is behind you. If you get turned around, press Q to face forward.
+
+### Boss Battle
+
+Boss Battle, in the lobby’s bottom bar, starts just before Gate 15 in Diamond Armor. Pip, Nova and Jet are on your side here. A wrong choice sends one of them to Sky Jail while hints and worked examples stay open. Your next right answer hits the boss and frees them. The bosses in Zombie Run work the same way. Boss Battle does not count towards your best race time.
 
 Each world number records its own best time. Checkpoints apply to the current run.
 
