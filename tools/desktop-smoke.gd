@@ -6,7 +6,7 @@ func _ready() -> void:
 		push_error("Expected a disposable Skybolt profile")
 		get_tree().quit(1)
 		return
-	for type in ["SkyboltRules", "SkyboltCourse", "SkyboltTerrain", "SkyboltLayout", "SkyboltSpatial", "SkyboltCrowd"]:
+	for type in ["SkyboltHalls", "SkyboltRules", "SkyboltCourse", "SkyboltTerrain", "SkyboltLayout", "SkyboltSpatial", "SkyboltCrowd"]:
 		if not ClassDB.class_exists(type):
 			push_error("Missing native class " + type)
 			get_tree().quit(1)
@@ -15,7 +15,7 @@ func _ready() -> void:
 	var app = get_tree().current_scene
 	app.set_process(false)
 	app.set_process_input(false)
-	for mode: String in ["flag", "run", "adventure", "boss_battle"]:
+	for mode: String in ["flag", "run", "adventure", "boss_battle", "halls"]:
 		var boss := mode == "boss_battle"
 		app.action(mode if boss else "play_" + mode)
 		for frame in 5:

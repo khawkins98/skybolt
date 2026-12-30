@@ -2,6 +2,7 @@ extends "res://interface.gd"
 const HUD = preload("hud.gd")
 const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
+const LEAVE_HALLS := "Puzzle rewards stay. Leaving resets the maze and its coins."
 const LEAVE_ADVENTURE := "Puzzle rewards and discoveries stay. Gear, blocks, Craft XP and unbanked coins reset."
 
 const BOARD := Rect2(94,150,620,350)
@@ -27,10 +28,12 @@ func _draw():
 		"play": HUD.render(self)
 		"pause": pause_panel()
 		"quit":
-			panel("Leave the match?",660,355)
+			panel("Leave the maze?" if g.mode == "halls" else "Leave the match?",660,355)
 			var message := "Keep puzzle rewards and discoveries. Lose this round’s coins."
 			if g.mode == "adventure":
 				message = LEAVE_ADVENTURE
+			elif g.mode == "halls":
+				message = LEAVE_HALLS
 			if not journal.profile.saved:
 				message = "Progress isn't saving. Keep playing or return to the menu."
 			paragraph(message,435,350,570,98)
@@ -43,6 +46,8 @@ func _draw():
 				qmsg = "Progress isn't saving. Closing the game will lose your new progress."
 			elif g.sim and g.mode == "adventure" and not g.frozen_round:
 				qmsg = LEAVE_ADVENTURE
+			elif g.sim and g.mode == "halls" and not g.frozen_round:
+				qmsg = LEAVE_HALLS
 			elif g.sim and not g.frozen_round:
 				qmsg = "Unbanked coins will be lost. Puzzle rewards and discoveries stay."
 			paragraph(qmsg,435,344,570,108)
@@ -89,13 +94,17 @@ func _draw():
 
 func pause_panel():
 	panel("Game paused",600,670)
-	if not g.sim.active_encounter.is_empty():
-		btn("resume","Resume    E",482,190,476,70,"gold",32)
+	var halls: bool = g.mode == "halls"
+	var encounter: bool = not g.sim.active_encounter.is_empty()
+	btn("resume","Resume    E" if encounter else "Resume",482,190,476,70,"gold",32)
+	if halls or encounter:
 		_year_buttons(286)
 	else:
-		btn("resume","Resume",482,190,476,70,"gold",32)
 		btn("classroom","Classroom    E",482,282,476,64,"purple")
-	btn("map","World map    M",482,363,476,59)
+	if halls:
+		txt("Hold Q to follow the trail to a door.",472,363,496,59,23,PALE,BODY)
+	else:
+		btn("map","World map    M",482,363,476,59)
 	var view_label := "Third person" if data.first else "First person"
 	if g.mode == "adventure":
 		view_label = "Zoom out" if g.iso_zoom else "Zoom in"
@@ -107,7 +116,7 @@ func pause_panel():
 		if g.mode == "adventure":
 			txt("Finishing clears your gear, blocks and Craft XP.", 458, 676, 524, 40, 21, PALE, BODY)
 	else:
-		btn("quit","Leave match",482,602,476,65,"dark")
+		btn("quit","Leave maze" if halls else "Leave match",482,602,476,65,"dark")
 
 func options():
 	panel("Settings",735,722)
@@ -148,7 +157,7 @@ func guide():
 		goal = "Run to the Deep Warden, then the Ender Dragon. Solve puzzles to hit the boss and free your friends."
 	elif g.mode == "adventure" and g.exploring:
 		goal = "Pick a star on the map. Hold Q to follow it or return to the road. Visit a district to unlock fast travel."
-	elif g.exploring:
+	elif g.exploring and g.mode != "halls":
 		goal = "Collect stars and explore. Use the map to revisit districts."
 	paragraph(goal,314,525,812,92,24)
 	var hint := "Gold speeds you up. Green launches you. Press E for puzzles anywhere."
@@ -156,6 +165,8 @@ func guide():
 		hint = "Take your time. You can pick the same subject again."
 	elif g.mode == "adventure":
 		hint = "Hold left-click or F near trees, rocks or houses to mine. Press C to craft."
+	elif g.mode == "halls":
+		hint = "Moths speed you up. Jump over sticky gum!"
 	elif g.mode == "flag":
 		hint = "Press B to place cover. Gold strips boost speed and green pads launch you."
 	txt(hint,294,623,852,35,20,PALE,BODY)
@@ -427,6 +438,7 @@ func drop_zone() -> Rect2:
 ## What solving this puzzle does, in a few words.
 func quiz_prize() -> String:
 	match g.quiz_context.kind:
+		"door": return "Solve to get closer to daylight"
 		"boss":
 			var jailed: Array[String] = g.sim.jailed_names()
 			if jailed.is_empty():
@@ -923,7 +935,8 @@ func region_map():
 	var caption := "%s    •    %s" % [spec.title, spec.map_caption]
 	if live and g.sim.boss_rush:
 		caption = "Boss Battle    •    " + ("Ender Dragon" if g.sim.defeated_bosses.has("warden") else "Deep Warden")
-	txt("%s    •    %d/%d visited" % [caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
+	var halls: bool = g.mode == "halls"
+	txt(caption if halls else "%s    •    %d/%d visited" % [caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
 	var hint_color := GREEN if g.map_hint_zone >= 0 else WHITE
 	# Keep Back and Play before the district list in keyboard focus order.
 	if live:
@@ -935,6 +948,10 @@ func region_map():
 		slab(Rect2(732,205,329,56),NAVY,15)
 		txt("World number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
 		btn("apply","Load",1078,204,132,54,"blue",24)
+		if halls:
+			HallHUD.preview(self)
+			btn("play","Play",818,660,384,63,"gold",28)
+			return
 		txt(AdventureMap.directions(g),229,665,570,59,24,hint_color,BODY,0)
 		btn("play","Explore" if g.exploring else "Play",818,660,384,63,"gold",28)
 	var show_ctf_map: bool = live and g.mode == "flag" and g.map_view != null
@@ -976,13 +993,18 @@ func results():
 	var race_place := 0
 	if g.mode == "run" and not g.exploring and not m.boss_rush:
 		race_place = m.race.finish_place
-	if race_place > 0:
+	if g.mode == "halls":
+		title = "You found daylight!"
+	elif race_place > 0:
 		title = "You won the race!" if race_place == 1 else "You came %s!" % HUD.PLACES[race_place - 1]
 	panel(title,840,580)
 	var line = "Your discoveries stay on the map."
 	var stats = "%s discovered   •   %s" % [counted(g.travel_seen.size(),"district"),counted(m.bonus,"bonus star")]
 	if not g.exploring:
-		if g.mode=="flag":
+		if g.mode == "halls":
+			line = "A little moth follows you out and flutters off into the sunshine."
+			stats = "%s opened" % counted(m.halls.opened, "door")
+		elif g.mode=="flag":
 			line = "Pip waves from the castle. “We did it!”" if win else "Red got there first. Pip saves you a spot for the rematch."
 			stats = "Blue %d   –   %d Red      •      %s" % [m.blue,m.red,counted(m.tags,"tag")]
 		elif g.mode=="adventure":

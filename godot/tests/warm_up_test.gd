@@ -46,11 +46,23 @@ func _exercise() -> void:
 		var ready := WarmUp.looks(app.stage)
 		_check(ready.size() > 8, mode + " finds the looks to rehearse")
 		var late: Dictionary[String, String] = {}
-		# Visit each district once, then set off every effect built on demand.
-		for zone in app.track.zones:
-			app.arena.focus_on(Vector3(0.0, 0.0, float(zone.z)))
-			_collect(ready, late, "district " + str(zone.kind))
-		_set_off_effects()
+		if app.sim.halls:
+			# The final garden and both visitors need warmed materials too.
+			var halls = app.sim.halls
+			for i in 5:
+				app.sim.player.pos = halls.plan.doors[0].pos + halls.plan.doors[0].normal
+				app.sim.tick(0.02, Vector2.ZERO, false, false)
+				halls.enter_door(true)
+				app.sim.tick(1.3, Vector2.ZERO, false, false)
+				app.arena.sync(app, 0.02)
+				_collect(ready, late, "hall %d" % i)
+			_check(halls.plan.finale, "Maze reaches the garden arch")
+		else:
+			# Visit each district, then set off every effect built on demand.
+			for zone in app.track.zones:
+				app.arena.focus_on(Vector3(0.0, 0.0, float(zone.z)))
+				_collect(ready, late, "district " + str(zone.kind))
+			_set_off_effects()
 		_collect(ready, late, "effects")
 		for look in late:
 			_check(false, "%s first draws %s during play (%s)" % [mode, look.left(90), late[look]])

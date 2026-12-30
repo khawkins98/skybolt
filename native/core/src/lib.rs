@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod crowd;
+pub mod halls;
 pub mod progress;
 pub mod roster;
 pub mod scenario;
