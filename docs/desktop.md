@@ -65,7 +65,7 @@ Six little mountains stand beside the road. Press Space at each step to climb. T
 
 When a flag drops, one available teammate goes to collect it. Other runners can cover the carrier or stay on guard. Break sight around a tower to shake a pursuer.
 
-Gold strips boost speed, green pads launch you, and classroom books pause everyone while you solve a puzzle for Blue Team.
+Gold strips boost speed and green pads launch you. A book lights up the **E** prompt. Keep running or press **E** anywhere to pause for a puzzle.
 
 ### Zombie Run
 
@@ -92,7 +92,11 @@ A small camera shows what is behind you. If you get turned around, press Q to fa
 
 ### Boss Battle
 
-Boss Battle, in the lobby’s bottom bar, starts just before Gate 15 in Diamond Armor. Pip, Nova and Jet are on your side here. A wrong choice sends one of them to Sky Jail while hints and worked examples stay open. Your next right answer hits the boss and frees them. The bosses in Zombie Run work the same way. Boss Battle does not count towards your best race time.
+Choose **Boss Battle** in the lobby. You start in Diamond Armor near the Deep Warden. Beat it to face the Ender Dragon.
+
+Each puzzle lands a hit. Pick any subject, even the same one again. Your first miss on a puzzle sends one friend to Sky Jail. A hint appears, then a worked example if you miss again. The next hit frees a friend. The final hit frees everyone. These fights have no timer and give hits instead of timed boosts.
+
+Choose **Pause** to change school years. **Resume** or **E** takes you back to the fight. **Play again** repeats Boss Battle. Your race record stays the same.
 
 Each world number records its own best time. Checkpoints apply to the current run.
 
@@ -110,7 +114,7 @@ The blue arrow points to your pin. Without a pin, it leads to the next gate, vil
 
 #### Craft your first sword
 
-1. Walk close to the small tree by the starting path. Aim at the trunk and **hold left-click or F** until the bar fills. You get two wood blocks and open a way through.
+1. Walk close to the small tree by the starting path. If you see **Step closer**, move towards the trunk. When the tree lights up, **hold left-click or F** until the bar fills. You get two wood blocks and open a way through.
 2. Mine the grey rock across the road for two stone blocks. You can mine with a sword or even empty hands. A stronger pickaxe takes fewer swings. If a monster gets close, fight it off and finish the cut afterwards.
 3. Press **C** and choose **Craft** under Gold Sword. Your new sword is equipped right away. You can also make a pickaxe, armor or arrows. These recipes use blocks and leave your coins and Run Gold alone.
 
@@ -133,19 +137,34 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 ### Worlds
 
-Worlds are seeded courses with side routes to explore. Select New world to roll a fresh number, or type a number from 1 to 999999 and press Load to revisit a layout. Try world 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze. Each game mode has its own layout for the same number. Blue districts on the map mark places you have found. Free roam lets you travel between discoveries. Returning to the lobby ends the current run.
+Open **World** in the lobby. Pick **New world** or type a number from 1 to 999999 and press **Load**. Each game has its own layout for that number. Try 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze.
+
+The preview shows where you’ll start. Pick a district to see directions. In **Free roam**, press **M** during play. Select a lock for directions or **Travel** to revisit a district you’ve reached. **Bank coins & finish** ends the trip. The results show your new coins and bank balance.
 
 ## The classroom
 
-Pick Year 3 or Year 4. Maths gives all of Blue Team 45 seconds of speed, English gives 35 seconds of shielding and Science gives 50 seconds of higher jumps. Collect more time with another puzzle or go straight back to the game. Timers, teammates and opponents wait while you think.
+Press **E** to pause. Choose Year 3 or Year 4, then pick a subject for a quick puzzle. The seconds show what you can earn. Take as long as you like.
 
-Each of the 198 puzzles opens with a picture or model. Click the picture or press B to explore. The label on its lower edge says what will happen. Try Year 3 Maths to count five rows of four, then see the very same dots in columns. In Year 4 Maths, try Same amount. The filled length stays still while the pieces change size. Select Topics at the top left to try another activity or change subject. Percentages is an optional Year 4 menu extension for later learning. Auto skips it.
+| Subject | Reward |
+| --- | --- |
+| Maths | 45 seconds of speed |
+| English | 35 seconds of shielding |
+| Science | 50 seconds of higher jumps |
 
-With Announcer & reading on, each question plays once as the picture appears. Anything with a small speaker reads itself aloud when you click it: the question, the hint and each answer. Clicking an answer's speaker never chooses that answer. All 198 question recordings work offline. Hints, examples and answers use this computer's English voice, if it has one, and always stay in print. To practise quietly, switch off Announcer & reading in Settings. The speakers disappear and nothing is read aloud.
+The boost helps your team in Capture the Flag and Adventure. In Zombie Run it helps you race your rivals. Another puzzle adds time. **Topics** lets you change activities. Choose **Mixed practice** for variety and review. Bonus percentages are optional.
 
-In English, Sound tiles plays the word after the question. Click the picture or press B to hear three separate sounds and then the whole word. Click a tile, drag it to the gap or press 1, 2 or 3 to hear the word you made. Click the tile again to repeat it, then the picture to compare. Try as many tiles as you like. Choose Check word or press Enter when ready. Other puzzles take your answer as soon as you choose it.
+### Try a puzzle
 
-Select a topic or leave it on Auto for practice and review. Use Hint whenever you like. It shows the hint and reads it aloud, then the same button offers a worked example. A missed answer is set aside, and its hint appears and is read after a word of encouragement. Every solved puzzle adds 5 coins and 20 XP, including after help. Spelling answers and single tiles have no speaker, so a wrong spelling is never read out. The announcer and music are built in.
+- **Reading & spelling → Reading • Find clues** takes you straight to a short reading puzzle.
+- **Reading & spelling → Spelling • Sounds** lets you click, drag or press **1**, **2** or **3** to try a sound. **Hear my word** replays your choice. **Sound out picture** or **B** plays the sounds in the pictured word, then blends them. Choose **Check** or press **Enter** when ready.
+- **Maths topics → Rows and columns** in Year 3 lets you count the same dots in two ways. Try **Fractions • Same amount** in Year 4 to group quarters into halves.
+- **Science topics → Sorting animals** in Year 4 lets you pick a numbered animal or its matching answer. Click the button below the diagram for a closer look.
+
+Other than sound tiles, choosing an answer submits it. A speaker plays audio without answering. Press **B** to explore the model. **Hint** offers a clue and **Example** shows a worked step. A miss sets that choice aside. You still earn 5 coins, 20 XP and a token when you solve the puzzle.
+
+### Listen or read
+
+With **Voice** on, each of the 198 questions plays once as its picture appears. The recordings work offline. Hints, examples and spoken answer choices use the computer’s English voice if available. They stay on screen. Switch **Voice** off in Settings for quiet practice.
 
 Select Lucian's portrait (or your custom name) to open the locker: pick your name (1 to 18 characters), choose one of six robot skins, unlock scarf colours with coins, and view XP, Style Tokens and recent practice. Open Outfit Store from the big button in the lobby or from the locker to try on individual outfits, hats, capes, wings or discounted Full Sets live on a rotating 3D preview before buying them with Style Tokens for you, Pip, Nova and Jet. Every solved puzzle earns 1 token, finishing a round or beating a boss earns 2 tokens, and 100 coins can be traded for 1 token inside the store. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 

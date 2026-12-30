@@ -29,10 +29,10 @@ static func render(u) -> void:
 		_recipe(u, recipes[i], nearby, 158.0 + 285.0 * i)
 	var message: String = u.g.encounter_banner
 	if message.is_empty():
-		message = "Chop trees or mine rocks for Craft XP. Gear lasts for this run." if nearby else shop.rest_hint(sim.player.pos.z)
+		message = "Mine for Craft XP. Gear lasts this run." if nearby else shop.rest_hint(sim.player.pos.z)
 	u.slab(Rect2(158, 680, 839, 62), INK, 16)
 	u.txt(message, 175, 680, 805, 62, 22, u.PALE if u.g.encounter_banner == "" else u.GOLD, u.BODY)
-	u.btn("close", "Back to Blacksmith" if not sim.active_stall.is_empty() else "Back to game", 1013, 680, 269, 62, "blue", 24)
+	u.btn("close", "Back", 1013, 680, 269, 62, "blue", 24)
 
 static func _recipe(u, recipe: Dictionary, nearby: bool, x: float) -> void:
 	var shop = u.g.sim.workshop
