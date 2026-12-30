@@ -15,9 +15,24 @@ npm run test:native
 
 - **bank:check** checks the authored bank, generated lesson files, shared asset copies and released speech coverage without changing files.
 - **test** runs Node tests for the adapters, answer keys, media checks, browser practice and match logic.
-- **test:native** imports the project and runs the profile, journey, classroom, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
+- **test:native** imports the project and runs the profile, journey, classroom, actor, terrain, flag bot, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
 
 Run the Godot test, board export and desktop release commands one at a time in a checkout. They share the local import cache. The [historical playtest log](overnight.md) includes machine-specific paths and results from older builds.
+
+## Check frame pacing
+
+Run the [frame benchmark](../godot/tests/frame_bench.gd) in a graphical session with the test window in focus. It uses a disposable profile, silent audio and scripted controls. Use the same computer, resolution and engine build for both runs.
+
+```sh
+godot --path godot --script tests/frame_bench.gd --disable-vsync --audio-driver Dummy --resolution 1280x720
+godot --path godot --script tests/frame_bench.gd --disable-vsync --audio-driver Dummy --resolution 1280x720 -- performance
+```
+
+Record the first run separately, then repeat with the shader cache warm. The script runs world 1248 at one simulation step per frame and reports load plus 48 warmup frames separately from 180 sampled frames per mode. Compare the median (p50) with p95 and p99 to catch pauses. Lower frame times are better. At 60 fps each frame has about 16.7 ms. Controller time covers the gameplay update only. Headless results cannot measure GPU performance. Use the [Godot profiler](https://docs.godotengine.org/en/4.8/tutorials/performance/cpu_optimization.html) for a deeper investigation.
+
+Windows uses Godot’s Mobile renderer with Vulkan and the engine’s [graphics fallbacks](https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html). Linux and macOS keep Compatibility. To compare OpenGL on Windows, add `--rendering-method gl_compatibility` before the user arguments. A first visit can still pause while the driver builds graphics pipelines. [Godot’s pipeline guide](https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html) explains why shader baking is unavailable in headless exports.
+
+The [controller](../godot/main.gd) requests [single-frame updates](https://docs.godotengine.org/en/4.8/classes/class_subviewport.html) for map scenery at 15 Hz and the chase mirror at 30 Hz. Update the inset camera only with its texture so full-rate HUD icons stay aligned. [MultiMesh](https://docs.godotengine.org/en/4.8/tutorials/performance/using_multimesh.html) culls a whole batch. Check both cameras when changing [coin visibility](../godot/actors.gd) or [terrain batches](../godot/world/builder.gd).
 
 ## Where a change belongs
 
@@ -53,6 +68,8 @@ For a new bank-only topic, supply its own board files as described in the [bank 
 In Adventure, [the countryside generator](../godot/adventure_country.gd) adds surfaces, paths, places and solid footprints to Track. It has a separate random seed so adding trees leaves the main route’s loot unchanged. Keep playable geometry here so the [district map](../godot/adventure_map.gd) and [3D scenery](../godot/world/countryside.gd) agree. Place IDs link map pins to bonus stars. The match records collected places for the current trip.
 
 [Adventure steering](../godot/adventure_guide.gd) uses [a local path search](../godot/home_path.gd) when Q needs to reach a pin or rejoin the road. The controller passes that direction through ordinary movement and cancels assistance when the player steers. Keep the physics and rewards in the simulation.
+
+The [simulation](../godot/match.gd) assigns one eligible runner to each dropped flag and checks sight before targeting an opponent. The [flag bot tests](../godot/tests/flag_ai_test.gd) cover recovery, escort, stealth and lane changes. In Adventure, a stalled bot requests a [short local route](../godot/bot_route.gd) with a retry delay. Keep this separate from the longer player-requested route so a crowd of pursuers never needs to plan across a district every frame. When changing a solid footprint, update it through Track so the row and cell indexes agree.
 
 [mode.gd](../godot/mode.gd) defines each playable mode's spec and reports an error on unknown IDs. Before adding another mode, register it there and give it explicit spawn, route, AI, checkpoint or scoring, camera and finish branches. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
 
