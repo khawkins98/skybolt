@@ -4,7 +4,7 @@ Skybolt is a local 3D game for young learners. Play with a keyboard and mouse al
 
 ## Desktop edition · Godot 4.8
 
-Follow the [desktop play guide](docs/desktop.md) to start an extracted build, or open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press **F5**. The project includes its questions and assets. The Windows and Mac builds have no verified publisher identity. The play guide covers the platform details and controls.
+Follow the [desktop play guide](docs/desktop.md) to start an extracted build. Keep the game and its library together. To run from source, [build the Rust extension](docs/maintenance.md#start-from-a-clean-checkout) with `npm run build:rust`, then open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press **F5**. The Windows and Mac builds have no verified publisher identity. The play guide covers the platform details and controls.
 
 In **Adventure Mode**, take your squad into Willow Woods or wander down Honey Lane. Use **WASD** to roam, **V** to zoom and **M** to pick a star on the map. Hold **Q** to walk to your pin or follow the main road. Try holding **left-click** on the tree and rock beside the starting path. Press **C** to craft your first upgrade.
 
@@ -14,7 +14,7 @@ Each of the 198 [visual puzzles](docs/visual-learning.md) opens with a model and
 
 ## Maintain Skybolt
 
-From the repository root, use Node.js 22.18 or later and npm. The last command also requires Bash and the Godot 4.8 stable editor. Set `GODOT` to its executable if it has another name.
+From the repository root, use Node.js 22.18 or later and npm. The last command also requires Bash, stable Rust and the Godot 4.8 stable editor. Set `GODOT` to its executable if it has another name.
 
 ```sh
 npm ci

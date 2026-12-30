@@ -1,0 +1,13 @@
+[package]
+name = "skybolt-godot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { version = "0.5.6", default-features = false, features = ["api-4-5"] }
+skybolt-core = { path = "../core" }

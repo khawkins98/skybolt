@@ -1,21 +1,26 @@
 # Maintaining Skybolt
 
-Use the repository root for these commands. Playing in the Godot editor needs only Godot 4.8 stable. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests. See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit, PR, and documentation conventions.
+Use the repository root for these commands. The Godot 4.8 desktop game uses a required Rust extension. The separate browser edition still uses TypeScript. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests. See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit, PR, and documentation conventions.
 
 ## Start from a clean checkout
 
-Use Node.js 22.18 or later with npm, Bash, and the Godot 4.8 stable editor. On Windows run the shell scripts in a Bash environment. Set `GODOT` to an absolute executable path if `godot` is missing from PATH. For example, on macOS you can use `export GODOT="/Applications/Godot.app/Contents/MacOS/Godot"`.
+Install Node.js 22.18 or later with npm, Bash, the Godot 4.8 stable editor and [stable Rust](https://rustup.rs/) (1.94 or later). Use a native toolchain with a linker. On Windows use Git Bash and the MSVC Rust toolchain with Visual Studio C++ Build Tools, on Linux x86-64 install build-essential and on macOS install Xcode Command Line Tools. Set `GODOT` to an absolute executable path if `godot` is missing from PATH. For example, on macOS you can use `export GODOT="/Applications/Godot.app/Contents/MacOS/Godot"`.
 
 ```sh
 npm ci
+npm run build:rust
 npm run bank:check
 npm test
+npm run test:rust
 npm run test:native
 ```
 
+After `build:rust`, open [project.godot](../godot/project.godot) in the editor and press **F5**. For a terminal launch run `godot --headless --path godot --import` first, then `godot --path godot`. Close the game and editor before rebuilding the extension, especially on Windows. The [build script](../tools/build-rust.sh) stages the release library in `godot/native/bin/`. Its filename must match the [extension descriptor](../godot/native/skybolt.gdextension). If a native class is missing, rebuild, reimport and check the first extension loading error. The test, board and export scripts build their libraries automatically.
+
+- **test:rust** runs the [Rust workspace](../native/Cargo.toml) tests. Use `cargo test --manifest-path native/Cargo.toml -p skybolt-core --locked` for the engine-independent rules only. Run `cargo fmt --manifest-path native/Cargo.toml --all --check` and `cargo clippy --manifest-path native/Cargo.toml --workspace --all-targets --locked -- -D warnings` before submitting Rust changes.
 - **bank:check** checks the authored bank, generated lesson files, shared asset copies and released speech coverage without changing files.
 - **test** runs Node tests for the adapters, answer keys, media checks, browser practice and match logic.
-- **test:native** imports the project and runs the profile, journey, classroom, actor, terrain, harvest scenery, warm-up, flag bot, field cover, race, workshop, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
+- **test:native** imports the project and runs the profile, journey, classroom, actor, native terrain and spatial queries, terrain rendering, harvest scenery, warm-up, flag bot, field cover, race, workshop, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
 
 Run the Godot test, board export and desktop release commands one at a time in a checkout. They share the local import cache. The [historical playtest log](overnight.md) includes machine-specific paths and results from older builds.
 
@@ -36,7 +41,7 @@ To compare gameplay updates without a display, run the same replay headless. Che
 godot --headless --path godot --script tests/frame_bench.gd -- performance
 ```
 
-Keep scenario rules in GDScript. If updates take up too much of the frame budget, use the [Godot profiler](https://docs.godotengine.org/en/4.8/tutorials/performance/cpu_optimization.html) to identify the cost first. A self-contained calculation such as searching many bot paths together could justify a [Rust GDExtension](https://github.com/godot-rust/gdext). Compare the same replays including the cost of moving data across the language boundary. A native extension also needs builds and launch tests for every desktop target.
+For a narrower comparison use `godot --headless --path godot --script tests/simulation_bench.gd`. This [simulation replay](../godot/tests/simulation_bench.gd) measures 720 ticks per mode after 120 warm-up ticks. It reports microseconds, including data transfer to Rust. The trace hashes every runner position after every step. Compare the same engine, OS, inputs and world before comparing times. A changed hash calls for investigation even if the player ends in the same place. Alternate builds on an otherwise idle machine. Use the [Godot profiler](https://docs.godotengine.org/en/4.8/tutorials/performance/cpu_optimization.html) for frame costs beyond the simulation.
 
 Windows uses Godot’s Mobile renderer with Vulkan and the engine’s [graphics fallbacks](https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html). Linux and macOS keep Compatibility. To compare OpenGL on Windows, add `--rendering-method gl_compatibility` before the user arguments. [Godot’s pipeline guide](https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html) explains why shader baking is unavailable in headless exports.
 
@@ -76,18 +81,22 @@ For a new bank-only topic, supply its own board files as described in the [bank 
 
 ### Add a game mode
 
-First decide whether the player needs a new set of rules or a different way to start an existing game.
+The desktop game separates rules from presentation at a [Godot Rust extension](https://github.com/godot-rust/gdext). [The core](../native/core/src/lib.rs) has no engine or third-party dependencies. [The bridge](../native/bridge/src/lib.rs) converts Godot values to Rust types. GDScript orchestrates each step, runs combat and bot behaviours, presents the world and saves progress. The [binding API level](https://godot-rust.github.io/book/toolchain/godot-version.html) is 4.5. We test and ship with Godot 4.8. Commit [Cargo.lock](../native/Cargo.lock) when updating bindings and keep compiled libraries out of Git.
 
-1. **For a variant**, follow Boss Battle in [Scenario](../godot/scenario.gd). It reuses Zombie Run's course and movement, gives the player armour for the first fight and advances to the second after a win. It never writes a race time. Put setup in `start()` and calculate the final payout and record key in `score()`. The controller applies the result once and saves it.
-2. **For a new mode**, register a stable ID in [Mode.SPECS](../godot/mode.gd). Specify the camera, scenery, controls, map, encounters and rewards. Give each timed mode a unique `record_format` such as `relay_%d`. An empty format disables records. Keep the uncaught bonus independent of timing. Put new rules with their own state in a match-owned object like [Race](../godot/race.gd) or [Workshop](../godot/workshop.gd). Decide how players spawn, how bots act and what ends a round.
-3. **Connect the lobby** through [the interface](../godot/interface.gd). Base game cards send `play_<id>` so a mode name cannot intercept a menu action. [The controller](../godot/main.gd) creates a fresh Scenario for every launch, including replay. After any wait during loading, check that the request is still current before touching the stage. A cancelled game and its replacement can both see the loading screen.
+1. **For a variant**, follow Boss Battle. [Scenario selection and scoring](../native/core/src/scenario.rs) reuse the Zombie Run course without writing a race time. [The launch script](../godot/scenario.gd) equips the player, stages the fights and shares the selected Rust rules with the match. The controller applies each payout once. Use a unique prefix for new timed modes. Check [save compatibility](#save-compatibility).
+2. **For a new mode**, add its ID to the Rust `Mode` enum and [Godot mode catalogue](../godot/mode.gd). Supply a [starting roster](../native/core/src/roster.rs) and decide how to win. [Course progression](../native/core/src/progress.rs) emits at most one stop, checkpoint or finish per step for gated courses. Add a dedicated rule module for a different objective. Keep new state local to the match, as in [Race](../godot/race.gd) and [Workshop](../godot/workshop.gd).
+3. **Connect the mode** to one step handler in [Match.tick](../godot/match.gd). Keep actor updates, tools and objectives in their required order. Roaming leaves team and goal updates idle. [Lobby cards](../godot/interface.gd) send `play_<id>`. [The controller](../godot/main.gd) creates a fresh launch on replay. After a wait check that the launch is still current before touching the stage.
 4. **Test a full round** with `npm run test:native -- --full`. Extend the [match tests](../godot/tests/match_test.gd) for scoring, the [journeys](../godot/tests/journey_test.gd) for classroom pause, resume and replay, and the [warm-up tests](../godot/tests/warm_up_test.gd) for cancellation. Check that replay starts fresh, rewards arrive once and free roam leaves records alone.
 
 #### Share the world between rules and rendering
 
+[Track](../godot/track.gd) builds the seeded layout and supplies elevation samples to [Rust terrain](../native/core/src/terrain.rs) once. All runners and scenery use the same height function. A match builds its own [collision index](../native/core/src/spatial.rs). Insert solids through `Track._block()` so both the map and live matches receive them. Keep `smashed_blocks` as one dictionary and mutate it in place. Temporary cover sends updates only when placed or expired. [The spatial tests](../godot/tests/spatial_native_test.gd) check that mining and cover stay local to a match even when two games share a track.
+
+Pass hot data in batches. [Crowd movement](../native/core/src/crowd.rs) receives the whole squad in one call per step. Roster order determines which runner moves first in a tight space. Match Godot's single-precision vectors and double-precision scalars at each calculation boundary, then rerun the replay and [terrain fixtures](../godot/tests/terrain_native_test.gd).
+
 Use [Track](../godot/track.gd) for gate numbers, trigger distances and positions. For example, `track.gate_z(track.warden_gate())` locates the Warden on courses of different lengths. Keep the [route tests](../godot/tests/route_test.gd) in sync with any intentional changes to these boundaries.
 
-[Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [world.gd](../godot/world.gd) delegates rendering to the style named by `world_style` in [mode.gd](../godot/mode.gd) (currently `arcade_islands` in [style_arcade.gd](../godot/world/style_arcade.gd) for Capture the Flag, and `dungeons` in [style_dungeons.gd](../godot/world/style_dungeons.gd), shared by both Zombie Run's chase camera and Adventure Mode's isometric camera), built on [biome_palette.gd](../godot/world/biome_palette.gd), [builder.gd](../godot/world/builder.gd) and [props.gd](../godot/world/props.gd). The `dungeons` style also uses its own kits and shaders, described in [Build the Dungeons world](art.md#build-the-dungeons-world). [Actors](../godot/actors.gd), [bosses](../godot/bosses.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
+[world.gd](../godot/world.gd) delegates rendering to the style named by `world_style` in [mode.gd](../godot/mode.gd) (currently `arcade_islands` in [style_arcade.gd](../godot/world/style_arcade.gd) for Capture the Flag, and `dungeons` in [style_dungeons.gd](../godot/world/style_dungeons.gd), shared by both Zombie Run's chase camera and Adventure Mode's isometric camera), built on [biome_palette.gd](../godot/world/biome_palette.gd), [builder.gd](../godot/world/builder.gd) and [props.gd](../godot/world/props.gd). The `dungeons` style also uses its own kits and shaders, described in [Build the Dungeons world](art.md#build-the-dungeons-world). [Actors](../godot/actors.gd), [bosses](../godot/bosses.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
 
 In Adventure, [the countryside generator](../godot/adventure_country.gd) adds surfaces, paths, places and solid footprints to Track. It has a separate random seed so adding trees leaves the main route’s loot unchanged. Keep playable geometry here so the [district map](../godot/adventure_map.gd) and [3D scenery](../godot/world/countryside.gd) agree. Place IDs link map pins to bonus stars. The match records collected places for the current trip.
 
@@ -121,6 +130,18 @@ Open `build/Question-library.html` offline. To try the handoff, unzip `build/Que
 
 ## Package the desktop game
 
-Install the export templates matching the 4.8 stable editor and make Python 3 available as `python3`. Run `./tools/build-native.sh`. The script syncs assets, verifies speech coverage, exports the three targets and runs [package checks](../tools/check-packages.py). It replaces `build/Skybolt-Windows.zip`, `build/Skybolt-macOS.zip` and `build/Skybolt-Linux.zip`. For export failures inspect `build/import.log` and the target log under `build/`.
+Install the export templates matching the 4.8 stable editor and make Python 3 available as `python3`. Use `./tools/build-native.sh --host` for a single local platform. For a universal Mac export install both standard libraries with `rustup target add x86_64-apple-darwin aarch64-apple-darwin`.
 
-Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Launch on each available platform with a disposable profile and report which systems were actually played. Package checks cover executable architectures and embedded resources. For the separate WebGL build follow [browser development](browser.md#develop).
+To cross-build all three archives from Linux x86-64, install `gcc-mingw-w64-x86-64-posix` and `python3-venv` on Ubuntu. The [manual desktop workflow](../.github/workflows/desktop.yml) includes the same setup.
+
+```sh
+rustup target add x86_64-pc-windows-gnu x86_64-apple-darwin aarch64-apple-darwin
+python3 -m venv build/cross
+source build/cross/bin/activate
+python3 -m pip install cargo-zigbuild==0.25.1 ziglang==0.15.2
+./tools/build-native.sh
+```
+
+The [build script](../tools/build-native.sh) syncs assets, verifies speech coverage, exports the selected targets and runs [package checks](../tools/check-packages.py). It replaces the corresponding archives in `build/`. Check `import.log` and each target log there if export fails.
+
+Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Keep the Windows DLL and Linux shared object beside their executables. The universal Mac bundle includes both CPU architectures. Package checks cover executable and library architectures, the extension entry point, embedded resources and the presence of Mac signature data. Launch on each available platform with a disposable profile and report which systems were actually played. For the separate WebGL build follow [browser development](browser.md#develop).

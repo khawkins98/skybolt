@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Capture the Flag building kit. Only the match owns these blocks. The same
 ## generated island can be reused for a second match without any cleanup.
+signal layout_changed(blocks: Array[Dictionary])
+
 const Track = preload("res://track.gd")
 const Runner = preload("res://runner.gd")
 const CAPACITY := 3
@@ -117,6 +119,7 @@ func _rebuild(track: Track) -> void:
 		_cells[cell].append_array(track.blocks_at(cell.x * Track.BIN_SIZE, cell.y * Track.BIN_SIZE))
 	for row in _rows:
 		_rows[row].append_array(track.around(row * Track.BIN_SIZE))
+	layout_changed.emit(blocks)
 
 func blocks_at(track: Track, x: float, z: float) -> Array:
 	var cell := Vector2i(floori(x / Track.BIN_SIZE), floori(z / Track.BIN_SIZE))
