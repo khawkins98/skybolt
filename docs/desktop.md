@@ -26,9 +26,12 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | E | Open the classroom and pause everyone |
 | 1, 2, 3 or click | Pick an answer |
 | Esc | Pause, close or return |
+| F3 | Show or hide the frame rate during play |
 | F11 | Switch full screen on or off |
 
-Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, detail level and sound. Try switching High detail off on slower computers.
+Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound.
+
+For smoother play, choose **Settings → Graphics → Performance**. This lowers the 3D resolution, turns off dynamic shadows and removes edge smoothing. The menus and questions stay sharp. Switch back to **High detail** any time. Press **F3** during play to compare the frame rate on the same stretch of road. On a Mac keyboard you may need **Fn + F3**.
 
 ## Your team
 
@@ -41,6 +44,8 @@ Four blue runners face four red runners across a compact three-island arena (520
 - Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
 - **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving.
 - Health and shields: Every runner has a health bar (4 HP for Rookie Spark, 3 HP for Standard Spark and bots). Zaps, tackles, tags and Blast Waves take 1 HP; reaching 0 HP respawns you back at your castle behind the forward flag pedestal with full HP. Standing near your castle heals you immediately, and calm time out of combat heals +1 HP. Active shields show a countdown bar and start to fade and flicker during the final 5 seconds.
+
+When a flag drops, one available teammate goes to collect it. Other runners can cover the carrier or stay on guard. Break sight around a tower to shake a pursuer.
 
 Gold strips boost speed, green pads launch you, and classroom books pause everyone while you solve a puzzle for Blue Team.
 
@@ -70,7 +75,7 @@ The blue arrow points to your pin. Without a pin, it leads to the next gate, vil
 
 - **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Oil Trader sells Oil, Hearts and a 35-second shield. You can earn Oil with a puzzle too.
 - **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Oil when you’re full, you get 5 extra Run Gold instead.
-- **Fight with your squad.** Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them. Pip, Nova and Jet cover you and leave pickups for you. If enemies slow you down, press **R** to slip free and leave an oil slick behind.
+- **Fight with your squad.** Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them. Pip, Nova and Jet work around obstacles and prioritise nearby threats. On your last heart in Rookie mode, stay close to a teammate so they can draw a pursuer away. If enemies slow you down, press **R** to slip free and leave an oil slick behind.
 - **Get back into the game.** Solve one puzzle at the last checkpoint to refill your Hearts after a knockout. You keep your Gold, Oil and gear. Deep Warden takes three puzzles to defeat. Ender Dragon takes four and awards three Style Tokens.
 
 ### Worlds
