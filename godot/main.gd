@@ -9,6 +9,7 @@ const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
 const ToolMotion = preload("actors/tool_motion.gd")
 const StorePreview = preload("store_preview.gd")
+const WarmUp = preload("warm_up.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const STEP := 1.0 / 60.0
 ## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
@@ -308,12 +309,35 @@ func launch():
 		sim._push_zombies_back(18.0)
 	apply_preferences()
 	align_camera()
+	if not await _warm_up():
+		return
 	discover()
 	change("play")
 	if rush_start:
 		notify("Boss Battle! Beat Deep Warden & Ender Dragon!", 3.2)
 	elif not exploring:
 		audio.say(mode)
+
+## Compile this match's shaders while "Building world" is on screen. The map
+## and mirror draw to their own surfaces, so they need the same warm-up.
+func _warm_up() -> bool:
+	var cameras: Array[Camera3D] = [camera]
+	var inset := map_view if map_view else rear_view
+	if inset:
+		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+		cameras.append(map_camera if map_camera else rear_camera)
+	var trays := WarmUp.rehearse(stage, cameras)
+	await get_tree().process_frame
+	if state != "loading":
+		# The window was closed meanwhile. Staying returns to the lobby.
+		_dispose()
+		return false
+	for tray in trays:
+		tray.free()
+	if inset:
+		# Its last picture has the specks in it. Replace it before play.
+		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
 
 func align_camera():
 	yaw = 0

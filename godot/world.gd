@@ -62,6 +62,10 @@ func build(track: RefCounted) -> void:
 	if track.mode == "adventure":
 		_canopy = _style.canopy()
 	_builder.configure(layers, _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
+	var samples := Node3D.new()
+	samples.visible = false
+	add_child(samples)
+	_builder.add_samples(samples)
 	for z in track.zones:
 		_chunks.append({
 			"z": z.z, "kind": z.kind,

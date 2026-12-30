@@ -128,6 +128,6 @@ These plates are reference targets for the live procedural 3D renderer and are n
 
 1. Follow `height_at()` for anything a player can walk on. Brooks and bridges change the floor in `track.gd`, so the simulation and the picture agree. Lava channels are covered by grates and leave the floor level.
 2. Keep other scenery outside the walkable edge, or low enough not to hide the road. In Zombie Run, call `sky_block_clear()` before placing anything near a jump platform.
-3. Add new work to `queue_features()` in short steps. Streaming allows about 2.4 ms per frame.
+3. Add new work to `queue_features()` in short steps. Streaming allows about 2.4 ms per frame. New layers in `layer_specs()` join the [shader warm-up](maintenance.md#check-frame-pacing) automatically. Other new materials need a hidden sample.
 4. Look at both cameras on a real graphics card, then again with `--rendering-method mobile` for Windows. Headless tests do not draw the scene.
 5. Run `npm run test:native -- --full`. For Adventure, also run the [frame benchmark](maintenance.md#check-frame-pacing) before and after.
