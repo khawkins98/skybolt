@@ -111,12 +111,17 @@ func _aim_hit(b: Dictionary, origin: Vector3, ray: Vector3) -> Variant:
 	return box.grow(0.35).intersects_ray(origin, ray)
 
 static func pick_reach(actor: Runner) -> float:
+	if actor.pickaxe_tier <= 0 and actor.pickaxe <= 0.0:
+		return REACH
 	return 4.8 + 0.4 * float(maxi(0, actor.pickaxe_tier - 1))
 
 static func breakable(b: Dictionary, mode: String) -> bool:
 	if b.kind == "cracked_wall":
 		return mode == "adventure" and b.h <= 4.5
 	return b.kind in ["crate", "hedge", "hurdle"] and b.h <= 2.2
+
+static func _reach_for(b: Dictionary, mode: String, tool_reach: float) -> float:
+	return tool_reach if tool_reach > REACH and breakable(b, mode) else REACH
 
 # Only the HUD needs this hint. Keep distant blocks out of the swing and
 # outline paths, and look only in the cells below the pointer up to treetop height.
@@ -143,9 +148,7 @@ func distant_label(m, origin: Vector3, cursor: Vector3) -> String:
 	if not hovered.has("resource"):
 		return ""
 	var edge := face(hovered, p.pos)
-	var reach := REACH
-	if (p.pickaxe_tier > 0 or p.pickaxe > 0.0) and breakable(hovered, m.mode):
-		reach = pick_reach(p)
+	var reach := _reach_for(hovered, m.mode, pick_reach(p))
 	return label(hovered) if p.flat().distance_to(Vector2(edge.x, edge.z)) > reach else ""
 
 # Check the few cells within arm's reach. In the overhead view a tree top
@@ -159,15 +162,16 @@ func target(m, aim: Vector2, origin := Vector3.ZERO, ray := Vector3.ZERO, pointe
 	var chosen := {}
 	var mouse := not ray.is_zero_approx()
 	var bin := Track.BIN_SIZE
-	for col in range(floori((at.x - REACH) / bin), floori((at.x + REACH) / bin) + 1):
-		for row in range(floori((at.y - REACH) / bin), floori((at.y + REACH) / bin) + 1):
+	var reach := pick_reach(p)
+	for col in range(floori((at.x - reach) / bin), floori((at.x + reach) / bin) + 1):
+		for row in range(floori((at.y - reach) / bin), floori((at.y + reach) / bin) + 1):
 			for b: Dictionary in m.track.blocks_at(col * bin, row * bin):
 				if not b.has("resource") or m.smashed_blocks.has(b.id) or b.y > p.pos.y + 2.2 or b.y + b.h < p.pos.y - 0.6:
 					continue
 				var hit := face(b, p.pos)
 				var offset := Vector2(hit.x, hit.z) - at
 				var gap := offset.length()
-				if gap > REACH:
+				if gap > _reach_for(b, m.mode, reach):
 					continue
 				var dot := offset.normalized().dot(aim)
 				var score := gap + (1.0 - dot) * 3.0

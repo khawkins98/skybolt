@@ -332,10 +332,22 @@ func exercise():
 	app.action("answer" + str(w_wrong))
 	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash == 0.0,"Boss miss offers a hint without a damage flash")
 	var waiting: String = app.sim.jailed_names()[0]
+	var retry_id: String = j.question.id
+	var speed_before: float = app.sim.boosts.speed
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	check(app.state == "pause" and app.ui.targets.has("year3") and app.ui.targets.has("year4") and not app.ui.targets.has("classroom"), "A paused challenge offers year choices without a second reward path")
+	key(KEY_E)
+	check(app.state == "encounter" and app.sim.jailed_names() == [waiting], "E returns to the paused Warden with the rescue pending")
+	app.action("enc_speed")
+	check(j.question.id == retry_id and j.task.missed == [w_wrong] and app.quiz_context.kind == "boss", "The same puzzle keeps its miss and boss goal")
 	app.action("answer" + str((w_slot + 2) % 3))
 	check(app.sim.jailed_names() == [waiting] and j.task.show == "Example" and app.danger_flash == 0.0, "Second miss offers an example with no extra penalty")
 	app.action("answer" + str(w_slot))
 	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
+	check(app.sim.boosts.speed == speed_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
 	for hit_num in 2:
 		app.action("enc_shield")
 		var c_slot: int = j.task.order.find(int(j.question.correct))
@@ -369,6 +381,9 @@ func exercise():
 	app.sim.teleport(0, -798.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4,"Gate 4 barrier opens encounter")
+	key(KEY_ESCAPE)
+	app.action("resume")
+	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4, "Resume keeps the barrier challenge")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")

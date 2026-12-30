@@ -96,7 +96,7 @@ Choose **Boss Battle** in the lobby. You start in Diamond Armor near the Deep Wa
 
 Each puzzle lands a hit. Pick any subject, even the same one again. Your first miss on a puzzle sends one friend to Sky Jail. A hint appears, then a worked example if you miss again. The next hit frees a friend. The final hit frees everyone. These fights have no timer and give hits instead of timed boosts.
 
-**Play again** repeats Boss Battle. Your race record stays the same.
+Choose **Pause** to change school years. **Resume** or **E** takes you back to the fight. **Play again** repeats Boss Battle. Your race record stays the same.
 
 Each world number records its own best time. Checkpoints apply to the current run.
 
