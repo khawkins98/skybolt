@@ -7,6 +7,7 @@ const SPECS := {
 		"id": "flag",
 		"title": "Capture the Flag",
 		"subtitle": "4v4    •    520 m tactical arena",
+		"explore_subtitle": "Explore  •  520 m arena",
 		"map_caption": "520 m tactical arena",
 		"controls_goal": "Bring the red flag home twice! You have 3 lives. Lose them all and you start again at the castle without your gear. Climb the little mountains for a sword, a bow or a shield, and eat food to heal. Blast rivals to make them drop a flag, or hide in glowing bushes.",
 		"controls_pairs": [
@@ -23,17 +24,20 @@ const SPECS := {
 		"has_rear_view": false,
 		"has_minimap": true,
 		"has_auto_turn": true,
-		"has_records": false,
+		"record_format": "",
+		"uncaught_bonus": 0,
+		"round_tokens": 2,
+		"has_bosses": false,
 		"checkpoint_rescue": false,
 		"isometric": false,
 		"world_style": "arcade_islands",
-		"camera_mode": "chase",
 		"open_ceilings": false,
 	},
 	"run": {
 		"id": "run",
 		"title": "Zombie Run",
 		"subtitle": "Overworld • Nether • The End",
+		"explore_subtitle": "Explore  •  3.6 km course",
 		"map_caption": "3.6 km obstacle race",
 		"controls_goal": "Race Pip, Nova and Jet through the Overworld, the Nether and the End. Everyone has 3 hearts. Swing at rivals and monsters, dodge anything that swings at you, and eat food to heal. When the giant catches up, enjoy the view: you keep running by yourself!",
 		"controls_pairs": [
@@ -50,17 +54,20 @@ const SPECS := {
 		"has_rear_view": true,
 		"has_minimap": false,
 		"has_auto_turn": false,
-		"has_records": true,
+		"record_format": "%d",
+		"uncaught_bonus": 10,
+		"round_tokens": 2,
+		"has_bosses": true,
 		"checkpoint_rescue": true,
 		"isometric": false,
 		"world_style": "dungeons",
-		"camera_mode": "chase",
 		"open_ceilings": false,
 	},
 	"adventure": {
 		"id": "adventure",
 		"title": "Adventure Mode",
 		"subtitle": "Explore • Fight • Bosses",
+		"explore_subtitle": "Explore  •  1.8 km quest",
 		"map_caption": "Explore the valley",
 		"controls_goal": "Roam with WASD. Press M and pick a star, then hold Q to walk there. With no pin, Q takes you back to the road. Aim and click to fight or break walls, or right-click to shoot. Solve puzzles to heal and beat bosses!",
 		"controls_pairs": [
@@ -78,11 +85,13 @@ const SPECS := {
 		"has_rear_view": false,
 		"has_minimap": true,
 		"has_auto_turn": false,
-		"has_records": true,
+		"record_format": "adv_%d",
+		"uncaught_bonus": 10,
+		"round_tokens": 3,
+		"has_bosses": true,
 		"checkpoint_rescue": true,
 		"isometric": true,
 		"world_style": "dungeons",
-		"camera_mode": "isometric",
 		"open_ceilings": true,
 	},
 }
@@ -91,4 +100,4 @@ static func of(id: String) -> Dictionary:
 	if SPECS.has(id):
 		return SPECS[id]
 	push_error("Unknown Skybolt mode: " + id)
-	return SPECS["flag"]
+	return {}

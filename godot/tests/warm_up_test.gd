@@ -3,6 +3,7 @@ extends SceneTree
 ## Every look that can appear during play must be drawn behind the loading
 ## screen, or the graphics driver pauses to compile its shader mid-game.
 const Journal = preload("res://journal.gd")
+const Mode = preload("res://mode.gd")
 const WarmUp = preload("res://warm_up.gd")
 
 var app
@@ -33,7 +34,7 @@ func _exercise() -> void:
 	app.set_process(false)
 	app.action("muted")
 	app.prefs.route = 1248
-	for mode in ["adventure", "run", "flag"]:
+	for mode in Mode.SPECS:
 		app.mode = mode
 		app.preview()
 		await app.launch()
@@ -55,6 +56,9 @@ func _exercise() -> void:
 			_check(false, "%s first draws %s during play (%s)" % [mode, look.left(90), late[look]])
 		_check(late.is_empty(), mode + " rehearses every look before play")
 	await _check_quit_while_loading()
+	await _check_restart("boss_battle", 1)
+	await _check_restart("boss_battle", 2)
+	await _check_restart("play_flag", 0)
 	app._dispose()
 	app.queue_free()
 	await process_frame
@@ -96,3 +100,32 @@ func _check_quit_while_loading() -> void:
 	await process_frame
 	await process_frame
 	_check(app.state == "confirm_quit", "Closing the window during a warm-up keeps the question open")
+	app.action("close")
+	_check(app.state == "lobby" and app.stage == null and app.sim == null, "Stay returns to a clean lobby")
+
+## Both launches use the same loading screen. An old continuation must not
+## start a boss fight in the arena or tear down its replacement.
+func _check_restart(first_action: String, frames: int) -> void:
+	var timing := "%s after %d frames" % [first_action, frames]
+	app.action(first_action)
+	for frame in frames:
+		await process_frame
+	_check(app.state == "loading" and (app.stage != null) == (frames == 2), "Interrupt " + timing)
+	app.request_quit()
+	_check(app.state == "confirm_quit" and app.stage == null and app.sim == null, "Cancel the old launch " + timing)
+	app.action("close")
+	_check(app.state == "lobby", "Stay returns to the lobby " + timing)
+	app.action("play_flag")
+	await process_frame
+	_check(app.state == "loading" and app.sim == null, "Old launch cannot build during the new loading screen " + timing)
+	# Wait past both warm-ups so a stale callback cannot hide behind an early success.
+	for frame in 4:
+		await process_frame
+	_check(app.state == "play" and app.sim != null and app.sim.mode == "flag" and not app.sim.boss_rush,
+		"Capture the Flag starts without boss rules after cancelling " + timing)
+	var stages := 0
+	for child in app.get_children():
+		if child is Node3D:
+			stages += 1
+	_check(stages == 1 and app.stage != null, "Only the new stage remains after cancelling " + timing)
+	app.action("home")

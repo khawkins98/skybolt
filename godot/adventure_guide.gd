@@ -31,7 +31,7 @@ func follow_road(sim: Match, marked_place: int = -1) -> Vector2:
 
 	var pos := sim.player.pos
 	var zone := track.zone_index(pos.z)
-	var missed_warden := not sim.explore and zone == 8 and not sim.defeated_bosses.has("warden")
+	var missed_warden := not sim.explore and zone >= track.warden_gate() and not sim.defeated_bosses.has("warden")
 	if absf(pos.x) <= 5.0:
 		if not _path.is_empty():
 			cancel()
@@ -88,17 +88,17 @@ static func objective(track: Track, pos: Vector3, defeated: Dictionary, marked_p
 		return {"name": pin.name, "target": pin.pos}
 	var zone := track.zone_index(pos.z)
 	var gate := zone + 1
-	var destination := -gate * track.checkpoint_spacing
+	var destination := track.gate_z(gate)
 	var name := "Gate %d" % gate
 	if zone in Track.CAMP_ZONES:
 		name = track.zones[gate].name
-	elif zone >= 7 and not defeated.has("warden"):
+	elif gate >= track.warden_gate() and not defeated.has("warden"):
 		name = "Deep Warden"
-		destination = -track.adventure_length + track.checkpoint_spacing + 10.0
-	elif zone == 8:
+		destination = track.gate_z(track.warden_gate()) + Track.WARDEN_FRONT
+	elif gate == track.finish_gate():
 		name = "Finish" if defeated.has("dragon") else "Ender Dragon"
 		if not defeated.has("dragon"):
-			destination += 12.0
+			destination += Track.DRAGON_FRONT
 	elif gate in Track.CAMP_ZONES:
 		name = track.zones[gate].name
 	return {"name": name, "target": Vector3(0, pos.y, destination)}

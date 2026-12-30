@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Exercise the same handlers as the live menu, with a scratch profile.
 const Journal = preload("res://journal.gd")
+const Mode = preload("res://mode.gd")
 var errors := 0
 var checks := 0
 var app
@@ -30,6 +31,9 @@ func exercise():
 	app.action("muted")
 	await process_frame
 	await process_frame
+	var lobby_track = app.track
+	app.action("play_missing")
+	check(app.state == "lobby" and app.track == lobby_track and app.sim == null, "Unknown scenarios leave the current selection alone")
 	key(KEY_DOWN)
 	check(app.ui.selected=="play_adventure","Down from Capture the Flag reaches Adventure")
 	key(KEY_RIGHT)
@@ -206,7 +210,7 @@ func exercise():
 	var reload = Journal.new()
 	check(reload.data.coins==bank+5 and reload.data.year==4 and reload.data.route==1248,"Local profile reload")
 	check(is_equal_approx(reload.data.boosts.speed,time_left),"Boost persists")
-	app.action("run")
+	app.preview("run")
 	app.action("expedition")
 	await app.launch()
 	check(app.sim.runners.size()==1 and not app.rear_view,"Solo run without pack")
@@ -226,6 +230,8 @@ func exercise():
 	app.action("collect")
 	app.finish()
 	check(app.state=="finish" and app.prefs.coins==bank+11,"End banks run coins once")
+	await _play_again()
+	check(app.exploring and app.sim.explore and app.sim.runners.size() == 1 and app.sim.coins == 0, "Free roam replay starts a fresh solo trip")
 	app.action("home")
 	app.action("expedition")
 	await app.launch()
@@ -370,13 +376,14 @@ func exercise():
 	var race_records: Dictionary = app.prefs.records.duplicate()
 	app.finish()
 	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
-	await process_frame
-	await process_frame
-	check(app.ui.targets.has("boss_battle") and not app.ui.targets.has("play"), "Play again repeats Boss Battle instead of starting the whole race")
+	await _play_again()
+	check(app.sim.boss_rush and not app.exploring and app.sim.defeated_bosses.is_empty(), "Boss replay resets the fight without starting a full race")
+	check(app.sim.checkpoint == 14 and app.sim.player.armor_tier == 3 and app.sim.player.pos.z == -2954.0, "Boss replay restores the original starting kit and position")
 	# Zombie Run barrier gate pauses play into encounter and unlocks after 1 puzzle.
 	app.action("home")
-	app.action("run")
+	app.preview("run")
 	await app.launch()
+	check(not app.sim.boss_rush and app.sim.checkpoint == 0, "Ordinary Zombie Run after a boss replay starts at the beginning")
 	app.started = true
 	app.sim.teleport(0, -798.0)
 	app._process(0.05)
@@ -527,8 +534,10 @@ func exercise():
 	app.action("close")
 	check(app.state == "lobby","Keep playing closes Cmd+Q confirmation")
 	await process_frame
-	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("play_adventure") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows four large 2x2 action cards without separate Play button")
-	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["play_adventure"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All four lobby cards are large buttons")
+	for id: String in Mode.SPECS:
+		var card: Rect2 = app.ui.targets.get("play_" + id, Rect2())
+		check(card.size.y >= 90.0, "Large lobby card for " + id)
+	check(app.ui.targets["store"].size.y >= 90.0 and not app.ui.targets.has("play"), "Large store card and no separate Play button")
 	# Adventure Mode end-to-end flow: camp NPCs, chests, Blacksmith stall + free puzzle, bow, rally & SFX.
 	for adv_fx in ["bow", "chest_open", "anvil_buy", "slow_grab", "villager"]:
 		check(app.audio.effects.has(adv_fx) and app.audio.effects[adv_fx] != null,"Adventure SFX loaded: " + adv_fx)
@@ -702,8 +711,8 @@ func exercise():
 	await process_frame
 	check(app.arena.style_id() == "dungeons","Zombie Run shares dungeons world style with chase camera")
 	app.action("home")
-	for check_mode in ["flag", "run", "adventure"]:
-		app.action(check_mode)
+	for check_mode: String in Mode.SPECS:
+		app.preview(check_mode)
 		app.action("controls")
 		await process_frame
 		await process_frame
@@ -715,7 +724,21 @@ func exercise():
 	print("Skybolt integration: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
 
-# Measure the actual tip from the animated hierarchy, including the wrist.
+func _play_again() -> void:
+	var previous = app.sim
+	var bank: int = app.prefs.coins
+	await process_frame
+	await process_frame
+	var replay: Rect2 = app.ui.targets.get("replay", Rect2())
+	check(replay.has_area(), "Results offer Play again")
+	app.ui.click(replay.get_center() + app.ui.margin)
+	for frame in 6:
+		if app.state != "loading":
+			break
+		await process_frame
+	check(app.state == "play" and app.sim != previous and app.sim.track.variant == previous.track.variant, "Play again starts a new match on the same world")
+	check(app.prefs.coins == bank and not app.frozen_round and app.round_tokens == 0, "Replay never pays twice or carries over result state")
+
 func _check_book() -> void:
 	var book: Dictionary = app.track.pads.filter(func(p): return p.kind == "classroom")[0]
 	app.sim.teleport(book.x, book.z)

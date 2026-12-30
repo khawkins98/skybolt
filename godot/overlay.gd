@@ -1015,4 +1015,4 @@ func results():
 	var balance := "Bank   %s   •   %s" % [counted(data.coins, "coin"), counted(data.tokens, "token")]
 	txt(balance if journal.profile.saved else "Progress isn’t saving",360,482,720,52,24,PALE,BODY)
 	btn("home","Lobby",384,570,283,66)
-	btn("boss_battle" if m.boss_rush else "play","Play again",689,570,369,66,"gold")
+	btn("replay","Play again",689,570,369,66,"gold")

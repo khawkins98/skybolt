@@ -19,6 +19,9 @@ func _init() -> void:
 		_open_valley(track)
 		_discoveries(track)
 		_coin_trails(track)
+		if layout == 1248:
+			_boss_gates(track)
+			_boss_gates(Track.new("run", layout))
 		if "--full" in OS.get_cmdline_user_args():
 			_squad_run(track)
 	print("Skybolt routes: %d checks, %d failures." % [checks, errors])
@@ -51,6 +54,37 @@ func _safe_road(track: Track) -> void:
 			"Road stopped on layout %d at %s" % [track.variant, sim.player.pos])
 	check(answers == 7 and sim.defeated_bosses.has("warden") and sim.defeated_bosses.has("dragon"),
 			"The route should reach both bosses before the finish")
+
+# Keep the original positions as independent expectations for both courses.
+func _boss_gates(track: Track) -> void:
+	var adventure := track.mode == "adventure"
+	var warden_z := -1600.0 if adventure else -3000.0
+	var finish_z := -1800.0 if adventure else -3600.0
+	var sim := Match.new(track, true)
+	sim.runners.resize(1)
+	if not adventure:
+		check(sim._next_locked_gate_z() == -800.0, "Rivals stop at the first barrier before the bosses")
+		for gate in Track.BARRIER_GATES:
+			sim.unlocked_gates[gate] = true
+	check(sim._next_locked_gate_z() == warden_z and sim._near_encounter_gate(warden_z), "Warden gate in " + track.mode)
+	sim.player.pos = track.ground(0, warden_z + 10.1)
+	sim._race()
+	check(sim.active_encounter.is_empty(), "Warden stays idle until the approach in " + track.mode)
+	if adventure:
+		sim.player.pos = track.ground(12.1, warden_z)
+		sim._race()
+		check(sim.active_encounter.is_empty(), "Walk around the Warden through the woods")
+	sim.player.pos = track.ground(0, warden_z - 10.0)
+	sim._race()
+	check(sim.active_encounter.get("gate") == (8 if adventure else 15) and sim.player.pos.z == (-1615.0 if adventure else -2990.0),
+			"Approaching from behind stops on the right side in " + track.mode)
+	for hit in 3:
+		sim.encounter_correct()
+	check(sim._next_locked_gate_z() == finish_z and sim._near_encounter_gate(finish_z), "Dragon gate in " + track.mode)
+	sim.player.pos = track.ground(0, finish_z + 12.0)
+	sim._race()
+	check(sim.active_encounter.get("gate") == (9 if adventure else 18) and sim.active_encounter.get("boss") == "dragon",
+			"The last gate starts the Dragon fight in " + track.mode)
 
 func _detours(track: Track) -> void:
 	var sim := Match.new(track, true)

@@ -28,7 +28,15 @@ godot --path godot --script tests/frame_bench.gd --disable-vsync --audio-driver 
 godot --path godot --script tests/frame_bench.gd --disable-vsync --audio-driver Dummy --resolution 1280x720 -- performance
 ```
 
-Record the first run separately, then repeat with the shader cache warm. The script runs world 1248 at one simulation step per frame and reports load plus 48 warmup frames separately from 180 sampled frames per mode. Compare the median (p50) with p95, p99 and the slowest frame to catch pauses. Lower frame times are better. At 60 fps each frame has about 16.7 ms. Controller time covers the gameplay update only. Headless results cannot measure GPU performance. Use the [Godot profiler](https://docs.godotengine.org/en/4.8/tutorials/performance/cpu_optimization.html) for a deeper investigation.
+Record the first run separately, then repeat with the shader cache warm. The script runs world 1248 at one simulation step per frame and reports load plus 48 warmup frames separately from 180 sampled frames per mode. Compare the median (p50) with p95, p99 and the slowest frame to catch pauses. Lower frame times are better. At 60 fps each frame has about 16.7 ms.
+
+To compare gameplay updates without a display, run the same replay headless. Check that the player ends in the same position in both runs. The controller percentiles time `app._process()` only. A headless run cannot measure rendering or diagnose driver stalls.
+
+```sh
+godot --headless --path godot --script tests/frame_bench.gd -- performance
+```
+
+Keep scenario rules in GDScript. If updates take up too much of the frame budget, use the [Godot profiler](https://docs.godotengine.org/en/4.8/tutorials/performance/cpu_optimization.html) to identify the cost first. A self-contained calculation such as searching many bot paths together could justify a [Rust GDExtension](https://github.com/godot-rust/gdext). Compare the same replays including the cost of moving data across the language boundary. A native extension also needs builds and launch tests for every desktop target.
 
 Windows uses Godot’s Mobile renderer with Vulkan and the engine’s [graphics fallbacks](https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html). Linux and macOS keep Compatibility. To compare OpenGL on Windows, add `--rendering-method gl_compatibility` before the user arguments. [Godot’s pipeline guide](https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html) explains why shader baking is unavailable in headless exports.
 
@@ -68,6 +76,17 @@ For a new bank-only topic, supply its own board files as described in the [bank 
 
 ### Add a game mode
 
+First decide whether the player needs a new set of rules or a different way to start an existing game.
+
+1. **For a variant**, follow Boss Battle in [Scenario](../godot/scenario.gd). It reuses Zombie Run's course and movement, gives the player armour for the first fight and advances to the second after a win. It never writes a race time. Put setup in `start()` and calculate the final payout and record key in `score()`. The controller applies the result once and saves it.
+2. **For a new mode**, register a stable ID in [Mode.SPECS](../godot/mode.gd). Specify the camera, scenery, controls, map, encounters and rewards. Give each timed mode a unique `record_format` such as `relay_%d`. An empty format disables records. Keep the uncaught bonus independent of timing. Put new rules with their own state in a match-owned object like [Race](../godot/race.gd) or [Workshop](../godot/workshop.gd). Decide how players spawn, how bots act and what ends a round.
+3. **Connect the lobby** through [the interface](../godot/interface.gd). Base game cards send `play_<id>` so a mode name cannot intercept a menu action. [The controller](../godot/main.gd) creates a fresh Scenario for every launch, including replay. After any wait during loading, check that the request is still current before touching the stage. A cancelled game and its replacement can both see the loading screen.
+4. **Test a full round** with `npm run test:native -- --full`. Extend the [match tests](../godot/tests/match_test.gd) for scoring, the [journeys](../godot/tests/journey_test.gd) for classroom pause, resume and replay, and the [warm-up tests](../godot/tests/warm_up_test.gd) for cancellation. Check that replay starts fresh, rewards arrive once and free roam leaves records alone.
+
+#### Share the world between rules and rendering
+
+Use [Track](../godot/track.gd) for gate numbers, trigger distances and positions. For example, `track.gate_z(track.warden_gate())` locates the Warden on courses of different lengths. Keep the [route tests](../godot/tests/route_test.gd) in sync with any intentional changes to these boundaries.
+
 [Track](../godot/track.gd) defines the seeded course and collision geometry for the fixed-step simulation and [streamed scenery](../godot/world.gd). [world.gd](../godot/world.gd) delegates rendering to the style named by `world_style` in [mode.gd](../godot/mode.gd) (currently `arcade_islands` in [style_arcade.gd](../godot/world/style_arcade.gd) for Capture the Flag, and `dungeons` in [style_dungeons.gd](../godot/world/style_dungeons.gd), shared by both Zombie Run's chase camera and Adventure Mode's isometric camera), built on [biome_palette.gd](../godot/world/biome_palette.gd), [builder.gd](../godot/world/builder.gd) and [props.gd](../godot/world/props.gd). The `dungeons` style also uses its own kits and shaders, described in [Build the Dungeons world](art.md#build-the-dungeons-world). [Actors](../godot/actors.gd), [bosses](../godot/bosses.gd) and the [HUD](../godot/hud.gd) display that state. Keep scoring and bot behaviour in the simulation so the [match suite](../godot/tests/match_test.gd) can run without a renderer.
 
 In Adventure, [the countryside generator](../godot/adventure_country.gd) adds surfaces, paths, places and solid footprints to Track. It has a separate random seed so adding trees leaves the main route’s loot unchanged. Keep playable geometry here so the [district map](../godot/adventure_map.gd) and [3D scenery](../godot/world/countryside.gd) agree. Place IDs link map pins to bonus stars. The match records collected places for the current trip.
@@ -80,11 +99,11 @@ The match owns movement and collisions in Zombie Run and hands everything else t
 
 Lives in Capture the Flag come back only with food. Before moving food or changing how often rivals hit, play whole rounds on many layouts and compare how often the player loses all three.
 
-[mode.gd](../godot/mode.gd) defines each playable mode's spec and reports an error on unknown IDs. Before adding another mode, register it there and give it explicit spawn, route, AI, checkpoint or scoring, camera and finish branches. Test both a full round and a paused classroom visit. Check that returning resumes the same match and leaving awards coins only once.
-
 ## Save compatibility
 
 [Profile](../godot/profile.gd) owns `user://skybolt_v2.json`. The journal, settings and live match share its data and boost dictionaries. Restore them before starting a match and update them in place. The browser game has independent browser storage. Neither save belongs in the reusable pack.
+
+Keep existing record keys stable. World 1248 uses `1248` for Zombie Run and `adv_1248` for Adventure. Older versions counted Boss Battle as a full race. Loading drops times under 60 seconds only for numeric race keys, so a short game with its own prefix can keep its best time.
 
 Recognised unversioned saves migrate to version 2. Invalid fields in a known format fall back individually. Unreadable or unsupported profiles stay untouched for the session. A yellow lobby notice warns that new progress is temporary. For a failed write the game can retry on its next save. Keep the original file before investigating. Check permissions, available space and the save version. Test format changes on copies and add migration fixtures to [profile_test.gd](../godot/tests/profile_test.gd).
 

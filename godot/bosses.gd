@@ -16,17 +16,17 @@ var _wings: Array[Node3D] = []
 var _armour := ShaderMaterial.new()
 
 
-func build(track: RefCounted) -> void:
+func build(track: Track) -> void:
 	_armour.shader = PAINT
+	var gate_z := track.gate_z(track.warden_gate())
+	var finish := track.gate_z(track.finish_gate())
 	if track.mode == "adventure":
 		# Keep both bosses in view from the isometric approach to their gates.
-		var finish: float = -track.adventure_length
-		var gate: float = finish + track.checkpoint_spacing
-		_build_warden(Vector3(0, track.height_at(0, gate), gate))
+		_build_warden(track.ground(0, gate_z))
 		_build_dragon(Vector3(0, track.height_at(0, finish) + 6.5, finish))
 		return
 	for gate in Track.BARRIER_GATES:
-		var z: float = -float(gate) * track.checkpoint_spacing
+		var z := track.gate_z(gate)
 		var wall := Node3D.new()
 		wall.position = Vector3(0, track.height_at(0, z), z)
 		var field := MeshInstance3D.new()
@@ -50,8 +50,10 @@ func build(track: RefCounted) -> void:
 		wall.add_child(emblem)
 		add_child(wall)
 		_barriers[gate] = {"node": wall, "mat": mat}
-	_build_warden(Vector3(0, track.height_at(0, -3008.0), -3008.0))
-	_build_dragon(Vector3(0, track.height_at(0, -3596.0) + 17.2, -3596.0))
+	# Stage each model for the race camera without moving its trigger.
+	_build_warden(track.ground(0, gate_z - 8.0))
+	var dragon_z := finish + 4.0
+	_build_dragon(Vector3(0, track.height_at(0, dragon_z) + 17.2, dragon_z))
 
 
 func _build_warden(origin: Vector3) -> void:

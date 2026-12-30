@@ -5,6 +5,7 @@ const Track = preload("track.gd")
 const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
+const Scenario = preload("scenario.gd")
 const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
 const ToolMotion = preload("actors/tool_motion.gd")
@@ -86,7 +87,7 @@ var drag_from := Vector2.ZERO
 var drag_at := Vector2.ZERO
 var quiz_context := {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
 var encounter_banner := ""
-var pending_boss_rush := false
+var _scenario: Scenario
 var editing_name := false
 var name_input := ""
 var freed_mate_name := ""
@@ -150,9 +151,14 @@ func request_quit() -> void:
 		return
 	journal.write()
 	quit_return = "pause" if state == "play" else ("lobby" if state == "loading" else state)
+	if state == "loading":
+		_dispose()
 	change("confirm_quit")
 
-func preview():
+func preview(selection: String = mode) -> void:
+	if not Mode.SPECS.has(selection):
+		return
+	mode = selection
 	map_hint_zone = -1
 	track = Track.new(mode, prefs.route)
 	var key = mode + str(prefs.route)
@@ -223,6 +229,7 @@ func change(page: String) -> void:
 	audio.sync(page not in ["play","lobby"])
 
 func _dispose():
+	_scenario = null
 	_reset_quiz_context()
 	audio.unbind_stage()
 	if stage:
@@ -242,13 +249,36 @@ func _dispose():
 	sim = null
 	encounter_banner = ""
 
-func launch():
+func launch(selection: String = mode, roam: bool = exploring) -> void:
+	var request := Scenario.new(selection, roam)
+	if not Mode.SPECS.has(request.mode):
+		return
 	_dispose()
+	_scenario = request
+	mode = request.mode
+	exploring = request.free_roam
+	if not track or track.mode != mode or track.variant != prefs.route:
+		preview()
 	change("loading")
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var rush_start := pending_boss_rush
-	pending_boss_rush = false
+	# A cancelled load and its replacement can both see state == "loading".
+	for frame in 2:
+		await get_tree().process_frame
+		if _scenario != request:
+			return
+	_reset_round()
+	_build_stage(request)
+	apply_preferences()
+	align_camera()
+	if not await _warm_up(request):
+		return
+	discover()
+	change("play")
+	if request.boss_rush:
+		notify("Deep Warden first!", 3.2)
+	elif not exploring:
+		audio.say(mode)
+
+func _reset_round() -> void:
 	started = false
 	on_pad = false
 	jump = false
@@ -273,35 +303,35 @@ func launch():
 	iso_aim_valid = false
 	iso_aim_direction = Vector2.ZERO
 	iso_cam_pos = Vector3.ZERO
+
+func _build_stage(request: Scenario) -> void:
+	var spec := Mode.of(request.mode)
 	stage = Node3D.new()
 	add_child(stage)
 	audio.bind_stage(stage)
 	camera = Camera3D.new()
-	camera.far = 180.0 if mode == "adventure" else 590.0
+	camera.far = 180.0 if spec.isometric else 590.0
 	_update_camera_near()
 	stage.add_child(camera)
 	camera.current = true
-	sim = load("res://match.gd").new(track,prefs.easy)
+	sim = request.start(track, prefs.easy)
 	sim.player.name = prefs.player_name
-	sim.explore = exploring
-	if exploring:
-		sim.runners.resize(1)
 	sim.boosts = prefs.boosts
 	sim.cue.connect(event)
 	arena = load("res://world.gd").new()
 	stage.add_child(arena)
 	arena.build(track)
-	if mode == "flag":
+	if sim.cover:
 		cover_view = load("res://cover_view.gd").new()
 		stage.add_child(cover_view)
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
-	if mode in ["run", "adventure"] and not exploring:
+	if spec.has_bosses and not exploring:
 		bosses = load("res://bosses.gd").new()
 		stage.add_child(bosses)
 		bosses.build(track)
-	if Mode.of(mode).has_rear_view and not exploring:
+	if spec.has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
 		rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -311,7 +341,7 @@ func launch():
 		rear_camera.far = 110
 		rear_camera.fov = 43
 		rear_camera.current = true
-	if exploring or Mode.of(mode).has_minimap:
+	if exploring or spec.has_minimap:
 		map_view = SubViewport.new()
 		map_view.size = Vector2i(360, 360)
 		map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -322,32 +352,10 @@ func launch():
 		map_view.add_child(map_camera)
 		map_camera.current = true
 	party.extra_camera = map_camera if map_camera else rear_camera
-	if rush_start:
-		sim.boss_rush = true
-		sim.player.armor_tier = 3
-		sim.player.armor_plates = 3
-		for gate in Track.BARRIER_GATES:
-			sim.unlocked_gates[gate] = true
-		sim.checkpoint = 14
-		# Far enough back to see the boss before its first puzzle.
-		sim.teleport(0, -2954.0)
-		for i in range(1, 4):
-			sim.runners[i].reset_to(track.safe_point(-2950.0 + i))
-		sim._push_zombies_back(18.0)
-	apply_preferences()
-	align_camera()
-	if not await _warm_up():
-		return
-	discover()
-	change("play")
-	if rush_start:
-		notify("Deep Warden first!", 3.2)
-	elif not exploring:
-		audio.say(mode)
 
 ## Compile this match's shaders while "Building world" is on screen. The map
 ## and mirror draw to their own surfaces, so they need the same warm-up.
-func _warm_up() -> bool:
+func _warm_up(request: Scenario) -> bool:
 	var cameras: Array[Camera3D] = [camera]
 	var inset := map_view if map_view else rear_view
 	if inset:
@@ -355,9 +363,8 @@ func _warm_up() -> bool:
 		cameras.append(map_camera if map_camera else rear_camera)
 	var trays := WarmUp.rehearse(stage, cameras)
 	await get_tree().process_frame
-	if state != "loading":
-		# The window was closed meanwhile. Staying returns to the lobby.
-		_dispose()
+	if _scenario != request:
+		# The old stage owns the trays and inset. Never touch its replacement.
 		return false
 	for tray in trays:
 		tray.free()
@@ -726,26 +733,21 @@ func discover():
 		if started and announce_left <= 0.0:
 			notify("Discovered " + place + "    +5 Level XP", 2.5)
 
-func finish():
-	if frozen_round:
+func finish() -> void:
+	if frozen_round or not sim:
 		return
 	frozen_round = true
-	reward = sim.coins + 2*sim.tags + 5*sim.player.score
-	if not exploring:
-		reward += 10
+	var result := _scenario.score(sim)
+	reward = result.coins
+	if not _scenario.free_roam:
 		prefs.xp += 35
 		prefs.rounds += 1
-		var tok_bonus := 3 if mode == "adventure" else 2
-		prefs.tokens += tok_bonus
-		round_tokens += tok_bonus
-		# Boss Battle starts at Gate 15, so its clock is not a race time.
-		if Mode.of(mode).has_records and not sim.boss_rush:
-			var id: String = ("adv_" + str(prefs.route)) if mode == "adventure" else str(prefs.route)
-			record = prefs.records.get(id,INF) > sim.elapsed
+		prefs.tokens += result.tokens
+		round_tokens += result.tokens
+		if not result.record_key.is_empty():
+			record = prefs.records.get(result.record_key, INF) > sim.elapsed
 			if record:
-				prefs.records[id] = sim.elapsed
-			if sim.caught == 0:
-				reward += 10
+				prefs.records[result.record_key] = sim.elapsed
 		audio.say("victory")
 	prefs.coins += reward
 	journal.write()
@@ -880,6 +882,7 @@ func _on_encounter_correct(_q, word := "") -> void:
 		change("lobby")
 		return
 	var was_kind: String = sim.active_encounter.get("kind", "")
+	var encounter_name: String = sim.active_encounter.get("name", "")
 	var res: Dictionary = sim.encounter_correct()
 	if res.bonus_coins > 0:
 		prefs.coins += res.bonus_coins
@@ -895,23 +898,14 @@ func _on_encounter_correct(_q, word := "") -> void:
 			notify("You broke free from Sky Jail! Run!", 2.8)
 		elif was_kind == "checkpoint_rally":
 			notify("Rallied with all your gear! Push on!", 2.8)
-		elif res.boss_defeated == "warden":
+		elif res.boss_defeated != "":
 			prefs.tokens += 2
 			round_tokens += 2
 			journal.write()
-			notify("Deep Warden defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.0)
-			if sim.boss_rush:
-				sim.teleport(0, -3546.0)
-				sim.checkpoint = 17
-				for i in range(1, 4):
-					sim.runners[i].reset_to(track.safe_point(-3542.0 + i))
-				sim._push_zombies_back(22.0)
+			var duration := 3.0 if res.boss_defeated == "warden" else 3.5
+			notify("%s defeated! +%d coins, +2 tokens!" % [encounter_name, res.bonus_coins], duration)
+			if _scenario.after_boss(sim, res.boss_defeated):
 				align_camera()
-		elif res.boss_defeated == "dragon":
-			prefs.tokens += 2
-			round_tokens += 2
-			journal.write()
-			notify("Ender Dragon defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.5)
 		if sim.done:
 			finish()
 		else:
@@ -973,14 +967,10 @@ func action(id: String):
 		ui_sound = "toggle"
 	if id != "muted":
 		audio.play_ui(ui_sound)
+	if id.begins_with("play_"):
+		launch(id.trim_prefix("play_"))
+		return
 	match id:
-		"flag","run","adventure":
-			mode = id
-			preview()
-		"play_flag","play_run","play_adventure":
-			mode = id.substr(5)
-			preview()
-			launch()
 		"craft":
 			if sim and sim.workshop and state in ["play", "stall"]:
 				encounter_banner = ""
@@ -1120,12 +1110,11 @@ func action(id: String):
 			apply_preferences()
 		"play":
 			launch()
-		"boss_battle":
-			mode = "run"
-			exploring = false
-			pending_boss_rush = true
-			preview()
-			launch()
+		Scenario.BOSS_BATTLE:
+			launch(id)
+		"replay":
+			if state == "finish":
+				launch(_scenario.id, _scenario.free_roam)
 		"edit_name":
 			editing_name = true
 			name_input = prefs.player_name
@@ -1691,8 +1680,8 @@ func follow(dt: float):
 		# camera axes for steering and aiming, including at the closer zoom.
 		var approach := 0.0
 		if bosses:
-			var finish: float = -track.adventure_length
-			var gate: float = finish + track.checkpoint_spacing
+			var finish: float = track.gate_z(track.finish_gate())
+			var gate: float = track.gate_z(track.warden_gate())
 			if not sim.defeated_bosses.has("warden"):
 				approach = 1.0 - smoothstep(21.0, 47.0, absf(p.pos.z - gate))
 			if not sim.defeated_bosses.has("dragon"):

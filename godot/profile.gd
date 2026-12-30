@@ -115,7 +115,7 @@ func _restore(stored: Variant) -> bool:
 		for key in stored.records:
 			# Earlier builds saved Boss Battle, which starts at Gate 15, as a race
 			# time. No one can run 3.6 km in a minute, so let a real race replace it.
-			if _number(stored.records[key]) and not (float(stored.records[key]) < 60.0 and not str(key).begins_with("adv_")):
+			if _number(stored.records[key]) and not (str(key).is_valid_int() and float(stored.records[key]) < 60.0):
 				data.records[key] = float(stored.records[key])
 	if stored.get("discoveries") is Dictionary:
 		for key in stored.discoveries:

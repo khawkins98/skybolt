@@ -957,15 +957,11 @@ func _lift_above_blocks(pos: Vector3) -> Vector3:
 	return pos
 
 func _near_encounter_gate(z: float) -> bool:
-	if mode == "adventure":
-		return absf(z - (-1600.0)) < 22.0 or absf(z - (-1800.0)) < 22.0
-	for gate in Track.BARRIER_GATES:
-		if absf(z - (-float(gate) * track.checkpoint_spacing)) < 22.0:
-			return true
-	for gate in Track.BOSS_GATES:
-		if absf(z - (-float(gate) * track.checkpoint_spacing)) < 22.0:
-			return true
-	return false
+	if mode == "run":
+		for gate in Track.BARRIER_GATES:
+			if absf(z - track.gate_z(gate)) < 22.0:
+				return true
+	return absf(z - track.gate_z(track.warden_gate())) < 22.0 or absf(z - track.gate_z(track.finish_gate())) < 22.0
 
 func _spawn_flank_zombie(a: Runner) -> void:
 	_place_flank_zombie(a)
@@ -1042,7 +1038,7 @@ func blast_zombies(origin: Vector3, radius: float) -> int:
 		blasted += 1
 	return blasted
 
-func _push_zombies_back(distance: float) -> void:
+func push_zombies_back(distance: float) -> void:
 	var course_len := track.course_length()
 	for zombie in runners:
 		if not zombie.zombie:
@@ -2429,18 +2425,11 @@ func _zombie_pace(a: Runner) -> float:
 	return base + (a.id - 5.5) * 0.25
 
 func _next_locked_gate_z() -> float:
-	var nearest := -track.course_length()
-	if mode == "adventure":
-		if not defeated_bosses.has("warden"):
-			nearest = maxf(nearest, -1600.0)
-		return nearest
-	for gate in Track.BARRIER_GATES:
-		if not unlocked_gates.has(gate):
-			nearest = maxf(nearest, -float(gate) * track.checkpoint_spacing)
-	if not defeated_bosses.has("warden"):
-		nearest = maxf(nearest, -3000.0)
-	if not defeated_bosses.has("dragon"):
-		nearest = maxf(nearest, -track.race_length)
+	var nearest := track.gate_z(track.finish_gate() if defeated_bosses.has("warden") else track.warden_gate())
+	if mode == "run":
+		for gate in Track.BARRIER_GATES:
+			if not unlocked_gates.has(gate):
+				nearest = maxf(nearest, track.gate_z(gate))
 	return nearest
 
 func _avoid_obstacles(a: Runner, desired_x: float, ignore_low: bool = false) -> float:
@@ -2792,7 +2781,7 @@ func encounter_correct() -> Dictionary:
 			for i in range(1, mini(squad, runners.size())):
 				runners[i].reset_to(track.safe_point(rally_z - 2.0 - float(i)))
 			blast_zombies(player.pos, 32.0)
-			_push_zombies_back(24.0)
+			push_zombies_back(24.0)
 	active_encounter = {}
 	return res
 
@@ -2837,7 +2826,7 @@ func _race() -> void:
 			last_adv_checkpoint_z = step_z
 	if mode == "run":
 		for gate in Track.BARRIER_GATES:
-			var barrier_z := -float(gate) * track.checkpoint_spacing
+			var barrier_z := track.gate_z(gate)
 			if not unlocked_gates.has(gate) and player.pos.z <= barrier_z + 5.0 and player.pos.z >= barrier_z - 12.0:
 				player.pos.z = barrier_z + 5.0
 				player.velocity.y = 0.0
@@ -2847,56 +2836,55 @@ func _race() -> void:
 					active_encounter = {"kind": "barrier", "gate": gate, "boss": "", "name": "Gate %d Barrier" % gate, "hp": 1, "max_hp": 1}
 					cue.emit("barrier", "Gate %d locked! Solve a puzzle to break through!" % gate, player)
 				return
-		if not defeated_bosses.has("warden") and player.pos.z <= -3000.0 + 10.0 and player.pos.z >= -3000.0 - 15.0:
-			player.pos.z = -2990.0
-			player.velocity.y = 0.0
-			blast_zombies(player.pos, 26.0)
-			if active_encounter.is_empty():
-				_revive_all_mates()
-				active_encounter = {"kind": "boss", "gate": 15, "boss": "warden", "name": "Deep Warden", "hp": 3, "max_hp": 3}
-				cue.emit("boss", "Deep Warden blocks Gate 15! Solve 3 puzzles to defeat it!", player)
-			return
-		if not defeated_bosses.has("dragon") and player.pos.z <= -track.race_length + 12.0:
-			player.pos.z = -track.race_length + 12.0
-			player.velocity.y = 0.0
-			blast_zombies(player.pos, 26.0)
-			if active_encounter.is_empty():
-				_revive_all_mates()
-				active_encounter = {"kind": "boss", "gate": 18, "boss": "dragon", "name": "Ender Dragon", "hp": 4, "max_hp": 4}
-				cue.emit("boss", "Ender Dragon guards the finish! Solve 4 puzzles to win!", player)
-			return
-	elif mode == "adventure":
-		# Enter an encounter at the actual gate. An expedition through the
-		# woods can pass alongside either boss and return from the far side.
-		var at_gate := absf(player.pos.x) <= 12.0
-		if at_gate and not defeated_bosses.has("warden") and player.pos.z <= -1590.0 and player.pos.z >= -1615.0:
-			player.pos.z = -1590.0 if player.pos.z >= -1600.0 else -1615.0
-			player.velocity.y = 0.0
-			blast_zombies(player.pos, 26.0)
-			if active_encounter.is_empty():
-				active_encounter = {"kind": "boss", "gate": 8, "boss": "warden", "name": "Deep Warden", "hp": 3, "max_hp": 3}
-				cue.emit("boss", "Deep Warden guards the End Gate! Solve 3 puzzles to defeat it!", player)
-			return
-		if at_gate and defeated_bosses.has("warden") and not defeated_bosses.has("dragon") and player.pos.z <= -1788.0:
-			player.pos.z = -1788.0
-			player.velocity.y = 0.0
-			blast_zombies(player.pos, 26.0)
-			if active_encounter.is_empty():
-				active_encounter = {"kind": "boss", "gate": 9, "boss": "dragon", "name": "Ender Dragon", "hp": 4, "max_hp": 4}
-				cue.emit("boss", "Ender Dragon guards the finish! Solve 4 puzzles to win!", player)
-			return
+	if spec.has_bosses and _stop_at_boss_gate():
+		return
 	if player.pos.z <= -course_len and player.away_from_ground <= 0:
-		if mode == "adventure" and (not defeated_bosses.has("dragon") or absf(player.pos.x) > 12.0):
+		if mode == "adventure" and (not defeated_bosses.has("dragon") or absf(player.pos.x) > Track.BOSS_HALF_WIDTH):
 			return
 		done = true
 		return
 	var gate := floori(-player.pos.z/track.checkpoint_spacing)
 	if mode == "adventure":
-		gate = mini(gate, 8 if defeated_bosses.has("warden") else 7)
+		var limit := track.warden_gate() - (0 if defeated_bosses.has("warden") else 1)
+		gate = mini(gate, limit)
 	if gate > checkpoint and player.away_from_ground <= 0:
 		checkpoint = gate
-		var news := "Gate %d of %d!" % [gate, int(course_len / track.checkpoint_spacing) - 1]
+		var news := "Gate %d of %d!" % [gate, track.finish_gate() - 1]
 		if race != null and not boss_rush:
 			news += " You're %s!" % Race.PLACES[race.place(self) - 1]
 			_revive_all_mates()
 		cue.emit("checkpoint", news, player)
+
+# Adventure allows walking around the gate and approaching from behind.
+# In the race, every lane stops at the front and the whole squad rejoins.
+func _stop_at_boss_gate() -> bool:
+	var adventure := mode == "adventure"
+	if adventure and absf(player.pos.x) > Track.BOSS_HALF_WIDTH:
+		return false
+	var gate := track.warden_gate()
+	var centre := track.gate_z(gate)
+	var front := centre + Track.WARDEN_FRONT
+	var back := centre - Track.WARDEN_BACK
+	var warden := player.pos.z <= front and player.pos.z >= back and not defeated_bosses.has("warden")
+	if warden:
+		player.pos.z = back if adventure and player.pos.z < centre else front
+	else:
+		gate = track.finish_gate()
+		var stop := track.gate_z(gate) + Track.DRAGON_FRONT
+		if player.pos.z > stop or defeated_bosses.has("dragon") or (adventure and not defeated_bosses.has("warden")):
+			return false
+		player.pos.z = stop
+	player.velocity.y = 0.0
+	blast_zombies(player.pos, 26.0)
+	if not active_encounter.is_empty():
+		return true
+	if not adventure:
+		_revive_all_mates()
+	if warden:
+		active_encounter = {"kind": "boss", "gate": gate, "boss": "warden", "name": "Deep Warden", "hp": 3, "max_hp": 3}
+		var action := "guards the End Gate" if adventure else "blocks Gate %d" % gate
+		cue.emit("boss", "Deep Warden %s! Solve 3 puzzles to defeat it!" % action, player)
+	else:
+		active_encounter = {"kind": "boss", "gate": gate, "boss": "dragon", "name": "Ender Dragon", "hp": 4, "max_hp": 4}
+		cue.emit("boss", "Ender Dragon guards the finish! Solve 4 puzzles to win!", player)
+	return true
