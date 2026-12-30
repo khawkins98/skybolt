@@ -138,8 +138,16 @@ func finish(m) -> int:
 
 # --- Hearts ---
 
+## Racers compete in Zombie Run but fight together throughout Boss Battle.
+func _can_target(m, attacker: Runner, target: Runner) -> bool:
+	if attacker.zombie:
+		return not target.zombie
+	return target.zombie or (not m.boss_rush and target != attacker)
+
 ## One hit, whoever it came from. Returns whether it landed.
 func hurt(m, victim: Runner, source: Runner, what: String) -> bool:
+	if source != null and not _can_target(m, source, victim):
+		return false
 	if victim.knocked_out or m.shield(victim) or moment > 0.0:
 		return false
 	if victim == m.player:
@@ -238,7 +246,7 @@ func attack(m, a: Runner, aim: Vector2) -> void:
 	m.cue.emit("slash", "", a)
 
 func _can_hit(m, a: Runner, z: Runner, reach: float, forward: Vector2) -> bool:
-	if z == a or z.flung > 0.0 or z.knocked_out or absf(a.pos.y - z.pos.y) > 2.8:
+	if not _can_target(m, a, z) or z.flung > 0.0 or z.knocked_out or absf(a.pos.y - z.pos.y) > 2.8:
 		return false
 	if not z.zombie and m.shield(z):
 		return false
@@ -252,7 +260,7 @@ func _throw_fire(m, a: Runner, forward: Vector2) -> void:
 	var mark: Runner = null
 	var best := INF
 	for z: Runner in m.runners:
-		if z == a or z.flung > 0.0 or z.knocked_out or z.pos.y < -40.0 or (not z.zombie and m.shield(z)):
+		if not _can_target(m, a, z) or z.flung > 0.0 or z.knocked_out or z.pos.y < -40.0 or (not z.zombie and m.shield(z)):
 			continue
 		var offset := z.flat() - a.flat()
 		var miss := absf(forward.angle_to(offset))
@@ -288,7 +296,7 @@ func _update_fireballs(m, dt: float) -> void:
 			if not m.smashed_blocks.has(b.get("id", -1)) and point.y < b.y + b.h and absf(point.x - b.x) < b.w * 0.5 and absf(point.z - b.z) < b.d * 0.5:
 				gone = true
 		for z: Runner in m.runners:
-			if gone or z == owner or z.zombie == owner.zombie and owner.zombie or z.flung > 0.0 or z.knocked_out:
+			if gone or not _can_target(m, owner, z) or z.flung > 0.0 or z.knocked_out:
 				continue
 			var reach := 2.4 if z.giant else 1.25
 			var middle := z.pos.y + (2.4 if z.giant else 1.0)
@@ -393,7 +401,7 @@ func _rival_foe(m, a: Runner) -> Runner:
 	var best := 10.0
 	var foe: Runner = null
 	for z: Runner in m.runners:
-		if z == a or z.giant or z.knocked_out or z.flung > 0.0 or z.pos.y < -40.0 or absf(z.pos.y - a.pos.y) > 1.9:
+		if not _can_target(m, a, z) or z.giant or z.knocked_out or z.flung > 0.0 or z.pos.y < -40.0 or absf(z.pos.y - a.pos.y) > 1.9:
 			continue
 		var gap := a.flat().distance_to(z.flat())
 		if z.zombie:

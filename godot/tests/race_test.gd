@@ -317,8 +317,30 @@ func _fortresses() -> void:
 	check(Track.new("adventure", 7).fortresses.is_empty() and Track.new("flag", 7).fortresses.is_empty(), "Only Zombie Run has the floating fortresses")
 
 func _boss_battle(t: Track) -> void:
-	# In a boss fight the racers are a team again.
-	var m := Match.new(t, true)
+	# The runners are already teammates on the way to the boss.
+	var m := _match_at(t, -2954.0)
+	m.boss_rush = true
+	var pip := m.runners[1]
+	pip.reset_to(m.player.pos + Vector3(0, 0, -2))
+	pip.strike_cd = 0.0
+	var purse := m.coins
+	check(m.race._rival_foe(m, pip) == null, "Pip leaves the player alone in Boss Battle")
+	m.player.armor_plates = 3
+	check(not m.race.hurt(m, m.player, pip, pip.name) and m.player.armor_plates == 3, "Friendly hits cannot use up the player's armor")
+	m.race.attack(m, m.player, NORTH)
+	check(pip.hp == 3 and m.coins == purse and m.tags == 0, "Swinging at Pip costs no hearts and earns no rewards")
+	var monster := m.runners[4]
+	monster.reset_to(pip.pos + Vector3(0, 0, -2))
+	check(m.race._rival_foe(m, pip) == monster, "Pip still attacks nearby monsters")
+	check(m.race.hurt(m, m.player, monster, monster.name) and m.player.armor_plates == 2, "Monsters can still hit the player")
+	monster.reset_to(m.player.pos + Vector3(2, 0, -8))
+	m.player.rod = 1
+	m.race.attack(m, m.player, NORTH)
+	for i in 16:
+		m.race._update_fireballs(m, STEP)
+	check(pip.hp == 3 and monster.flung > 0.0, "A rod shot passes through Pip to hit the monster")
+
+	m = Match.new(t, true)
 	m.boss_rush = true
 	m.teleport(0.0, -2995.0)
 	m.tick(STEP, IDLE, false, false)
