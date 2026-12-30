@@ -47,6 +47,9 @@ func _islands(layout: int, centre: float) -> void:
 
 func _race(layout: int, profile: Array, first_x: float, first_y: float) -> void:
 	var track := Track.new("run", layout)
+	for zone in track.zones:
+		var era := 2 if zone.kind == "end" else (1 if zone.kind == "nether" else 0)
+		_check(track.giant_era(zone.z) == era, "Race enemies and scenery agree in " + zone.name)
 	for i in RACE_Z.size():
 		_height(track, 0, RACE_Z[i], profile[i])
 	_height(track, first_x, -14, first_y)

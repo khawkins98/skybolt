@@ -68,21 +68,21 @@ func _boss_gates(track: Track) -> void:
 			sim.unlocked_gates[gate] = true
 	check(sim._next_locked_gate_z() == warden_z and sim._near_encounter_gate(warden_z), "Warden gate in " + track.mode)
 	sim.player.pos = track.ground(0, warden_z + 10.1)
-	sim._race()
+	sim.course_events.advance(sim)
 	check(sim.active_encounter.is_empty(), "Warden stays idle until the approach in " + track.mode)
 	if adventure:
 		sim.player.pos = track.ground(12.1, warden_z)
-		sim._race()
+		sim.course_events.advance(sim)
 		check(sim.active_encounter.is_empty(), "Walk around the Warden through the woods")
 	sim.player.pos = track.ground(0, warden_z - 10.0)
-	sim._race()
+	sim.course_events.advance(sim)
 	check(sim.active_encounter.get("gate") == (8 if adventure else 15) and sim.player.pos.z == (-1615.0 if adventure else -2990.0),
 			"Approaching from behind stops on the right side in " + track.mode)
 	for hit in 3:
 		sim.encounter_correct()
 	check(sim._next_locked_gate_z() == finish_z and sim._near_encounter_gate(finish_z), "Dragon gate in " + track.mode)
 	sim.player.pos = track.ground(0, finish_z + 12.0)
-	sim._race()
+	sim.course_events.advance(sim)
 	check(sim.active_encounter.get("gate") == (9 if adventure else 18) and sim.active_encounter.get("boss") == "dragon",
 			"The last gate starts the Dragon fight in " + track.mode)
 

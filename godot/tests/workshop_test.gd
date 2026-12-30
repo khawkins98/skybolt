@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Match = preload("res://match.gd")
+const AdventureMobs = preload("res://adventure_mobs.gd")
 const Track = preload("res://track.gd")
 const STEP := 1.0 / 60.0
 var checks := 0
@@ -141,11 +142,11 @@ func _trunk_cover(t: Track) -> void:
 	check(tree.get("kind") == "tree" and m._can_enter(mob, mob.pos.x, mob.pos.z), "Reach both sides of the thin tree")
 	if tree.is_empty():
 		return
-	m._duel(mob, STEP)
+	AdventureMobs._duel(m, mob, STEP)
 	check(mob.windup == 0.0, "The zombie cannot start a blow through a tree")
 	mob.windup = STEP
 	mob.windup_at = m.player.id
-	m._duel(mob, STEP)
+	AdventureMobs._duel(m, mob, STEP)
 	check(m.player.hp == m.player.max_hp, "Duck behind a tree during the wind-up to block a blow")
 	var hp := mob.hp
 	m.shoot(Vector2.LEFT)
@@ -157,7 +158,7 @@ func _trunk_cover(t: Track) -> void:
 	m._update_shots(STEP)
 	check(m.smashed_blocks.has(tree.id) and m.shots.is_empty(), "An embedded arrow disappears with its tree")
 	mob.advance_timers(0.5)
-	m._duel(mob, STEP)
+	AdventureMobs._duel(m, mob, STEP)
 	check(mob.windup > 0.0, "Clearing the trunk lets the zombie start attacking")
 
 func _upgrades(t: Track) -> void:

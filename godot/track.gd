@@ -102,90 +102,69 @@ func _init(game_mode: String = "flag", layout: int = 0) -> void:
 	mode = game_mode
 	variant = layout
 	_rng.seed = layout
-	_zones()
 	match mode:
 		"flag":
+			_flag_zones()
 			_build_islands()
 		"run":
+			_race_zones()
 			_build_race()
 		"adventure":
+			_adventure_zones()
 			_build_adventure()
 		_:
 			push_error("Unknown Skybolt mode: " + mode)
 
-func _start_z() -> float:
-	match mode:
-		"flag":
-			return base_z
-		"run", "adventure":
-			return 0.0
-		_:
-			push_error("Unknown Skybolt mode: " + mode)
-			return base_z
+func _flag_zones() -> void:
+	var bag := OVERWORLD_THEMES.duplicate()
+	bag.erase("castle")
+	# Keep both draws in order so shared world numbers reproduce the same islands.
+	bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0, 2)])
+	var count: int = Mode.of(mode).districts
+	for i in range(count):
+		var kind := "castle"
+		if i > 0 and i < count - 1:
+			kind = bag.pop_at(_rng.randi_range(0, bag.size() - 1))
+		var visit := 1 if i == count - 1 else 0
+		var z := float(1 - i) * FLAG_SPACING
+		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
 
-func _zones() -> void:
+func _race_zones() -> void:
 	var bag: Array = []
 	var visits := {}
 	var count: int = Mode.of(mode).districts
-	var start_z := _start_z()
-	if mode == "adventure":
-		var ow_bag := OVERWORLD_THEMES.duplicate()
-		ow_bag.erase("village")
-		for i in Mode.ADVENTURE_ZONES.size():
-			var plan: Dictionary = Mode.ADVENTURE_ZONES[i]
-			var kind: String = plan.kind
-			var label: String = plan.get("name", "")
-			if kind == "overworld":
-				kind = ow_bag.pop_at(_rng.randi_range(0, ow_bag.size() - 1))
-				label = THEMES[kind][0]
-			var zone := {"name": label, "kind": kind, "z": start_z - (i + 0.5) * checkpoint_spacing}
-			if i in CAMP_ZONES:
-				zone.camp = CAMP_ZONES.find(i)
-			zones.append(zone)
-		return
-	if mode == "run":
-		for i in range(count):
-			var z := start_z - 100.0 - i * checkpoint_spacing
-			var kind: String
-			if i < 9:
-				if bag.is_empty():
-					bag = OVERWORLD_THEMES.duplicate()
-				var choice := _rng.randi_range(0, bag.size() - 1)
-				if not zones.is_empty() and zones.back().kind == bag[choice]:
-					choice = (choice + 1) % bag.size()
-				kind = bag.pop_at(choice)
-			elif i < 14:
-				kind = "nether"
-			else:
-				kind = "end"
-			var visit := int(visits.get(kind, 0))
-			visits[kind] = visit + 1
-			zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
-		return
 	for i in range(count):
-		var z := float(1 - i) * FLAG_SPACING if mode == "flag" else (start_z - 100.0 - i * checkpoint_spacing)
+		var z := -100.0 - i * checkpoint_spacing
 		var kind: String
-		if mode == "flag" and (i == 0 or i == count - 1):
-			kind = "castle"
-		else:
+		if i < 9:
 			if bag.is_empty():
 				bag = OVERWORLD_THEMES.duplicate()
-				match mode:
-					"flag":
-						bag.erase("castle")
-						# Keep every core destination. Two additional biomes vary by seed.
-						bag.erase(["forest", "snow", "crystal"][_rng.randi_range(0,2)])
-					"run":
-						pass
-					_:
-						push_error("Unknown Skybolt mode: " + mode)
-			var choice := _rng.randi_range(0, bag.size()-1)
+			var choice := _rng.randi_range(0, bag.size() - 1)
 			if not zones.is_empty() and zones.back().kind == bag[choice]:
-				choice = (choice+1) % bag.size()
+				choice = (choice + 1) % bag.size()
 			kind = bag.pop_at(choice)
+		elif i < 14:
+			kind = "nether"
+		else:
+			kind = "end"
 		var visit := int(visits.get(kind, 0))
 		visits[kind] = visit + 1
 		zones.append({"name": THEMES[kind][visit], "kind": kind, "z": z})
+
+func _adventure_zones() -> void:
+	var ow_bag := OVERWORLD_THEMES.duplicate()
+	ow_bag.erase("village")
+	for i in Mode.ADVENTURE_ZONES.size():
+		var plan: Dictionary = Mode.ADVENTURE_ZONES[i]
+		var kind: String = plan.kind
+		var label: String = plan.get("name", "")
+		if kind == "overworld":
+			kind = ow_bag.pop_at(_rng.randi_range(0, ow_bag.size() - 1))
+			label = THEMES[kind][0]
+		var zone := {"name": label, "kind": kind, "z": -(i + 0.5) * checkpoint_spacing}
+		if i in CAMP_ZONES:
+			zone.camp = CAMP_ZONES.find(i)
+		zones.append(zone)
 
 func zone_index(z: float) -> int:
 	return _terrain.zone_index(z)
