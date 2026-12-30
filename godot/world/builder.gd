@@ -33,7 +33,17 @@ var zone: Node3D
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 
-var _batches: Dictionary = {}
+class Batch:
+	var root: Node3D
+	var transforms: Array[Transform3D] = []
+	var colors := PackedColorArray()
+	var custom := PackedColorArray()
+
+	func _init(parent: Node3D) -> void:
+		root = parent
+
+var _batches: Dictionary[Vector3i, Batch] = {}
+var _colors: Dictionary[int, Color] = {}
 var _layers: Array = []
 var _materials: Dictionary = {}
 var _spin: Array[Node3D] = []
@@ -51,6 +61,7 @@ var _frame_stack: Array[Transform3D] = []
 func configure(layers: Array, spin: Array[Node3D], hover: Array[Node3D], water: Array[Node3D],
 		ceilings: Array[Dictionary], breakable_nodes: Dictionary, smashed_ids: Dictionary) -> void:
 	_layers = layers
+	_colors.clear()
 	_spin = spin
 	_hover = hover
 	_water = water
@@ -186,18 +197,27 @@ func _push_instance(z: float, layer: int, tr: Transform3D, rgb: int, custom: Col
 	if _framed:
 		tr = _frame * tr
 		z = tr.origin.z
-	var segment: int = floori((z + 32.0) / 64.0) if root == zone else 0
+	var segment := 0
+	if root == zone:
+		if mode == "adventure":
+			# Leaves share the solid material and shadows, so they share its batches.
+			# Finer cells suit the wide valley's dense forest and buildings.
+			if layer == Layer.LEAVES:
+				layer = Layer.SOLID
+			var width := 46.0 if layer == Layer.SOLID else 64.0
+			segment = floori(z / width + 0.5) * 16 + floori(tr.origin.x / width + 0.5)
+		else:
+			segment = floori((z + 32.0) / 64.0)
 	var key := Vector3i(segment, layer, root.get_instance_id())
-	var batch: Dictionary
-	if _batches.has(key):
-		batch = _batches[key]
-	else:
-		batch = {"root": root, "transforms": [] as Array[Transform3D], "colors": PackedColorArray(), "custom": PackedColorArray()}
-		_batches[key] = batch
+	if not _batches.has(key):
+		_batches[key] = Batch.new(root)
+	if not _colors.has(rgb):
+		# The Compatibility renderer lights in sRGB space, so voxel pigments stay as authored.
+		# The arcade style was balanced around darkened pigments and keeps them.
+		_colors[rgb] = color(rgb) if bool(_layers[layer].custom) else color(rgb).srgb_to_linear()
+	var batch := _batches[key]
 	batch.transforms.append(tr)
-	# The Compatibility renderer lights in sRGB space, so voxel pigments stay as authored.
-	# The arcade style was balanced around darkened pigments and keeps them.
-	batch.colors.append(color(rgb) if bool(_layers[layer].custom) else color(rgb).srgb_to_linear())
+	batch.colors.append(_colors[rgb])
 	batch.custom.append(custom)
 
 func shade(x: float, y: float, z: float, w: float, d: float, slope: float = 0.0) -> void:
@@ -256,33 +276,31 @@ func end_breakable() -> void:
 func add_ceiling(min_x: float, max_x: float, min_z: float, max_z: float, y: float, relative: bool = false) -> void:
 	_ceilings.append({"origin": origin, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "y": y, "relative": relative})
 
-func flush() -> void:
-	while flush_next():
-		pass
+func queue_uploads(work: Array[Callable]) -> void:
+	# World pops jobs from the back, so preserve the original draw order.
+	var keys := _batches.keys()
+	keys.reverse()
+	for key in keys:
+		work.append(_upload.bind(key.y, _batches[key]))
+	_batches.clear()
 
-## Uploads one batch, so streamed zones can spread the work over several frames.
-func flush_next() -> bool:
-	if _batches.is_empty():
-		return false
-	var key: Vector3i = _batches.keys()[0]
-	var b: Dictionary = _batches[key]
-	_batches.erase(key)
-	var spec: Dictionary = _layers[key.y]
+func _upload(layer: int, b: Batch) -> void:
+	# A wall can be broken between generating its geometry and uploading it.
+	if not is_instance_valid(b.root) or b.root.is_queued_for_deletion():
+		return
+	var spec: Dictionary = _layers[layer]
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
 	mesh.use_colors = true
 	mesh.use_custom_data = bool(spec.custom)
 	mesh.mesh = spec.mesh
-	var transforms: Array[Transform3D] = b.transforms
-	var colors: PackedColorArray = b.colors
-	mesh.instance_count = transforms.size()
-	for i in transforms.size():
-		mesh.set_instance_transform(i, transforms[i])
-		mesh.set_instance_color(i, colors[i])
+	mesh.instance_count = b.transforms.size()
+	for i in mesh.instance_count:
+		mesh.set_instance_transform(i, b.transforms[i])
+		mesh.set_instance_color(i, b.colors[i])
 	if mesh.use_custom_data:
-		var custom: PackedColorArray = b.custom
-		for i in custom.size():
-			mesh.set_instance_custom_data(i, custom[i])
+		for i in mesh.instance_count:
+			mesh.set_instance_custom_data(i, b.custom[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mesh
 	if not bool(spec.shadow):
@@ -290,7 +308,6 @@ func flush_next() -> bool:
 	node.visibility_range_end = float(spec.reach)
 	node.extra_cull_margin = float(spec.get("margin", 0.0))
 	b.root.add_child(node)
-	return not _batches.is_empty()
 
 func clear_batches() -> void:
 	_batches.clear()

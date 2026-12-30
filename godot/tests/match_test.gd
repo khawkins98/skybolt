@@ -34,6 +34,9 @@ func _init() -> void:
 	_encounters_and_revives()
 	_adventure()
 	_duels(Track.new("adventure", 1248))
+	_squad_routes()
+	_pursuit_and_cover()
+	_spatial_queries()
 	_physics()
 	_support()
 	if "--full" in OS.get_cmdline_user_args():
@@ -158,14 +161,14 @@ func _scenery(t: Track) -> void:
 		check(t.has_brook(zi) == (t.mode == "adventure" and kind not in ["nether","end"]),"Brook in the wrong district")
 		if not t.has_brook(zi):
 			continue
-		var road: float = t.path_x(t.brook_z(zi,0.0))
+		var road: float = t.adventure_road_x(t.brook_z(zi,0.0))
 		for step in range(-8,9):
 			var x := road + float(step) * 0.5
 			var z: float = t.brook_z(zi,x)
 			var lift: float = t.height_at(x,z) - t.base_height_at(x,z)
 			if absf(x - road) < 3.0:
 				check(lift > 0.0 and lift <= Track.BRIDGE_HUMP + 0.001,"Road bridge misses its brook")
-		for x: float in [-8.0,8.0]:
+		for x: float in [road - 8.0,road + 8.0]:
 			var z: float = t.brook_z(zi,x)
 			check(is_equal_approx(t.height_at(x,z) - t.base_height_at(x,z),-Track.BROOK_DEPTH),"Brook is not wadeable beside the road")
 		for x in [-10,-5,0,5,10]:
@@ -308,6 +311,7 @@ func _flags() -> void:
 	ruby.safe = 0.0
 	rm.tick(STEP, IDLE, false, false)
 	check(rm.player.stun > 0.4 and "hit_player" in events and rm.player.pos.z > -98.0, "Empty-handed Rookie player on Red turf gets tagged by Ruby")
+	check(rm.player.safe - rm.player.stun >= 1.5, "Rookie has time to move after a tag")
 	# 2. Empty-handed Rookie player gets zapped & frozen by a Red Bolt Blaster hit.
 	events.clear()
 	rm.teleport(0.0, -100.0)
@@ -326,6 +330,10 @@ func _flags() -> void:
 		if rm.player.stun > 0.0:
 			break
 	check(rm.player.stun >= 1.0 and rm.player.zapped >= 1.0 and "hit_player" in events, "Empty-handed Rookie player gets zapped and frozen by Red Bolt Blaster hit")
+	rm.player.advance_timers(rm.player.stun)
+	check(rm.player.stun == 0.0 and rm.player.safe >= 1.5, "Rookie can steer and fire for at least 1.5 seconds before another zap")
+	rm.player.advance_timers(2.0)
+	check(not rm.shield(rm.player), "Rookie hit protection expires within two seconds of the zap stun ending")
 	# 3. Rookie flag carrier on Blue half gets caught and rival snatches flag without counter-tagging.
 	rm.bolts.clear()
 	rm.teleport(0.0, 140.0)
@@ -349,6 +357,10 @@ func _flags() -> void:
 	ruby.safe = 0.0
 	rm.tick(STEP, IDLE, false, false)
 	check(ruby.stun == 0.0, "Post-grab grace does not shield-bump rivals")
+	rm.player.safe = 0.0
+	rm.player.hp = rm.player.max_hp
+	rm._tackle(ruby, rm.player)
+	check(rm.player.safe - rm.player.stun >= 1.5, "Rookie has time to move after a dash tackle")
 	# 5. Live Rookie chase: Ace catches or zaps a straight-running un-dashing carrier within 5 s.
 	var cm := Match.new(Track.new("flag", 1248), true)
 	for i in range(1, 4):
@@ -393,6 +405,9 @@ func _flags() -> void:
 	dm.teleport(0.0, dm.track.flag_z - 1.0)
 	dm.tick(STEP, IDLE, false, false)
 	check(dm.flags[1].state == "home" and dm.player.held_flag == 0 and dm.coins == pre_ret_coins + 5, "Returning own Blue flag to base restores it home and awards +5 coins")
+	dm.player.safe = 0.0
+	dm._bolt_hit(carrier_red, dm.player, Vector2.DOWN)
+	check(is_equal_approx(dm.player.safe, 2.0), "Standard players keep normal bolt recovery")
 
 func _ctf_combat_and_stealth() -> void:
 	var t := Track.new("flag", 1248)
@@ -547,6 +562,8 @@ func _ctf_combat_and_stealth() -> void:
 		target_bot.safe = 0.0
 		target_bot.stun = 0.0
 		hm._bolt_hit(hm.player, target_bot, Vector2.UP)
+		if hit_i == 0:
+			check(is_equal_approx(target_bot.safe, 2.0), "Rookie bots keep normal bolt recovery")
 	check("ko_rival" in events and target_bot.hp == target_bot.max_hp and target_bot.pos.distance_to(target_bot.respawn) < 0.5 and target_bot.pos.z <= -(hm.track.flag_z + 20.0) and hm.coins == 8, "Bot KO at 0 HP respawns at Red castle behind flag and awards +4 KO bonus")
 	# Home castle restores full HP.
 	hm.player.hp = 1
@@ -911,8 +928,166 @@ func _encounters_and_revives() -> void:
 		sm.tick(STEP, IDLE, false, false)
 	check(absf(sg.pos.x) > 12.5, "Giant pursuer steers toward floating sky-block to chase Lucian")
 
+# Straight steering used to pin both actors against these existing obstacles.
+func _squad_routes() -> void:
+	var t := Track.new("adventure", 1248)
+	var m := Match.new(t, true)
+	var pip := m.runners[1]
+	var mob := m.runners[4]
+	m.player.reset_to(t.ground(-15.3, -30.5))
+	pip.reset_to(t.ground(-19.5, -21.5))
+	var went_around := false
+	for i in 150:
+		m.elapsed += STEP
+		m._adventure_bot(pip, STEP)
+		if absf(pip.pos.x + 19.5) > 3.1:
+			went_around = true
+	check(went_around and pip.pos.z < -29.0 and pip.spawn_fade == 0.0, "Pip walks around the Oakhearth cottage without a warp")
+	for i in range(1, 4):
+		m.runners[i].knocked_out = true
+	m.player.reset_to(t.ground(-7.5, -249.0))
+	mob.reset_to(t.ground(-7.5, -239.0))
+	for i in 180:
+		m.elapsed += STEP
+		m._adventure_bot(mob, STEP)
+		if mob.pos.z < -246.0:
+			break
+	check(mob.pos.z < -246.0, "A sentry can walk around the ruin hiding its target")
+	mob.reset_to(mob.spawn)
+	check(mob.route.is_empty() and mob.pursuit_id == -1, "Respawn discards a stale chase")
+
+func _pursuit_and_cover() -> void:
+	for mode in ["adventure", "run"]:
+		var t := Track.new(mode, 1248)
+		var m := Match.new(t, true)
+		var mate := m.runners[1]
+		var mob := m.runners[4]
+		m.player.reset_to(t.ground(0.0, -250.0))
+		mate.reset_to(t.ground(4.0, -250.0))
+		mob.reset_to(t.ground(1.9, -250.0))
+		check(m._pursuit_target(mob) == m.player, mode + " first follows the closest unshielded runner")
+		mob.pos.x = 2.1
+		check(m._pursuit_target(mob) == m.player, mode + " avoids switching targets at every tiny crossing")
+		m.player.hp = 1
+		check(m._pursuit_target(mob) == mate, mode + " nearby teammate draws pressure off a Rookie on their last heart")
+		m.player.hp = m.player.max_hp
+		mob.pursuit_id = m.player.id
+		m.player.safe = 1.0
+		check(m._pursuit_target(mob) == mate, mode + " immediately releases a shielded target")
+		mate.knocked_out = true
+		check(m._pursuit_target(mob) == null, mode + " releases jailed runners")
+	var track := Track.new("adventure", 1248)
+	var sim := Match.new(track, true)
+	var pip := sim.runners[1]
+	var guard := sim.runners[4]
+	var creeper := sim.runners[6]
+	for i in range(4, sim.runners.size()):
+		sim.runners[i].reset_to(track.ground(0.0, -410.0))
+	sim.player.reset_to(track.ground(0.0, -250.0))
+	pip.reset_to(track.ground(0.0, -248.0))
+	guard.reset_to(track.ground(2.0, -248.0))
+	creeper.reset_to(track.ground(-2.8, -248.0))
+	creeper.creeper_fuse = 0.2
+	sim._adventure_bot(pip, STEP)
+	check(guard.hp == guard.max_hp and creeper.creeper_fuse == 0.0, "A helper interrupts the primed creeper first")
+	# The divider at x = -18.6 blocks a blast even though both actors are within fuse range.
+	creeper.reset_to(track.ground(-20.5, -290.0))
+	sim.player.reset_to(track.ground(-16.5, -290.0))
+	sim._adventure_bot(creeper, STEP)
+	check(creeper.creeper_fuse == 0.0, "Creepers cannot start a fuse through the Treasure Wing wall")
+	creeper.creeper_fuse = 0.1
+	sim._adventure_bot(creeper, STEP)
+	check(creeper.creeper_fuse == 0.0, "Reaching cover cancels an active fuse")
+	# Place two opponents in range. The closer one on the left poses less
+	# of a threat than the one about to tag the player in the right lane.
+	var race := Match.new(Track.new("run", 1248), true)
+	race.runners.resize(6)
+	race.player.reset_to(race.track.ground(8, -34))
+	var escort := race.runners[1]
+	escort.reset_to(race.track.ground(0, -30))
+	escort.sword = 8.0
+	race.runners[4].reset_to(race.track.ground(-4, -31))
+	race.runners[5].reset_to(race.player.pos)
+	race._race_bot(escort, STEP)
+	check(escort.velocity.x > 0.0 and escort.velocity.y < 0.0, "Sword escort intercepts a threat to the player while racing forward")
+
+func _adventure_combat(t: Track) -> void:
+	var m := Match.new(t, true)
+	var lead := m.runners[1]
+	var mob := m.runners[4]
+	var guard := m.giant_zombie()
+	# A teammate crossing an Oil Flask must not spend the player's pickup.
+	var flask: Dictionary
+	for item in m.items:
+		if item.kind == "oil_flask":
+			flask = item
+			break
+	lead.reset_to(flask.pos)
+	m._collect_items()
+	check(not flask.taken, "Adventure teammates leave the player's oil on the road")
+	m.player.reset_to(flask.pos)
+	m._collect_items()
+	check(flask.taken and m.player.oil_charges == 4, "Player can still collect the two oil charges")
+
+	mob.reset_to(m.player.pos + Vector3.RIGHT * 6.0)
+	check(m.sword_can_hit(m.player, mob, Vector2.RIGHT) and not m.sword_can_hit(m.player, mob, Vector2.LEFT), "Sword preview changes with aim")
+	mob.reset_to(m.player.pos + Vector3.RIGHT * 6.5)
+	check(not m.sword_can_hit(m.player, mob, Vector2.RIGHT), "Sword preview respects first tier reach")
+	m.player.sword_tier = 2
+	check(m.sword_can_hit(m.player, mob, Vector2.RIGHT), "Upgraded sword preview reaches farther")
+	m.player.sword_tier = 1
+
+	# Isolate one fight from the rest of the area's patrol.
+	m.player.pickaxe_tier = 0  # Gold checks should exclude incidental mining.
+	m.player.reset_to(t.ground(0.0, -248.0))
+	for i in range(4, m.runners.size()):
+		m.runners[i].reset_to(t.ground(0.0, -420.0 - i * 2.0))
+	lead.reset_to(m.player.pos + Vector3(3.0, 0.0, 1.0))
+	mob.reset_to(m.player.pos + Vector3(3.0, 0.0, -2.0))
+	var gold_before := m.run_gold
+	m.tick(STEP, IDLE, false, false)
+	check(lead.swing_kind == "sword" and mob.hp == 1 and mob.flung == 0.0, "One teammate strike takes one HP, without a second automatic launch")
+	check(m.run_gold == gold_before and m.tags == 0, "Partial ally hits award no KO bonus")
+	check(m.runners[2].flat().distance_to(m.player.flat()) < 6.0, "A distant standing teammate regroups after a warp")
+	m.tick(STEP, IDLE, false, false, true, false, Vector2.RIGHT)
+	check(mob.hp == 0 and mob.flung > 0.0 and m.run_gold == gold_before + 3 and m.tags == 1, "The player can finish an assisted KO for a single team reward")
+	m._push_zombies_back(24.0)
+	check(mob.hp == mob.max_hp and mob.flung <= 0.0, "Rallying during a launch cannot revive a defeated enemy with zero HP")
+
+	m.player.reset_to(t.ground(0.0, -345.0))
+	mob.reset_to(m.player.pos + Vector3.FORWARD)
+	mob.hp = 2
+	mob.stun = 0.0
+	m.tick(STEP, IDLE, false, false, true, false, NORTH)
+	check(mob.stun > 0.0 and m.player.hp == 3, "A successful close-range strike stops contact damage on the same tick")
+
+	m.player.reset_to(t.ground(0.0, -1753.0))
+	guard.reset_to(m.player.pos + Vector3.FORWARD * 2.0)
+	guard.hp = 1
+	m.tick(STEP, IDLE, false, false, true, false, NORTH)
+	check(guard.flung > 10.0 and m.player.hp == 3, "Defeated giant is thrown clear near the finish")
+	check(m.run_gold == gold_before + 23 and m.tags == 2, "Giant defeat adds 20 gold exactly once")
+	m.player.safe = 60.0
+	for i in ceili(Match.GIANT_REST / STEP) + 2:
+		m.tick(STEP, IDLE, false, false)
+	check(guard.hp == guard.max_hp and guard.flung <= 0.0 and guard.flat().distance_to(m.player.flat()) >= 28.0, "Rested giant returns outside striking distance near the finish")
+
+func _chest_rewards(track: Track) -> void:
+	var m := Match.new(track, true)
+	m.player.oil_charges = 5
+	for index in 2:
+		var chest := m.chests[index]
+		chest.loot = "heart" if index == 0 else "oil"
+		m.player.reset_to(chest.pos)
+		var gold := m.run_gold
+		m._collect_chests()
+		m._collect_chests()
+		check(m.run_gold == gold + int(chest.gold) + 5, "A full %s chest pays extra Gold exactly once" % chest.loot)
+
 func _adventure() -> void:
 	var t := Track.new("adventure", 1248)
+	_adventure_combat(t)
+	_chest_rewards(t)
 	var m := Match.new(t, true)
 	m.cue.connect(_on_cue)
 	events.clear()
@@ -972,6 +1147,9 @@ func _adventure() -> void:
 	m.tick(STEP, NORTH, false, false, true)
 	check(m.smashed_blocks.has(int(cw.id)) and m.run_gold >= cw_gold + 6, "Persistent pickaxe smashes cracked wall for +6 Run Gold")
 	check(m._can_enter(m.player, float(cw.x), float(cw.z)), "Smashed cracked wall opens passage")
+	check(m.player.swing_kind == "pickaxe" and m.player.held_kind() == "pickaxe", "Breaking a wall shows the pickaxe even with a sword equipped")
+	m.player.advance_timers(m.player.swing)
+	check(m.player.held_kind() == "sword", "Finishing a pickaxe strike restores the sword")
 	var ch: Dictionary = m.chests[0]
 	var ch_gold := m.run_gold
 	events.clear()
@@ -996,6 +1174,9 @@ func _adventure() -> void:
 	m.boosts.shield = 0.0
 	m.player.armor_plates = 0
 	m.player.hp = 3
+	# Teammates would step in, so face these two blows alone.
+	for i in range(1, 4):
+		m.runners[i].knocked_out = true
 	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
 	m.tick(STEP, IDLE, false, false)
 	check(m.player.hp == 3 and m.runners[4].windup > 0.3, "A zombie rears up before it strikes")
@@ -1017,6 +1198,7 @@ func _adventure() -> void:
 	m.player.hp = 1
 	m.player.safe = 0.0
 	m.player.armor_plates = 0
+	m.runners[1].knocked_out = true
 	m.runners[4].reset_to(m.player.pos + Vector3(0.4, 0.0, 0.4))
 	_let_strike(m)
 	check(m.active_encounter.get("kind", "") == "checkpoint_rally" and "checkpoint_rally" in events, "Last heart in Adventure triggers checkpoint_rally")
@@ -1040,25 +1222,34 @@ func _adventure() -> void:
 	dm.teleport(0.0, -248.0)
 	dm.player.sword_tier = 1
 	var mob: Runner = dm.runners[4]
-	mob.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
+	mob.reset_to(dm.player.pos + Vector3(3.5, 0.0, 0.0))
 	mob.hp = 2
 	mob.max_hp = 2
-	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
+	dm.tick(STEP, NORTH, false, false, true, false, Vector2.RIGHT)
 	check(mob.hp == 1 and mob.flung <= 0.0 and mob.hit_flash > 0.0, "T1 sword deals 1 damage and triggers hit_flash on 2-HP zombie")
-	dm.player.swing = 0.0
+	check(dm.player.swing_kind == "sword" and is_equal_approx(dm.player.swing_heading, PI / 2.0) and is_zero_approx(dm.player.heading), "Sword aims east while the player moves north")
+	dm.tick(STEP, NORTH, false, false, true, false, Vector2.RIGHT)
+	check(mob.hp == 1 and dm.player.swing_progress() > 0.0, "A second click during the same swing neither restarts it nor deals another hit")
+	dm.player.advance_timers(dm.player.swing)
 	mob.blast_time = 0.0
 	mob.stun = 0.0
 	mob.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
 	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
 	check(mob.hp == 0 and mob.flung > 0.0, "Second T1 sword cleave kills and flings zombie")
 	dm.player.sword_tier = 2
-	dm.player.swing = 0.0
+	dm.player.advance_timers(dm.player.swing)
 	var mob2: Runner = dm.runners[5]
 	mob2.reset_to(dm.player.pos + Vector3(0.0, 0.0, -3.5))
 	mob2.hp = 2
 	mob2.max_hp = 2
 	dm.tick(STEP, IDLE, false, false, true, false, Vector2(0.0, -1.0))
 	check(mob2.hp == 0 and mob2.flung > 0.0, "Upgraded T2 sword one-shots a 2-HP dungeon zombie")
+	var ally: Runner = dm.runners[1]
+	ally.begin_swing("sword", 0.48, NORTH)
+	ally.advance_timers(0.24)
+	check(is_equal_approx(ally.swing_progress(), 0.5), "An ally's longer swing reaches its midpoint after half its own duration")
+	ally.reset_to(ally.spawn)
+	check(ally.swing == 0.0 and ally.swing_kind.is_empty(), "Respawning cancels the ally's swing")
 	# Adventure giant era transitions + End bosses at -1600 and -1800.
 	m.teleport(0.0, -300.0)
 	check(m.giant_era() == 0, "Act 1 Overworld giant is Big Zombie")
@@ -1122,7 +1313,6 @@ func _duels(t: Track) -> void:
 	check(m.player.hp == 2, "Oil does not stop a giant")
 	# Teammates help, but the player gets the fight.
 	m = _duel_match(t, 4, 2.2)
-	m.runners[4].stun = 60.0
 	m.runners[1].knocked_out = false
 	m.runners[1].reset_to(m.runners[4].pos + Vector3(2.0, 0.0, 0.0))
 	var gold := m.run_gold
@@ -1137,7 +1327,7 @@ func _duels(t: Track) -> void:
 	m = _duel_match(t, 8, 3.0)
 	var brute := m.runners[8]
 	for second in 12:
-		brute.stun = 9.0
+		brute.stun = 0.0
 		for i in range(1, 4):
 			m.runners[i].knocked_out = false
 			m.runners[i].safe = 9.0
@@ -1146,6 +1336,7 @@ func _duels(t: Track) -> void:
 		m.tick(STEP * 60.0, IDLE, false, false)
 	check(brute.hp == brute.max_hp / 2, "Teammates leave half of a giant's health to the player")
 	brute.hp = 1
+	brute.stun = 0.0
 	for i in range(1, 4):
 		m.runners[i].reset_to(brute.pos + Vector3(float(i) - 2.0, 0.0, 2.0))
 	m.tick(STEP * 30.0, IDLE, false, false)
@@ -1172,8 +1363,28 @@ func _duels(t: Track) -> void:
 	# Near the finish there is no road ahead for returning monsters.
 	m.teleport(0.0, -1748.0)
 	var mob := m.runners[4]
-	m._return_to_trail(mob, 28.0)
+	m._respawn_dungeon_mob(mob, 28.0)
 	check(mob.pos.distance_to(m.player.pos) >= 20.0, "A returning zombie never appears on top of the player")
+
+# Cross cell boundaries on the starting plaza. The tiny block sits fully
+# beyond both axes, but a runner's body still overlaps it from this side.
+func _spatial_queries() -> void:
+	var t := Track.new("adventure", 1248)
+	t._block(-0.3, -16.3, 0.2, 0.2, 1.0, "crate")
+	var crate := t.blocks.back() as Dictionary
+	t._oil_puddle(5.0, -16.3)
+	t._chest(7.0, -18.55, 10, "gold")
+	var m := Match.new(t)
+	m.player.reset_to(t.ground(0.05, -15.95))
+	check(not m._can_enter(m.player, 0.05, -15.95), "Nearby block collides across both cell edges")
+	check(crate not in t.blocks_at(32.0, -15.95), "A distant runner does not scan the whole row")
+	m.smashed_blocks[crate.id] = true
+	check(m._can_enter(m.player, 0.05, -15.95), "Shared block index respects per-match smashes")
+	m.player.reset_to(t.ground(5.0, -15.9))
+	check(m._oil_spot_at(m.player) == t.oil_puddles.back(), "Oil reaches across a row boundary")
+	m.player.reset_to(t.ground(7.0, -15.9))
+	m._collect_chests()
+	check(m.chests.back().opened and not t.chests.back().opened, "Chest collection reaches 2.65 m across rows without sharing state")
 
 func _physics() -> void:
 	var t := Track.new("flag",3652)

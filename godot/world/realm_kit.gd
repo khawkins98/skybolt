@@ -47,36 +47,15 @@ static func battlement(b: Bld, w: float, y: float, tones: Array = BLACKSTONE) ->
 			if i > 0 and i < teeth - 1:
 				b.vox(Bld.Mat.BRICK, face * (w * 0.5 - 0.35), y, off, 0.72, 0.95, 0.82, int(tones[(i + 1) % 3]))
 
-## Curtain wall between two points, with battlements and gilded string course.
-static func bastion_wall(b: Bld, x0: float, z0: float, x1: float, z1: float, y: float, h: float, thick: float = 2.0) -> void:
-	var length := Vector2(x0, z0).distance_to(Vector2(x1, z1))
-	b.enter((x0 + x1) * 0.5, y, (z0 + z1) * 0.5, -(Vector2(x1, z1) - Vector2(x0, z0)).angle())
-	b.shade(0.0, 0.0, 0.0, length + 1.0, thick + 2.0)
-	b.vox(Bld.Mat.BRICK, 0.0, -1.0, 0.0, length, 2.2, thick + 0.5, BLACKSTONE[2])
-	b.vox(Bld.Mat.BRICK, 0.0, 1.1, 0.0, length, h - 2.0, thick, NETHERBRICK[1])
-	b.vox(Bld.Mat.BRICK, 0.0, h - 1.0, 0.0, length, 1.0, thick + 0.5, BLACKSTONE[0])
-	for i in maxi(1, int(length / 1.9)):
-		var off := (float(i) + 0.5) * 1.9 - length * 0.5
-		for face in SIDES:
-			b.vox(Bld.Mat.BRICK, off, h - 0.04, face * (thick * 0.5 - 0.05), 1.05, 0.85, 0.55, BLACKSTONE[i % 3])
-	for i in maxi(1, int(length / 4.5)):
-		var off := (float(i) + 0.5) * 4.5 - length * 0.5
-		for face in SIDES:
-			b.vox(Bld.Mat.BRICK, off, -0.6, face * (thick * 0.5 + 0.16), 1.0, h - 0.8, 0.5, BLACKSTONE[1])
-			b.vox(Bld.Mat.METAL, off, h * 0.60, face * (thick * 0.5 + 0.40), 0.52, 0.52, 0.10, GOLD)
-	b.leave()
-
 ## Gilded arch with a raised iron portcullis between two bastion towers. `spring`
-## and `rise` set the clear opening, `reach` the outer end of the flank walls.
-static func nether_gate(b: Bld, half: float, spring: float, rise: float, reach: float) -> void:
+## and `rise` set the clear opening.
+static func nether_gate(b: Bld, half: float, spring: float, rise: float) -> void:
 	var tower := 3.6
 	var top := spring + rise
 	for s in SIDES:
 		b.enter(s * (half + tower * 0.5), 0.0, 0.0)
 		bastion_tower(b, tower, top + 3.4)
 		b.leave()
-		if reach > half + tower + 0.5:
-			bastion_wall(b, s * (half + tower), 0.0, s * reach, 0.0, 0.0, top * 0.62)
 		for i in int(spring / 0.95):
 			b.vox(Bld.Mat.METAL, s * (half - 0.05), float(i) * 0.95, 0.0, 0.62, 0.90, 2.3, GOLD if i % 2 == 0 else 0xd89a24)
 		Build.chain(b, s * half * 0.72, top + 0.2, 1.5, 2.2)
@@ -311,19 +290,19 @@ static func end_monolith(b: Bld, w: float, h: float, d: float, drop: float = 0.0
 			b.glow(0.0, tall, z, 0.26, 2.0, 0.26, 0xfff2df, 1.8)
 
 ## Temple gateway between two crystal spires.
-static func end_gate(b: Bld, half: float, spring: float, rise: float, reach: float) -> void:
+## `open` leaves out the arch, so nothing hides a boss standing in the gateway.
+static func end_gate(b: Bld, half: float, spring: float, rise: float, open: bool = false) -> void:
 	var top := spring + rise
 	for s in SIDES:
 		b.enter(s * (half + 1.8), 0.0, 0.0)
 		crystal_spire(b, 3.6, top + 2.6, 1.35)
 		b.leave()
-		if reach > half + 4.2:
-			b.enter(s * (half + 3.6 + (reach - half - 3.6) * 0.5), 0.0, 0.0)
-			b.vox(Bld.Mat.PURPUR, 0.0, -0.6, 0.0, reach - half - 3.6, top * 0.5 + 0.6, 1.5, PURPUR[0])
-			b.vox(Bld.Mat.PURPUR, 0.0, top * 0.5, 0.0, reach - half - 3.4, 0.42, 1.9, PURPUR[2])
-			b.leave()
 		b.vox(Bld.Mat.PURPUR, s * (half - 0.35), -0.3, 0.0, 1.1, spring + 0.4, 2.2, PURPUR[0])
 		b.vox(Bld.Mat.PURPUR, s * (half - 0.35), spring - 0.1, 0.0, 1.45, 0.42, 2.5, PURPUR[2])
+	if open:
+		for s in SIDES:
+			b.glow(0.0, 0.08, s * 1.6, half * 2.0 - 2.0, 0.05, 0.22, 0xf08cff, 1.5)
+		return
 	Build.arch(b, 0.0, spring + 0.2, 0.0, half * 2.0 - 1.4, rise - 0.2, 0.85, 2.1, Bld.Mat.PURPUR, PURPUR, 0xf0c4ff)
 	_arch_spandrel(b, half, spring, rise, 1.7, top + 1.0, PURPUR, Bld.Mat.PURPUR)
 	for i in 4:
@@ -333,7 +312,7 @@ static func end_gate(b: Bld, half: float, spring: float, rise: float, reach: flo
 # --- Overworld ---
 
 ## Mossy stone arch with battlements, lanterns and flags.
-static func stone_gate(b: Bld, half: float, spring: float, rise: float, reach: float, pal: Dictionary, flag: int) -> void:
+static func stone_gate(b: Bld, half: float, spring: float, rise: float, pal: Dictionary, flag: int) -> void:
 	var stones: Array = pal.ruin_stones
 	var top := spring + rise
 	var tower := 3.6
@@ -350,12 +329,6 @@ static func stone_gate(b: Bld, half: float, spring: float, rise: float, reach: f
 		b.leave()
 		if int(pal.vine_col) != 0:
 			Flora.vines(b, gx - s * 0.8, top + 2.2, tower * 0.5 + 0.02, 1.5, top * 0.7, false, int(pal.vine_col))
-		if reach > half + tower + 0.5:
-			var mid := s * (half + tower + reach) * 0.5
-			var span := reach - half - tower
-			b.vox(Bld.Mat.BRICK, mid, -1.0, 0.0, span, top * 0.60 + 1.0, 1.9, int(stones[1]))
-			for i in int(span / 1.6) + 1:
-				b.vox(Bld.Mat.BRICK, mid + (float(i) + 0.5) * 1.6 - span * 0.5, top * 0.60 - 0.04, 0.0, 0.95, b.randf_range(0.5, 0.95), 1.9, b.pick(stones), 0.0, 0.7)
 		var lx := s * (half - 0.7)
 		b.vox(Bld.Mat.WOOD, lx, spring - 0.5, 1.25, 1.5, 0.20, 0.22, 0x65401f)
 		Build.lantern(b, lx - s * 0.4, spring - 1.4, 1.25, 1.35)

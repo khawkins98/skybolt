@@ -32,15 +32,15 @@ func render_ground_details(_b: Bld, _s: Dictionary, _count: int) -> void:
 func render_solid(_b: Bld, _block: Dictionary, _drop: float) -> void:
 	pass
 
-func render_zone_features(_b: Bld, _chunk: Dictionary) -> void:
+# Append jobs in generation order. Keep random draws inside the jobs, so
+# a district built over multiple frames matches one built at spawn.
+func queue_features(_b: Bld, _chunk: Dictionary, _work: Array[Callable]) -> void:
 	pass
 
-func render_landmarks(_b: Bld, _chunk: Dictionary) -> void:
-	pass
-
-## Zone-wide scenery as short build steps. world.gd spreads them over several frames.
-func scenery(b: Bld, chunk: Dictionary) -> Array[Callable]:
-	return [render_zone_features.bind(b, chunk), render_landmarks.bind(b, chunk)]
+## The material that opens around the player when scenery stands between them and
+## an overhead camera. Null when a style has none.
+func canopy() -> ShaderMaterial:
+	return null
 
 func render_sky_block(_b: Bld, _sb: Dictionary) -> void:
 	pass

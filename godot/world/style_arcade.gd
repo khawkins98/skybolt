@@ -125,15 +125,19 @@ func render_solid(b: Bld, block: Dictionary, drop: float) -> void:
 		_:
 			Props.hurdle_barricade(b, x, y, z, w, h, d, pal, b.kind, drop)
 
-func render_zone_features(b: Bld, _chunk: Dictionary) -> void:
+func queue_features(b: Bld, _chunk: Dictionary, work: Array[Callable]) -> void:
 	if is_equal_approx(absf(b.origin), absf(float(b.track.zones[0].z))):
-		_base(b, signf(b.origin))
-
-func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
+		work.append(_base.bind(b, signf(b.origin)))
+	work.append(_landmarks.bind(b))
 	var pal := Pal.of(b.kind)
-	var land: Array = pal.land_arcade
-	var y: float = b.height_at(0.0, b.origin)
-	var edge := 54.0
+	var y := b.height_at(0.0, b.origin)
+	for side in SIDES:
+		for j in 7:
+			work.append(_backdrop_island.bind(b, pal, y, side, j))
+		work.append(_clouds_and_bridge.bind(b, pal, y, side))
+
+func _landmarks(b: Bld) -> void:
+	var pal := Pal.of(b.kind)
 	if b.kind == "cave":
 		_cavern(b)
 	elif b.kind == "canyon":
@@ -175,61 +179,66 @@ func render_landmarks(b: Bld, _chunk: Dictionary) -> void:
 				b.box(s * (17.0 + float(i) * 7.2), 7.52, (bz + 12.0) * side, 2.37, 5.16, 0.37, col)
 				for face in SIDES:
 					Props.bolt(b, s * (17.0 + float(i) * 7.2), 10.18, (bz + 12.0) * side + face * 0.23, 1.65)
-	for s in SIDES:
-		for j in 7:
-			var z := b.origin + float(j - 3) * 26.0 + b.randf_range(-6.0, 6.0)
-			var px := (edge + b.randf_range(23.0, 51.0)) * s
-			var py := y + b.randf_range(-15.0, 10.0)
-			var w := b.randf_range(12.0, 26.0)
-			var d := b.randf_range(11.0, 23.0)
-			_island(b, px, py, z, w, d, int(land[0]), true)
-			match b.kind:
-				"canyon":
-					Props.mesa(b, px, py, z, w, b.randf_range(14.0, 48.0), false)
-					Props.mesa(b, px + s * 52.0, py - 22.0, z, w * 2.3, b.randf_range(30.0, 75.0), false)
-				"snow":
-					if j % 2 == 0:
-						for k in 6:
-							b.box(px, py + float(k * 4), z, w * (1.0 - float(k) * 0.15), 4.0, w * (1.0 - float(k) * 0.15),
-								0xb7d8f6 if k < 4 else Pal.WHITE, Bld.Layer.FAR)
-					else:
-						Props.tree(b, px, py, z, 2.17, 13.2, pal, b.kind, true, "pine")
-				"crystal":
-					for k in 6:
-						Props.gem(b, px + b.randf_range(-4.0, 4.0), py, z, b.randf_range(7.0, 28.0))
-				"castle":
-					if j % 3 == 0:
-						_tower(b, px, py, z, 7.4, 18.0, Pal.BLUE if z > 0.0 else Pal.RED)
-					else:
-						Props.tree(b, px, py, z, 1.81, 10.5, pal, b.kind, true)
-				"village":
-					if j % 3 == 1:
-						Props.windmill(b, px, py, z, 2.25)
-					else:
-						_house(b, px, py, z, 8.0, 7.4, 7.0)
-				_:
-					for k in range(-1, 2):
-						Props.tree(b, px + float(k) * 4.6, py, z + 0.3 * float(k), 1.7, b.randf_range(7.0, 13.0), pal, b.kind, true)
-			if j % 3 == 2:
-				Props.waterfall(b, px, py, z + d * 0.5, w * 0.36)
-		for j in 9:
-			var x := s * b.randf_range(30.0, 138.0)
-			var z := b.origin + b.randf_range(-96.0, 96.0)
-			var py := -b.randf_range(37.0, 76.0)
-			b.box(x, py, z, 48.0, 3.6, 26.0, 0xcfe8ff, Bld.Layer.FAR)
-			for i in 4:
-				b.box(x + (float(i) - 1.5) * 7.0, py + 3.3, z, 14.0, b.randf_range(0.6, 9.0), 19.0, Pal.WHITE, Bld.Layer.FAR)
-		if b.kind in ["castle", "village", "forest"]:
-			Props.balloon(b, s * 34.0, b.randf_range(19.0, 31.0), b.origin + b.randf_range(-55.0, 20.0), 1.9,
-				Pal.RED if s < 0.0 else Pal.BLUE)
-		var gap := b.origin - 85.0
-		var gx := 19.0 * s
-		if gap > -float(b.track.base_z) + 100.0:
-			var py := y + b.randf_range(-3.0, 6.0)
-			_island(b, gx, py, gap, 11.0, 14.0, int(land[0]), true)
-			Props.tree(b, gx + 3.4, py, gap, 1.7, 8.9, pal, b.kind, true)
-			Props.tree(b, gx - 2.4, py, gap - 2.1, 1.9, 10.9, pal, b.kind, true)
-			Props.waterfall(b, gx - 0.7, py, gap + 7.0, 3.2)
+
+func _backdrop_island(b: Bld, pal: Dictionary, y: float, s: float, j: int) -> void:
+	var edge := 54.0
+	var land: Array = pal.land_arcade
+	var z := b.origin + float(j - 3) * 26.0 + b.randf_range(-6.0, 6.0)
+	var px := (edge + b.randf_range(23.0, 51.0)) * s
+	var py := y + b.randf_range(-15.0, 10.0)
+	var w := b.randf_range(12.0, 26.0)
+	var d := b.randf_range(11.0, 23.0)
+	_island(b, px, py, z, w, d, int(land[0]), true)
+	match b.kind:
+		"canyon":
+			Props.mesa(b, px, py, z, w, b.randf_range(14.0, 48.0), false)
+			Props.mesa(b, px + s * 52.0, py - 22.0, z, w * 2.3, b.randf_range(30.0, 75.0), false)
+		"snow":
+			if j % 2 == 0:
+				for k in 6:
+					b.box(px, py + float(k * 4), z, w * (1.0 - float(k) * 0.15), 4.0, w * (1.0 - float(k) * 0.15),
+						0xb7d8f6 if k < 4 else Pal.WHITE, Bld.Layer.FAR)
+			else:
+				Props.tree(b, px, py, z, 2.17, 13.2, pal, b.kind, true, "pine")
+		"crystal":
+			for k in 6:
+				Props.gem(b, px + b.randf_range(-4.0, 4.0), py, z, b.randf_range(7.0, 28.0))
+		"castle":
+			if j % 3 == 0:
+				_tower(b, px, py, z, 7.4, 18.0, Pal.BLUE if z > 0.0 else Pal.RED)
+			else:
+				Props.tree(b, px, py, z, 1.81, 10.5, pal, b.kind, true)
+		"village":
+			if j % 3 == 1:
+				Props.windmill(b, px, py, z, 2.25)
+			else:
+				_house(b, px, py, z, 8.0, 7.4, 7.0)
+		_:
+			for k in range(-1, 2):
+				Props.tree(b, px + float(k) * 4.6, py, z + 0.3 * float(k), 1.7, b.randf_range(7.0, 13.0), pal, b.kind, true)
+	if j % 3 == 2:
+		Props.waterfall(b, px, py, z + d * 0.5, w * 0.36)
+
+func _clouds_and_bridge(b: Bld, pal: Dictionary, y: float, s: float) -> void:
+	var land: Array = pal.land_arcade
+	for j in 9:
+		var x := s * b.randf_range(30.0, 138.0)
+		var z := b.origin + b.randf_range(-96.0, 96.0)
+		var py := -b.randf_range(37.0, 76.0)
+		b.box(x, py, z, 48.0, 3.6, 26.0, 0xcfe8ff, Bld.Layer.FAR)
+		for i in 4:
+			b.box(x + (float(i) - 1.5) * 7.0, py + 3.3, z, 14.0, b.randf_range(0.6, 9.0), 19.0, Pal.WHITE, Bld.Layer.FAR)
+	if b.kind in ["castle", "village", "forest"]:
+		Props.balloon(b, s * 34.0, b.randf_range(19.0, 31.0), b.origin + b.randf_range(-55.0, 20.0), 1.9,
+			Pal.RED if s < 0.0 else Pal.BLUE)
+	var gap := b.origin - 85.0
+	var gx := 19.0 * s
+	if gap > -float(b.track.base_z) + 100.0:
+		var py := y + b.randf_range(-3.0, 6.0)
+		_island(b, gx, py, gap, 11.0, 14.0, int(land[0]), true)
+		Props.tree(b, gx + 3.4, py, gap, 1.7, 8.9, pal, b.kind, true)
+		Props.tree(b, gx - 2.4, py, gap - 2.1, 1.9, 10.9, pal, b.kind, true)
+		Props.waterfall(b, gx - 0.7, py, gap + 7.0, 3.2)
 
 func _road(b: Bld, x: float, y: float, z: float, w: float, d: float, slope: float, col: int) -> void:
 	b.box(x, y - 0.12, z, w, 0.15, d, col, Bld.Layer.PAVE, 0.0, slope)

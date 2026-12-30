@@ -61,4 +61,8 @@ void vertex() {
 void fragment() {
 	float face = 0.84 + 0.16 * clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0, 1.0);
 	ALBEDO = COLOR.rgb * glow * face;
+	// Pigments are authored in sRGB. Vulkan and D3D12 light them in linear space.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = pow(ALBEDO, vec3(2.2));
+	}
 }

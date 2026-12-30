@@ -28,14 +28,19 @@ var _chunks: Array[Dictionary] = []
 var _active: Dictionary = {}
 var _work: Array[Callable] = []
 var _zone: Node3D
+var _canopy: ShaderMaterial
 var _sky_mat: ShaderMaterial
 var _env: Environment
 var _mood: Dictionary = {}
+## The sky being blended towards and how much of the old one is left (1 to 0).
+var _sky_goal := ""
+var _sky_left := 1.0
 var _nether_mix: float = 0.0
 var _end_mix: float = 0.0
 var _time: float = 0.0
 var _last_focus: float = INF
 var _focus_z: float = 0.0
+var _last_runner := Vector3.INF
 
 func style_id() -> String:
 	return _style.style_id() if _style != null else ""
@@ -53,28 +58,39 @@ func build(track: RefCounted) -> void:
 			push_error("Unknown world_style: " + style_name)
 			_style = ArcadeStyle.new()
 	_lighting()
-	_builder.configure(_style.layer_specs(), _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
+	var layers: Array = _style.layer_specs()
+	if track.mode == "adventure":
+		_canopy = _style.canopy()
+	_builder.configure(layers, _spin, _hover, _water, _ceilings, _breakable_nodes, _smashed_ids)
 	for z in track.zones:
 		_chunks.append({
 			"z": z.z, "kind": z.kind,
 			"surfaces": [], "blocks": [], "pads": [], "bushes": [],
 			"sky_blocks": [], "chests": [], "npcs": [], "oil_puddles": [],
 		})
+	# Zones run towards negative Z. Search their midpoints once per prop,
+	# assigning an exact boundary to the nearer-to-start zone as before.
+	var boundaries: Array[float] = []
+	for i in range(1, _chunks.size()):
+		boundaries.append(-0.5 * (float(_chunks[i - 1].z) + float(_chunks[i].z)))
 	for key in ["surfaces", "blocks", "pads", "bushes", "sky_blocks", "chests", "npcs", "oil_puddles"]:
 		for item in track.get(key):
 			var iz: float = float(item.pos.z) if item.has("pos") else float(item.z)
-			var slot: int = 0
-			for i in range(1, _chunks.size()):
-				if absf(iz - float(_chunks[i].z)) < absf(iz - float(_chunks[slot].z)):
-					slot = i
+			var slot := boundaries.bsearch(-iz)
 			_chunks[slot][key].append(item)
 	var start_focus := Vector3.ZERO if track.mode in ["run", "adventure"] else Vector3(0.0, 0.0, float(_track.base_z) - 8.0)
 	focus_on(start_focus)
 
 func focus_on(point: Vector3) -> void:
 	_focus_z = point.z
+	if _canopy and point != _last_runner:
+		_last_runner = point
+		_canopy.set_shader_parameter("runner", point + Vector3.UP)
 	if absf(point.z - _last_focus) < 9.0:
 		return
+	# The downward Adventure camera sees a much shorter stretch than a
+	# chase or first-person view. Give its larger districts more build time.
+	var ready_distance := 280.0 if _track.mode == "adventure" else 350.0
 	var immediate := absf(point.z - _last_focus) > 28.0
 	_last_focus = point.z
 	for chunk in _chunks:
@@ -82,7 +98,7 @@ func focus_on(point: Vector3) -> void:
 		var distance := absf(point.z - cz)
 		if _active.has(cz):
 			var previous: Node3D = _active[cz]
-			if previous == _zone and (distance < 350.0 or immediate) and distance <= 466.0:
+			if previous == _zone and (distance < ready_distance or immediate) and distance <= 466.0:
 				_drain()
 			if distance > 466.0:
 				if previous == _zone:
@@ -103,7 +119,7 @@ func focus_on(point: Vector3) -> void:
 				previous.queue_free()
 				_active.erase(cz)
 		elif distance <= 396.0:
-			_build_zone(chunk, immediate or distance < 350.0)
+			_build_zone(chunk, immediate or distance < ready_distance)
 
 func _drain(deadline: int = 0) -> void:
 	while not _work.is_empty():
@@ -111,10 +127,6 @@ func _drain(deadline: int = 0) -> void:
 		step.call()
 		if deadline > 0 and Time.get_ticks_usec() >= deadline:
 			break
-
-func _flush_batches() -> void:
-	if _builder.flush_next():
-		_work.append(_flush_batches)
 
 func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 	_drain()
@@ -129,6 +141,8 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 	for surface in chunk.surfaces:
 		_work.append(_style.render_surface.bind(_builder, surface))
 		var density := 0 if str(surface.kind) == "bridge" else int(float(surface.w) * float(surface.d) * 0.022)
+		if surface.kind == "country":
+			density = int(float(surface.w) * float(surface.d) * 0.007)
 		for j in range(0, density, DETAIL_STEP):
 			_work.append(_style.render_ground_details.bind(_builder, surface, mini(DETAIL_STEP, density - j)))
 	for block in chunk.blocks:
@@ -143,17 +157,24 @@ func _build_zone(chunk: Dictionary, immediate: bool) -> void:
 		_work.append(Props.oil_puddle.bind(_builder, puddle))
 	for chest in chunk.chests:
 		_work.append(Props.chest_pad.bind(_builder, chest, pal))
-	_work.append_array(_style.scenery(_builder, chunk))
-	_work.append(_flush_batches)
+	_style.queue_features(_builder, chunk, _work)
+	_work.append(_queue_uploads)
 	_work.reverse()
 	if immediate:
 		_drain()
+
+# Wait until all the style jobs have generated geometry before scheduling
+# individual uploads. A teleport still drains the whole queue immediately.
+func _queue_uploads() -> void:
+	_builder.queue_uploads(_work)
 
 func _render_block(b: Dictionary) -> void:
 	var x: float = float(b.x)
 	var z: float = float(b.z)
 	var d: float = float(b.d)
 	var bk: String = str(b.kind)
+	if bk == "fixture":
+		return  # Collision for a decorative landmark drawn by the landscape.
 	var breakable: bool = b.has("id") and (
 		(_track.mode == "run" and bk in ["crate", "hedge", "hurdle"] and absf(x) <= 13.0)
 		or (_track.mode == "adventure" and (bk == "cracked_wall" or (bk in ["crate", "hedge"] and absf(x) <= 34.0)))
@@ -234,14 +255,28 @@ func update_atmosphere(dt: float, zone_kind: String) -> void:
 	var target_n := 1.0 if zone_kind == "nether" else 0.0
 	var target_e := 1.0 if zone_kind == "end" else 0.0
 	var night: bool = zone_kind == "village" and _track.is_night(_track.zone_index(_focus_z))
+	# Rewriting sky uniforms can invalidate the sky radiance map. Leave
+	# stable skies, environment properties and lights untouched between biomes.
+	var place := zone_kind + ("_night" if night else "")
+	if place != _sky_goal:
+		_sky_goal = place
+		_sky_left = 1.0
+	elif _sky_left == 0.0:
+		return
 	var k := 1.0 if dt >= 5.0 else (1.0 - exp(-dt * 2.2))
 	_nether_mix = lerpf(_nether_mix, target_n, k)
 	_end_mix = lerpf(_end_mix, target_e, k)
-	_sky_mat.set_shader_parameter("nether_mix", _nether_mix)
-	_sky_mat.set_shader_parameter("end_mix", _end_mix)
 	var goal: Dictionary = _style.mood(zone_kind, night)
 	for key in goal:
 		_mood[key] = lerp(_mood[key], goal[key], k)
+	_sky_left *= 1.0 - k
+	if _sky_left < 0.0001:
+		_sky_left = 0.0
+		_nether_mix = target_n
+		_end_mix = target_e
+		_mood.merge(goal, true)
+	_sky_mat.set_shader_parameter("nether_mix", _nether_mix)
+	_sky_mat.set_shader_parameter("end_mix", _end_mix)
 	_apply_mood()
 
 func _apply_mood() -> void:

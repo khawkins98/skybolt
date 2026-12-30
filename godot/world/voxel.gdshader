@@ -6,6 +6,11 @@ render_mode diffuse_lambert, specular_disabled;
 // their pixel texture in local metres, so scaled blocks never stretch it.
 uniform sampler2DArray atlas : filter_nearest_mipmap, repeat_enable;
 uniform float bevel_scale = 1.0;
+// Adventure roofs, arches and foliage can sit between the overhead camera and
+// the runner. Cut away only that small cone, leaving opaque geometry elsewhere
+// so close-up trees still self-occlude and cast shadows.
+uniform bool cutaway = false;
+uniform vec3 runner;
 
 const int MAT_GRASS = 1;
 const int MAT_WOOD = 6;
@@ -52,6 +57,18 @@ void vertex() {
 }
 
 void fragment() {
+	if (cutaway && PROJECTION_MATRIX[3].w == 0.0) {
+		vec3 delta = world_p - runner;
+		vec3 sight = CAMERA_POSITION_WORLD - runner;
+		float along = dot(delta, sight) / dot(sight, sight);
+		if (delta.y > -0.75 && sight.y < 55.0 && along > 0.01) {
+			float radius = length(delta - sight * along) / max(0.1, 1.0 - along);
+			float mask = 1.0 - smoothstep(1.0, 2.3, radius);
+			if (mask > fract(dot(floor(FRAGCOORD.xy), vec2(0.75, 0.4375)))) {
+				discard;
+			}
+		}
+	}
 	int id = int(traits.x + 0.5);
 	float wear = traits.y;
 	vec3 n = abs(facing);
@@ -161,6 +178,12 @@ void fragment() {
 	} else if (id == MAT_METAL) {
 		vec3 view_n = NORMAL;
 		EMISSION = col * (0.22 + 0.9 * pow(clamp(1.0 - dot(view_n, VIEW), 0.0, 1.0), 2.5));
+	}
+
+	// Pigments are authored in sRGB. Vulkan and D3D12 light them in linear space.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = pow(ALBEDO, vec3(2.2));
+		EMISSION = pow(EMISSION, vec3(2.2));
 	}
 
 	vec2 bump = (tex.gb - vec2(0.502)) * 2.0 * relief;

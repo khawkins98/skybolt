@@ -67,5 +67,10 @@ void fragment() {
 		ALBEDO = col * 0.80;
 		EMISSION = col * (surface ? 0.20 : 0.32);
 	}
+	// Pigments are authored in sRGB. Vulkan and D3D12 light them in linear space.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = pow(ALBEDO, vec3(2.2));
+		EMISSION = pow(EMISSION, vec3(2.2));
+	}
 	ROUGHNESS = 1.0;
 }

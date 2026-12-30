@@ -14,4 +14,8 @@ void fragment() {
 	float fall = pow(clamp(1.0 - d, 0.0, 1.0), 1.9);
 	float flicker = 0.93 + 0.05 * sin(TIME * 7.0 + phase) + 0.04 * sin(TIME * 13.0 + phase * 2.0);
 	ALBEDO = COLOR.rgb * fall * flicker;
+	// Adding light in linear space needs a softer edge for the same look.
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO = 1.1 * pow(ALBEDO, vec3(1.3));
+	}
 }
