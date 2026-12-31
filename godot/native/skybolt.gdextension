@@ -7,3 +7,4 @@ reloadable = false
 linux.x86_64 = "res://native/bin/libskybolt_godot.so"
 windows.x86_64 = "res://native/bin/skybolt_godot.dll"
 macos = "res://native/bin/libskybolt_godot.dylib"
+web.wasm32 = "res://native/bin/skybolt_godot.wasm"

@@ -9,6 +9,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a3763f374bb52743d5786f0da05fe73702bd0d324ca19a9ff1100e4f754038b0"
 
 [[package]]
+name = "gdextension-api"
+version = "0.5.2"
+source = "git+https://github.com/godot-rust/godot4-prebuilt?branch=release-v0.5#8da3be429674be2cc550ef6ddd287038cb8fb11e"
+
+[[package]]
 name = "glam"
 version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -20,8 +25,17 @@ version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba96a0ad41a2e44b0e8cfa7b92af0e23af1f69469ac3f84d3777967ef14c90cc"
 dependencies = [
- "godot-core",
- "godot-macros",
+ "godot-core 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot-macros 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "godot"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "godot-core 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
+ "godot-macros 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
 ]
 
 [[package]]
@@ -30,7 +44,15 @@ version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e2ffeedd7b97d594425503b3963eb772e11932068c3c01e1d440bd71af50209"
 dependencies = [
- "gdextension-api",
+ "gdextension-api 0.5.2 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "godot-bindings"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "gdextension-api 0.5.2 (git+https://github.com/godot-rust/godot4-prebuilt?branch=release-v0.5)",
 ]
 
 [[package]]
@@ -40,12 +62,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8902909b791acd45474d90882274bb38a1b0b43da5863b7d92e161a7b95db210"
 
 [[package]]
+name = "godot-cell"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+
+[[package]]
 name = "godot-codegen"
 version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a749924f046f12bbe674423ac58bebad680e061c81b34d6b2f88c20b413bd19e"
 dependencies = [
- "godot-bindings",
+ "godot-bindings 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "heck",
+ "nanoserde",
+ "proc-macro2",
+ "quote",
+]
+
+[[package]]
+name = "godot-codegen"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "godot-bindings 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
  "heck",
  "nanoserde",
  "proc-macro2",
@@ -59,10 +98,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ca3c5dcd5da917ef916a8dc6f94ed0da22a5c37e26643e43021611f7d7f65e2"
 dependencies = [
  "glam",
- "godot-bindings",
- "godot-cell",
- "godot-codegen",
- "godot-ffi",
+ "godot-bindings 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot-cell 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot-codegen 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot-ffi 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "godot-core"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "glam",
+ "godot-bindings 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
+ "godot-cell 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
+ "godot-codegen 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
+ "godot-ffi 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
 ]
 
 [[package]]
@@ -71,8 +122,18 @@ version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "84a796eeb5f0674e59eaf8803cd56dea152afd481d4571a6286a6e0bdb9dd223"
 dependencies = [
- "godot-bindings",
- "godot-codegen",
+ "godot-bindings 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot-codegen 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "libc",
+]
+
+[[package]]
+name = "godot-ffi"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "godot-bindings 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
+ "godot-codegen 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
  "libc",
 ]
 
@@ -82,7 +143,18 @@ version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "84baa19adf89dbdcef06d82ff126e05eb80cfee56592d34b14d9d2fe5e4a1752"
 dependencies = [
- "godot-bindings",
+ "godot-bindings 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "proc-macro2",
+ "quote",
+ "venial",
+]
+
+[[package]]
+name = "godot-macros"
+version = "0.5.6"
+source = "git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627#4f6fd50f4a864d420615c94c21a2367e23c65627"
+dependencies = [
+ "godot-bindings 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
  "proc-macro2",
  "quote",
  "venial",
@@ -141,7 +213,8 @@ version = "0.1.0"
 name = "skybolt-godot"
 version = "0.1.0"
 dependencies = [
- "godot",
+ "godot 0.5.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "godot 0.5.6 (git+https://github.com/godot-rust/gdext?rev=4f6fd50f4a864d420615c94c21a2367e23c65627)",
  "skybolt-core",
 ]
 

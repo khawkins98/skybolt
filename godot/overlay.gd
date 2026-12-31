@@ -33,7 +33,11 @@ func _draw():
 	if not g.sim or (g.state == "loading" and g.mode == "halls"):
 		art()
 	match g.state:
-		"play": HUD.render(self)
+		"play":
+			HUD.render(self)
+			if g.needs_mouse_capture():
+				slab(Rect2(535, 728, 370, 52), NAVY, 18)
+				txt("Click the game to look around", 535, 728, 370, 52, 23)
 		"trade": Villagers.trade(self)
 		"riddle": Villagers.riddle(self)
 		"pause": pause_panel()

@@ -9,5 +9,16 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-godot = { version = "0.5.6", default-features = false, features = ["api-4-5"] }
 skybolt-core = { path = "../core" }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+godot = { version = "0.5.6", default-features = false, features = ["api-4-5"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+# Includes the upstream 32-bit Variant alignment fix (gdext #1732).
+godot-web = { package = "godot", git = "https://github.com/godot-rust/gdext", rev = "4f6fd50f4a864d420615c94c21a2367e23c65627", default-features = false, features = [
+    "api-4-8",
+    "experimental-wasm",
+    "experimental-wasm-nothreads",
+    "lazy-function-tables",
+] }

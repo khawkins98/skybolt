@@ -33,7 +33,7 @@ Keep one canonical home per topic and link to it instead of duplicating active i
 | Art style, atlas packing, and icon workflow | [docs/art.md](docs/art.md) |
 | Voice recordings, music, chimes, and SFX | [docs/audio.md](docs/audio.md) |
 | Curriculum, classroom design, and portable question bank | [docs/learning.md](docs/learning.md), [docs/visual-learning.md](docs/visual-learning.md), [docs/teaching-methods.md](docs/teaching-methods.md), [docs/learning-game-workflow.md](docs/learning-game-workflow.md), [question-bank/README.md](question-bank/README.md) |
-| Earlier Three.js browser edition | [docs/browser.md](docs/browser.md) |
+| Browser editions and play requirements | [docs/browser.md](docs/browser.md) |
 | Historical records (preserve original dates and claims) | [docs/brief.md](docs/brief.md), [docs/overnight.md](docs/overnight.md) |
 
 Write for the reader's next action. Verify commands, UI labels, paths, and world examples against live code before editing. Prefer commas, colons, semicolons, or full stops to em dashes in prose, and check relative links and anchors after moving or renaming headings.
