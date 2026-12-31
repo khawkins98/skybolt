@@ -135,7 +135,7 @@ static func _prompt(u, halls, finale: bool) -> void:
 ## Only the entrance can be mapped ahead of time. Subsequent layouts
 ## depend on the doors the player chooses.
 static func preview(u) -> void:
-	var plan := Plan.new(u.data.route, 0, 0, false, "")
+	var plan := Plan.new(u.g.track.variant, 0, 0, false, "")
 	var origin := Vector2(294, 302)
 	var tile := 308.0 / plan.size
 	u.slab(Rect2(227, 282, 986, 348), INK, 18)
@@ -160,4 +160,4 @@ static func preview(u) -> void:
 		u.slab(Rect2(796, y, 36, 36), paint, 9)
 		u.txt(i + 1, 796, y, 36, 36, 22, u.NAVY, u.TITLE, 1, false)
 		u.txt(u.journal.SUBJECTS[door.subject], 852, y, 230, 36, 26, u.WHITE, u.TITLE, 0)
-	u.txt("Free roam only affects other games.", 229, 665, 570, 59, 24, u.PALE, u.BODY, 0)
+	u.txt("Play again gives you a new maze.", 229, 665, 570, 59, 24, u.PALE, u.BODY, 0)

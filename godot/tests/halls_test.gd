@@ -63,7 +63,7 @@ func _exercise() -> void:
 	root.add_child(app)
 	app.set_process(false)
 	app.set_process_input(false)
-	app.prefs.route = 1248
+	app.prefs.route = 5678
 	app.prefs.boosts.speed = 16.0
 	app.prefs.year = 3
 	app.prefs.muted = false
@@ -72,7 +72,20 @@ func _exercise() -> void:
 	await process_frame
 	_check(app.ui.targets.has("play_halls"), "Solo maze available from the lobby")
 	app.action("expedition")
-	await app.launch("halls")
+	app.action("worlds")
+	app.action("switch_preview")
+	var offered: int = app.track.variant
+	app.action("roll")
+	_check(app.track.variant != offered and app.prefs.route == 5678, "Roll just the maze")
+	app.seed_input = "1248"
+	app.action("apply")
+	var entrance := Halls.Plan.new(app.track.variant, 0, 0, false, "")
+	app.action("switch_preview")
+	_check(app.mode == "flag" and app.track.variant == 5678, "Return to the saved outdoor world")
+	app.action("switch_preview")
+	_check(app.track.variant == 1248 and app.next_maze == 1248, "Keep a hand-picked maze number")
+	await app.launch()
+	_check(app.track.variant == 1248 and app.sim.halls.plan.seed_value == entrance.seed_value, "Play uses the preview")
 	_check(app.audio.speaker.stream == app.audio.clips.halls, "The guide introduces the solo goal")
 	var halls: Halls = app.sim.halls
 	var j: Journal = app.journal
@@ -201,16 +214,29 @@ func _exercise() -> void:
 	for i in 5:
 		await process_frame
 	_check(app.state == "play" and app.sim.halls != halls and app.sim.halls.route.remaining() == 5, "Replay gets fresh rules")
+	var replay = app.sim.halls.plan
+	_check(app.track.variant != 1248 and replay.walls != entrance.walls, "Play again changes the entrance")
+	_check(replay.doors[0].subject != entrance.doors[0].subject, "The first visible door changes too")
 	var curios = app.arena._curios
 	curios._light_path(PackedVector3Array([Vector3.RIGHT * 2.0]), 0.0, Vector3.ZERO)
 	_check(curios._steps.visible_instance_count > 0, "The last few steps to a prize still have arrows")
 	_check(app.sim.halls.visits_by_subject.is_empty(), "A replay starts without previous visits")
 	_check(app.sim.halls.solved_topic.is_empty() and app.sim.halls.sunlight == 0, "New trip resets the celebration and lights")
-	_check(app.sim.coins == 0 and app.sim.player.pos == start and app.sim.halls.treasure == "coin", "Replay restores spawn and treasure")
+	_check(app.sim.coins == 0 and app.sim.player.pos == replay.spawn and app.sim.halls.treasure == "coin", "Replay restores spawn and treasure")
 	app.action("home")
 	_check(app.exploring and not app.prefs.discoveries.has("halls1248"), "The maze leaves the lobby setting and map discoveries untouched")
+	app.action("worlds")
+	var pending: int = app.track.variant
+	app.back()
+	await app.launch("halls")
+	_check(app.track.variant == pending and app.sim.halls.plan.walls != replay.walls, "Lobby shows the next maze, not the previous one")
+	app.action("home")
+	await app.launch("halls")
+	_check(app.track.variant != pending, "A fresh trip from the lobby needs no preview")
+	app.action("home")
 	app.action("expedition")
 	await app.launch("flag")
+	_check(app.track.variant == 5678 and app.prefs.route == 5678, "Maze changes never replace the outdoor seed")
 	_check(app.sim.halls == null and app.sim.runners.size() == 8 and app.sim.boosts.speed == 16.0, "Return to a normal round")
 	app.action("home")
 	app.queue_free()

@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Each doorway folds the building into another walkable floor. Only the
-## current floor exists. Replays share a world number but never a path or loot.
+## current floor exists. A maze number and the same answers reproduce a trip.
 const Plan = preload("plan.gd")
 const Match = preload("../match.gd")
 const Runner = preload("../runner.gd")
@@ -46,6 +46,24 @@ var _from: Vector3
 var _trail_tile := Vector2i(-1, -1)
 var _trail_left := 0.0
 var _room_time := 0.0
+
+## Choose the entrance once, away from the quiz shuffle. Even different
+## maze numbers can have identical walls or the same door straight ahead.
+static func fresh_world(previous := 0) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	if previous == 0:
+		return rng.randi_range(10000, 99999)
+	var last := Plan.new(previous, 0, 0, false, "")
+	var candidate := 0
+	for attempt in 32:
+		candidate = rng.randi_range(10000, 99999)
+		if candidate == previous:
+			continue
+		var entrance := Plan.new(candidate, 0, 0, false, "")
+		if entrance.walls != last.walls and entrance.doors[0].subject != last.doors[0].subject:
+			return candidate
+	return candidate if candidate != previous else previous + 1
 
 func _init(world: int, player: Runner) -> void:
 	_journey_seed = world

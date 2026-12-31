@@ -23,7 +23,13 @@ func _init(world: int, visit: int, theme_index: int, final_room: bool, entrance_
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var straight := visit == 0 or finale
-	size = 7 if straight else 9 + 2 * rng.randi_range(0, 1)
+	# Keep the original four-digit entrances reproducible. New mazes also
+	# get wider entrances with different lanes, still facing a clear door.
+	size = 7
+	if visit == 0 and not finale and world >= 10000:
+		size = 7 + 2 * rng.randi_range(0, 1)
+	elif not straight:
+		size = 9 + 2 * rng.randi_range(0, 1)
 	var lane := _lane(rng)
 	var start := Vector2i(lane, size - 3)
 	spawn = center(start)

@@ -18,7 +18,9 @@ Choose the purple **Turning Halls** card for a solo maze. Help the clockwork mot
 - A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
 - When you see the garden, walk through the open arch. The moths fly out with you. You bank your sun coins, ten more coins and two tokens. Solved puzzles pay separately, even if you leave early.
 
-Choose a new world number to change the maze. Free roam only affects the outdoor games. Your classroom boosts wait for you there.
+Every trip gets a fresh maze, including **Play again**. To revisit a favourite, press **Esc** to see its number. In the lobby, choose **Next maze** or **World → Mazes**. Enter the number, select **Load**, then **Play**. The first room will match. Later rooms depend on the doors and answers you pick.
+
+Your outdoor world, Free roam setting and classroom boosts stay as you left them.
 
 ## Controls
 
@@ -149,7 +151,7 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 ### Worlds
 
-Open **World** in the lobby. Pick **New world** or type a number from 1 to 999999 and press **Load**. Each game has its own layout for that number. Try 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze.
+Open **World** in the lobby, or **Next maze → Worlds** after playing Turning Halls. Pick **New world** or type a number from 1 to 999999 and press **Load**. Each game has its own layout for that number. Try 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze.
 
 The preview shows where you’ll start. Pick a district to see directions. In **Free roam**, press **M** during play. Select a lock for directions or **Travel** to revisit a district you’ve reached. **Bank coins & finish** ends the trip. The results show your new coins and bank balance.
 
