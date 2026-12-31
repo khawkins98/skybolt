@@ -21,7 +21,7 @@ import {
 
 const effect = { speed: 'Run faster together', shield: 'Block tags and bumps', jump: 'Leap over rivals' }
 export const duration = { speed: 22, shield: 18, jump: 25 }
-const safe = (str: string) => str.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const safe = (str: string) => str.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const numbers = ['1', '2', '3']
 function shuffle() {
   const order = [0, 1, 2]

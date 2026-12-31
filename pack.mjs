@@ -1,5 +1,5 @@
 // Bundle a second copy for families to open by double-clicking, even offline.
-import { readFileSync as read, writeFileSync } from 'node:fs'
+import { readFileSync as read, readdirSync, writeFileSync } from 'node:fs'
 let html = read('dist/index.html', 'utf8')
   .replace(
     /<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g,
@@ -16,6 +16,9 @@ html = html.replace(/\.\.?\/((?:art|audio)\/[\w-]+\.(?:webp|mp3))/g, (_, path) =
   const type = path.endsWith('.webp') ? 'image/webp' : 'audio/mpeg'
   return 'data:' + type + ';base64,' + read('dist/' + path).toString('base64')
 })
+// A change in Vite's tags would leave these files outside the portable copy.
+const missed = readdirSync('dist/assets').filter((name) => html.includes(name))
+if (missed.length) throw new Error('Skybolt.html still needs ' + missed.join(', '))
 const licences = ['three', 'lucide', '@fontsource/nunito', '@fontsource/lilita-one']
   .map((pkg) => pkg + '\n' + read('node_modules/' + pkg + '/LICENSE', 'utf8'))
   .join('\n\n')

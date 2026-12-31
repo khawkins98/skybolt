@@ -74,6 +74,22 @@ func exercise():
 	check(app.ui.selected=="play_run","Tab preserves clockwise card order")
 	app.ui.keyboard(KEY_TAB, true)
 	check(app.ui.selected=="play_flag","Shift Tab restores the preceding card")
+	var bump := InputEventMouseMotion.new()
+	bump.position = Vector2(2, 2) + app.ui.margin
+	app._input(bump)
+	check(app.ui.selected=="play_flag","A nudged mouse over empty space keeps the keyboard's place")
+	bump.position = app.ui.targets.play_run.get_center() + app.ui.margin
+	app._input(bump)
+	check(app.ui.selected=="" and app.ui.pointed=="play_run","Pointing at a card takes over from the keyboard")
+	var lobby_ids: Array = app.ui.targets.keys()
+	for i in lobby_ids.size():
+		for k in range(i + 1, lobby_ids.size()):
+			check(not app.ui.targets[lobby_ids[i]].intersects(app.ui.targets[lobby_ids[k]]),"Lobby: %s clear of %s" % [lobby_ids[i], lobby_ids[k]])
+	for way: Callable in [app.action.bind("ask_quit"), key.bind(KEY_ESCAPE)]:
+		way.call()
+		check("ask_quit" in lobby_ids and app.state == "confirm_quit" and app.ui.selected == "close","Quit and Esc in the lobby ask first")
+		key(KEY_ESCAPE)
+		check(app.state == "lobby","Esc stays in the game")
 	app.action("worlds")
 	app.action("directions_1")
 	check(app.map_hint_zone == 1 and app.state == "worlds", "Selecting a preview district gives directions")
@@ -112,6 +128,7 @@ func exercise():
 	key(KEY_C, false)
 	for fx_ctf in ["bolt", "shock", "cloak"]:
 		check(app.audio.effects.has(fx_ctf) and app.audio.effects[fx_ctf] != null,"CTF audio FX loaded: " + fx_ctf)
+	await _check_hud()
 	var start = app.sim.player.pos
 	var stamp = app.sim.elapsed
 	var friend = app.sim.runners[1].pos
@@ -231,6 +248,7 @@ func exercise():
 	await app.launch()
 	check(app.sim.runners.size()==1 and not app.rear_view,"Solo run without pack")
 	_check_book()
+	await _check_news()
 	app.sim.teleport(0,-220)
 	app._process(0.1)
 	check(app.active_zone==1 and app.travel_seen.size()==2,"Discovery persisted")
@@ -258,6 +276,15 @@ func exercise():
 	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	check(app.state=="pause","Focus loss pauses")
 	app.action("home")
+	for returned in [false, true]:
+		app.launch()
+		app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+		if returned:
+			app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+		while app.state == "loading":
+			await process_frame
+		check(app.state == ("play" if returned else "pause"),"A round loaded in the background waits on Pause")
+		app.action("home")
 	check(j.bank.size()==198,"Complete bank loaded")
 	await _check_browse()
 	var ids = {}
@@ -292,7 +319,16 @@ func exercise():
 	check(app.prefs.player_name == "Bolt" and app.prefs.skin == 2,"Locker saves custom name and skin")
 	var identity_reload := Journal.new()
 	check(identity_reload.data.player_name == "Bolt" and identity_reload.data.skin == 2,"Name and skin reload from disk")
+	app.action("edit_name")
+	app.name_input = ""
+	for letter in "Zoë\u4e2d!":
+		var typed := InputEventKey.new()
+		typed.unicode = letter.unicode_at(0)
+		typed.pressed = true
+		app._input(typed)
+	check(app.name_input == "Zoë","Names accept accented letters the fonts can draw")
 	# Restore exact default name for consistency.
+	app.action("cancel_name")
 	app.action("edit_name")
 	app.name_input = "Lucian"
 	app.action("save_name")
@@ -333,6 +369,7 @@ func exercise():
 	check(app.state == "lobby","Closing Outfit Store returns to lobby")
 	# Boss Battle launcher enters Deep Warden, miss knocks out teammate, 3 hits defeat Warden.
 	var pre_boss_coins: int = app.prefs.coins
+	var pre_boss_tokens: int = app.prefs.tokens
 	app.action("boss_battle")
 	await process_frame
 	for wait_i in 10:
@@ -381,6 +418,8 @@ func exercise():
 	check(app.sim.player.pos.z > -3560.0 and app.announcement.contains("Deep Warden defeated"),"The Warden win is announced on the way to the Dragon")
 	app._process(0.05)
 	app.event("pad", "Pip found a Sky Key! +5 coins!", app.sim.runners[1])
+	app.event("turbo", "Pip grabbed Turbo Cell!", app.sim.runners[1])
+	app.event("aegis", "Pip grabbed Blast Shield!", app.sim.runners[1])
 	check(app.announcement.contains("Deep Warden defeated"),"Routine news waits until the Warden win has been read")
 	for frame in 40:
 		app._process(0.05)
@@ -395,7 +434,10 @@ func exercise():
 		app.action("enc_speed")
 		app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "finish" and app.sim.defeated_bosses.has("dragon"), "Four correct answers defeat the Dragon and end Boss Battle")
-	check(app.sim.race.finish_place == 0 and app.prefs.coins == dragon_coins + 4 * 5 + 40 + app.reward, "Boss Battle awards four puzzles and the 40-coin Dragon bonus without a race prize")
+	app.finish()
+	var payout: Dictionary = app._scenario.score(app.sim)
+	check(app.sim.race.finish_place == 0 and app.prefs.coins == dragon_coins + 4 * 5 + 40 + payout.coins, "Boss Battle awards four puzzles and the 40-coin Dragon bonus once, without a race prize")
+	check(app.reward == app.prefs.coins - pre_boss_coins and app.round_tokens == app.prefs.tokens - pre_boss_tokens, "Results show everything the round put in the bank")
 	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
 	await _play_again()
 	check(app.sim.boss_rush and not app.exploring and app.sim.defeated_bosses.is_empty(), "Boss replay resets the fight without starting a full race")
@@ -471,6 +513,13 @@ func exercise():
 	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0, 0.4))
 	app._process(0.05)
 	check(app.state == "play" and app.sim.player.hp == 2 and app.danger_flash > 0.0,"First unarmored zombie hit removes 1 heart with red flash")
+	# Calm motion keeps the warning but holds the camera still.
+	for calm in [true, false]:
+		app.prefs.calm_motion = calm
+		app.shake = 0.5
+		app.follow(0.02)
+		check((app.camera.h_offset == 0.0 and app.camera.v_offset == 0.0) == calm,"Calm motion %s the camera shake" % ("stops" if calm else "off keeps"))
+	app.shake = 0.0
 	app.danger_flash = 0.0
 	app.sim.player.safe = 0.0
 	app.sim.player.hp = 1
@@ -615,6 +664,7 @@ func exercise():
 	if j.is_tiles():
 		app.action("check_word")
 	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
+	check(app.encounter_banner.ends_with(j.question.why),"The Blacksmith's reward explains the answer")
 	app.action("close_stall")
 	check(app.state == "play","Closing stall returns cleanly to village camp")
 	await _check_trader()
@@ -820,6 +870,72 @@ func _check_book() -> void:
 	app.sim.teleport(0, 0)
 	app._process(0.05)
 	check(not app.on_pad, "Leaving the book clears the cue")
+
+func _check_news() -> void:
+	var rings: int = app.party._waves.size()
+	app.event("turbo", "Turbo Cell! Speed burst!", app.sim.player)
+	check(app.party._waves.size() == rings, "A Turbo Cell sends out no ring in Zombie Run")
+	app.event("aegis", "Blast Shield! Protected!", app.sim.player)
+	check(app.party._waves.size() == rings + 1 and app.announcement.contains("Blast Shield"), "A Blast Shield sends out its ring and says so")
+	app.change("pause")
+	await process_frame
+	await process_frame
+	var draws := [0]
+	var count := func(): draws[0] += 1
+	app.ui.draw.connect(count)
+	for frame in 3:
+		app._process(0.05)
+		await process_frame
+	app.ui.draw.disconnect(count)
+	check(draws[0] == 0 and app.announce_left > 0.0, "News waits behind a menu without repainting it")
+	app.back()
+	app._process(1.2)
+	check(app.state == "play" and app.announce_left > 0.0, "The news is still up on return to play")
+	app._process(1.2)
+	check(app.announce_left == 0.0, "The news clears after its usual time")
+
+## Repaint the page once, as play does every frame, and name the HUD pieces drawn.
+func _hud_frame(drawn: Array) -> Array:
+	drawn.clear()
+	app.ui.queue_redraw()
+	await process_frame
+	drawn.sort()
+	return drawn.duplicate()
+
+func _check_hud() -> void:
+	var m = app.sim
+	var drawn := []
+	await _hud_frame(drawn)
+	var pieces: Array = app.ui.hud.get_children()
+	var note := func(piece): drawn.append(String(piece.paint.get_method()))
+	for piece in pieces:
+		piece.draw.connect(note.bind(piece))
+	var live := ["_map_icons", "_world"]
+	check(await _hud_frame(drawn) == live, "An idle frame redraws only name tags and map icons, got %s" % [drawn])
+	for shown in [["heart", m.player, "hp", -1, "_lives"], ["score", m, "blue", 1, "_score"], ["coin", m, "coins", 1, "_wallet"]]:
+		var before: int = shown[1].get(shown[2])
+		var expected: Array = live + [shown[4]]
+		expected.sort()
+		for value: int in [before + shown[3], before]:
+			shown[1].set(shown[2], value)
+			check(await _hud_frame(drawn) == expected, "A changed %s is redrawn on its own frame, got %s" % [shown[0], drawn])
+			check(await _hud_frame(drawn) == live, "A drawn %s then rests, got %s" % [shown[0], drawn])
+	check(app.ui.targets.is_empty(), "The play HUD has nothing to click")
+	app.change("pause")
+	await _hud_frame(drawn)
+	var buttons: Dictionary = app.ui.targets.duplicate()
+	check(buttons.has("resume") and not app.ui.hud.visible, "Pause has its buttons and no HUD")
+	m.coins += 1
+	check(await _hud_frame(drawn) == [] and app.ui.targets == buttons, "Pause keeps its buttons and leaves the HUD alone, got %s" % [drawn])
+	app.back()
+	await _hud_frame(drawn)
+	var wallet = pieces.filter(func(piece): return piece.paint.get_method() == "_wallet")[0]
+	check("_wallet" in drawn and wallet.is_visible_in_tree() and wallet.values[0].ends_with("+%d" % m.coins), "A coin earned behind a page shows on the first frame back")
+	check(app.ui.targets.is_empty(), "No Pause button stays behind in play")
+	m.coins -= 1
+	await _hud_frame(drawn)
+	for piece in pieces:
+		piece.draw.disconnect(note.bind(piece))
 
 func _check_browse() -> void:
 	var j = app.journal

@@ -4,7 +4,7 @@ extends RefCounted
 ## score a curriculum attempt or give away what the last door did.
 const RIDDLES := [
 	["I have hands but cannot clap. What am I?", "My hands tell the time."],
-	["I turn in a lock but never walk through the door.", "Look for a round handle and two little teeth."],
+	["I turn in a lock but cannot walk. What am I?", "Look for a round handle and two little teeth."],
 	["I have lots of teeth. I tidy hair. What am I?", "Look for a row of teeth all the same length."],
 ]
 const LABELS := ["Clock", "Key", "Comb"]
@@ -47,9 +47,9 @@ static func trade(u) -> void:
 	var finds = m.halls.finds
 	u.panel("The wandering trader", 808, 730)
 	u.sprite(3, 425, 138, 50)
-	u.txt("%d maze coins" % m.coins, 477, 138, 210, 50, 26, TINT, u.TITLE, 0)
+	u.txt("%d maze coin%s" % [m.coins, "" if m.coins == 1 else "s"], 477, 138, 210, 50, 26, TINT, u.TITLE, 0)
 	u._draw_token_gem(836, 162, 18)
-	u.txt("%d gems" % finds.gems, 868, 138, 160, 50, 26, u.CYAN, u.TITLE, 0)
+	u.txt("%d gem%s" % [finds.gems, "" if finds.gems == 1 else "s"], 868, 138, 160, 50, 26, u.CYAN, u.TITLE, 0)
 	for i in OFFERS.size():
 		var y := 202 + 77 * i
 		var price := "%d coins" % finds.PRICES[i]

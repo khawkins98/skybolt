@@ -132,12 +132,14 @@ export function modal(title: string, html: string, exit: () => void = hide, kind
   $('panel').innerHTML =
     '<button class="close" id="close" aria-label="Close">' +
     icon('close') +
-    '</button><h2 id="heading">' +
+    '</button><h2 id="heading" tabindex="-1">' +
     title +
     '</h2>' +
     html
   $('panel').scrollTop = 0
-  $('close').focus({ preventScroll: true })
+  // Space also jumps. A focused button would let a held jump close a panel that
+  // opens during play, such as the results or the classroom.
+  $('heading').focus({ preventScroll: true })
   on('close', () => dismiss())
 }
 export const button = (id: string, title: string, name?: Icon, main = false) =>

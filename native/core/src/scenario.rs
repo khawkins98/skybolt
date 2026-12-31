@@ -63,8 +63,9 @@ impl Scenario {
         }
     }
 
-    pub fn score(self, route: i64, coins: i64, tags: i64, captures: i64, caught: i64) -> Payout {
-        let earned = coins + 2 * tags + 5 * captures;
+    pub fn score(self, route: i64, coins: i64, captures: i64, caught: i64) -> Payout {
+        // Hits pay their coins as they land.
+        let earned = coins + 5 * captures;
         // The numeric key and adv_ prefix are part of the v2 profile format.
         let (tokens, clean_bonus, record_key) = match self {
             Self::Explore(_) => {
@@ -102,7 +103,7 @@ mod tests {
             assert_eq!(actors.len(), 1);
             assert_eq!(actors[0].role, "player");
             assert_eq!(
-                game.score(1248, 3, 0, 0, 0),
+                game.score(1248, 3, 0, 0),
                 Payout {
                     coins: 13,
                     tokens: 2,
@@ -115,13 +116,13 @@ mod tests {
 
     #[test]
     fn shortcuts_never_beat_a_full_race() {
-        let payout = |id, roam| Scenario::select(id, roam).unwrap().score(55, 7, 1, 1, 0);
+        let payout = |id, roam| Scenario::select(id, roam).unwrap().score(55, 7, 1, 0);
         assert!(Scenario::select("store", false).is_none());
         assert_eq!(payout("boss_battle", true), payout("flag", false));
         assert_eq!(
             payout("run", false),
             Payout {
-                coins: 34,
+                coins: 32,
                 tokens: 2,
                 xp: 35,
                 record_key: Some("55".into())
@@ -136,7 +137,7 @@ mod tests {
             assert_eq!(
                 payout(mode.id(), true),
                 Payout {
-                    coins: 14,
+                    coins: 12,
                     tokens: 0,
                     xp: 0,
                     record_key: None,

@@ -23,6 +23,8 @@ func _init() -> void:
 	_rivals_hit_back(run)
 	_food(run)
 	_places(run)
+	_borders(run)
+	_cell_cues(run, flag)
 	_blazes(run)
 	_endermen(run)
 	_giant_moment(run)
@@ -219,6 +221,46 @@ func _places(t: Track) -> void:
 			for k in range(1, 4):
 				close += int(absf(m.runners[k].pos.z - m.player.pos.z) < 45.0)
 	check(close >= 36, "Rivals stay near the player for a real race (%d of 45)" % close)
+
+## Step over a border with one heart left and the giant far off.
+func _cross(m: Match, z: float) -> void:
+	m.player.hp = 1
+	m.race._next_moment = 1000.0
+	m.teleport(0.0, z)
+	m.tick(STEP, IDLE, false, false)
+
+func _borders(t: Track) -> void:
+	var nether := -20.0
+	while t.giant_era(nether) == 0:
+		nether -= 1.0
+	var end := nether
+	while t.giant_era(end) == 1:
+		end -= 1.0
+	# A replay on the same course has to welcome the runner again.
+	for launch in 2:
+		var m := _match_at(t, nether + 8.0)
+		var mob := m.runners[4]
+		_cross(m, nether - 4.0)
+		check(m.giant_era() == 1 and cues.count("stage_shift") == 1 and m.player.hp == 3 and m.race._next_moment <= 6.0 and mob.spawn_fade > 0.0,
+			"Reaching the Nether heals, warns, sends new monsters and hurries the giant (launch %d)" % launch)
+		for trip in 3:
+			_cross(m, nether + 8.0)
+			check(m.giant_era() == 0 and m.giant_zombie().giant_era == 0, "Walking back meets the Overworld giant")
+			mob.spawn_fade = 0.0
+			_cross(m, nether - 4.0)
+			check(m.giant_era() == 1 and m.giant_zombie().giant_era == 1, "Walking on meets the Nether giant")
+			check(cues.count("stage_shift") == 1 and m.player.hp == 1 and m.race._next_moment > 900.0 and mob.spawn_fade == 0.0,
+				"Crossing a known border again changes nothing (trip %d)" % trip)
+		_cross(m, end - 4.0)
+		check(m.giant_era() == 2 and cues.count("stage_shift") == 2 and m.player.hp == 3, "The End still gets its own welcome")
+
+func _cell_cues(run: Track, flag: Track) -> void:
+	for entry in [[run, "turbo"], [run, "aegis"], [flag, "turbo"]]:
+		var m := Match.new(entry[0], true)
+		m.cue.connect(_on_cue)
+		cues.clear()
+		m._collect_item_for(m.player, {"kind": entry[1], "taken": false})
+		check(cues.count(entry[1]) == 1 and "pad" not in cues, "%s has its own cue in %s" % [entry[1], m.mode])
 
 func _blazes(t: Track) -> void:
 	var m := _match_at(t, -2300.0)

@@ -84,14 +84,20 @@ static func render(u) -> void:
 			u.slab(Rect2(570, 28, 300, 50), INK, 18)
 			u.txt(("Slowed    %d s" if halls.battle.slowed else "Sticky gum    %d s") % ceili(halls.slow), 580, 28, 280, 50, 23, Color("ffa2c8"))
 		elif game.announce_left > 0.0:
-			u.slab(Rect2(395, 28, 515, 50), INK, 18)
-			u.txt(game.announcement, 405, 28, 495, 50, 23, BRASS)
+			_news(u, game.announcement)
 		elif halls.haste > 0.0:
 			u.slab(Rect2(634, 28, 172, 50), INK, 18)
 			u.txt("Fast feet!", 640, 28, 160, 50, 23, BRASS)
 		_prompt(u, halls, finale)
+	elif game.announce_left > 0.0:
+		# A door says the same thing for either answer while it swings open.
+		_news(u, game.announcement)
 	if halls.fade > 0.0:
 		u.draw_rect(Rect2(-u.margin, u.size), Color(CREAM, halls.fade))
+
+static func _news(u, text: String) -> void:
+	u.slab(Rect2(395, 28, 515, 50), INK, 18)
+	u.txt(text, 405, 28, 495, 50, 23, BRASS)
 
 static func _satchel(u, halls) -> void:
 	var bag = halls.finds
@@ -130,7 +136,8 @@ static func _prompt(u, halls, finale: bool) -> void:
 	var arrived: bool = here and bag.target == "" and not halls.finding_item and halls.near_door == halls.destination
 	var reached: bool = bag.nearby != "" and bag.nearby == bag.target
 	var picture: bool = halls.near_picture and not halls.walking
-	if not halls.seeking() and (here or picture or bag.nearby != ""):
+	# E still opens a find you pass on the way to another one. Doors wait.
+	if (bag.nearby != "" and not here) or (not halls.seeking() and (here or picture)):
 		var y := 709 if arrived or reached else 643
 		var text := "Reveal a secret trail"
 		if bag.nearby != "":

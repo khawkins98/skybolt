@@ -39,7 +39,7 @@ const STRIPS := {
 	"e3-links-2":["Waiting for the signal", "robot","gap","bell", "Stay here","?","Bell rings", "When can the team move?", "The bell marks the end of the wait."],
 	"e3-links-3":["What must happen?", "gate","gap","button", "Gate opens","?","Press button", "Does one action depend on another?", "The button controls whether the gate opens."],
 	"e3-feel-1":["Read Rex’s face", "flag","robot","happy", "Flag goes up","Rex","Fist in the air", "Look at Rex’s eyes and mouth.", "Think of a time you grinned like that."],
-	"e3-feel-2":["A first jump", "worry","gap","island", "Nova","The jump","Landing spot", "Imagine standing at the edge.", "“What if I miss?” Listen to her worry."],
+	"e3-feel-2":["A first jump", "worry","gap","island", "Nova","The jump","Landing spot", "Imagine standing at the edge.", "“What if I miss?” What is she thinking about?"],
 	"e3-feel-3":["Jet’s missing map", "worry","map","relief", "Searching","Map found","Jet sighs", "What changed between the two faces?", "The search is over. Jet says “Phew!”"],
 	"e4-refer-1":["Which noun matches “it”?", "flagboy","badge","gap", "Ruby","A badge","it", "What could Ruby polish?", "“She” points to a person. “It” points to a thing."],
 	"e4-refer-2":["Who does “they” point to?", "group","glider","gap", "The scouts","A glider","they", "Which picture could cheer?", "“They” refers back to a group here."],
@@ -446,7 +446,7 @@ static func _fountain(u,guide:bool) -> void:
 
 static func _position(u,k:int,guide:bool) -> void:
 	var clues:=["Look below the seat.","Trace the path from bank to bank.","What is on each side of the note?"]
-	_frame(u,["Find the shield","The river bridge","Hide the note"][k],clues[k] if guide else "Which word describes this position?",guide)
+	_frame(u,["Find the shield","The river bridge","Hide the note"][k],clues[k] if guide else ("Which spot is between the shields?" if k==2 else "Which word describes this position?"),guide)
 	_pill(u,30,72,560,186,MINT,20)
 	match k:
 		0:
@@ -468,9 +468,14 @@ static func _position(u,k:int,guide:bool) -> void:
 				_triangle(u,530,166,505,152,505,180,INK)
 		2:
 			for x in [158,462]: _icon(u,"shield",x,165)
-			_pill(u,276,127,68,76,LEMON,8)
-			for j in 3: _line(u,287,145+j*17,329-j*3,145+j*17,BROWN,4)
-			if guide:
+			if not guide:
+				# One mark per choice, so the opening board leaves the decision open.
+				for spot in [Vector2(310,165),Vector2(310,234),Vector2(462,98)]:
+					_dot(u,spot.x,spot.y,21,LEMON)
+					_text(u,"?",spot.x-21,spot.y-22,42,44,31,INK,true)
+			else:
+				_pill(u,276,127,68,76,LEMON,8)
+				for j in 3: _line(u,287,145+j*17,329-j*3,145+j*17,BROWN,4)
 				_arrow(u,239,164)
 				_arrow(u,381,164,-1)
 

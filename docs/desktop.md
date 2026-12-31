@@ -45,11 +45,11 @@ Your outdoor world, Free roam setting and classroom boosts stay as you left them
 | M | Switch doors in Turning Halls. Elsewhere, pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Use doors, chests, villagers and picture trails in Turning Halls. Elsewhere, open the classroom and pause everyone. |
 | 1, 2, 3 or click | Pick an answer |
-| Esc | Pause, close or return |
+| Esc | Pause, close or return. In the lobby, ask to quit. |
 | F3 | Show or hide the frame rate during play |
 | F11 | Switch full screen on or off |
 
-Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. Turning Halls sits above Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound.
+Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. Turning Halls sits above Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound. Turn on **Calm motion** to stop the camera shaking and swap the red and blue flashes for a steady border or label.
 
 For smoother play, choose **Settings → Graphics → Performance**. This lowers the 3D resolution, turns off dynamic shadows and removes edge smoothing. The menus and questions stay sharp. Switch back to **High detail** any time. Press **F3** during play to compare the frame rate on the same stretch of road. On a Mac keyboard you may need **Fn + F3**.
 
@@ -62,12 +62,12 @@ Four blue runners face four red runners across a compact three-island arena (520
 - Combat: Fire the long-range Bolt Blaster (Left-click or F) to freeze rivals with a dizzy spiral stun (~100 m range) and make them drop a carried flag on the field. Dash-tackle (Shift or Right-click) into rivals anywhere on the map to knock them back and snatch their flag. Both hits award +2 bonus coins.
 - Stealth: Duck behind walls, towers and maze corners to break line-of-sight, step into glowing Stealth Bushes (no extra key needed), or hold C to sneak. Red guards switch between patrol, spotted (!) and searching your last-seen spot (?).
 - Gadgets: Pick up respawning Stealth Cloaks (8 s invisibility), Blast Waves (expanding 18 m ring that launches rivals away, drops flags and gives +2 coins per rival hit) and Turbo Cells (speed burst plus bump knockback) along cross-streets and bridges. Nearby pickups show floating labels.
-- **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving.
-- Three lives: Each zap, tackle, tag or Blast Wave costs you one life. Eat apples, bread or roast chicken to get lives back. If you lose all three, you start again at your castle with three new lives, but without the gear you collected. The score stays the same. Computer players have three hearts and heal at their own castle.
+- **Rookie recovery** gives you three seconds of protection from the moment a bolt, tag or tackle hits. After a zap wears off, you have about two seconds left to get moving. If you keep getting hit, protection grows to six seconds until you next score.
+- Three lives: Each zap, tackle or tag costs you one life. Eat apples, bread or roast chicken to get lives back. If you lose all three, you start again at your castle with three new lives, but without the gear you collected. The score stays the same. Computer players have three hearts and heal at their own castle.
 
 #### Build cover
 
-Face an open spot and press **B**. A blue block appears about five metres ahead. Hide behind it to stop a bolt, arrow or sword swing, or press **Space** to jump on top. Rivals can jump it too. Blast Waves still reach you. Leave the flags, starting areas, pads and gear clear.
+Face an open spot and press **B**. A blue block appears about five metres ahead. Hide behind it to stop a bolt, arrow or sword swing, or press **Space** to jump on top. Rivals can jump it too. Leave the flags, starting areas, pads and gear clear.
 
 You have three blocks. Each flashes orange just before it disappears and returns to your supply after 24 seconds of play. A classroom break pauses the countdown.
 
@@ -145,8 +145,8 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 #### Travel with your squad
 
-- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows or refresh your shield to 35 seconds. Check how many arrows will fit before you pay, or earn them with a puzzle.
-- **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead.
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows, mend your armor for 15 Run Gold or refresh your shield to 35 seconds. Check how many arrows will fit before you pay, or earn them with a puzzle.
+- **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead. In Free roam every chest pays 5 coins, and some still hold a better Pickaxe.
 - **Read the fight.** Zombies and giants rear up under a red **!** before they strike. Slash them to stop the blow, dodge with **Shift** or step out of reach. Creepers hiss and flash white, so slash them or move away. Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them.
 - **Shoot from far away.** Press **R** or right-click to fire your bow at a monster across the road. A rough aim is enough if nothing is in the way. Your quiver holds 30 arrows. Villages top it up to 12, and you can find more in quivers and chests.
 - **Win some space.** Each monster you beat earns 3 Run Gold, or 20 for a giant, and stays away for a while so you can explore.
@@ -183,7 +183,7 @@ Other than sound tiles, choosing an answer submits it. A speaker plays audio wit
 
 ### Listen or read
 
-With **Voice** on, each of the 198 questions plays once as its picture appears. The recordings work offline. Hints, examples and spoken answer choices use the computer’s English voice if available. They stay on screen. Switch **Voice** off in Settings for quiet practice.
+With **Voice** on, each of the 198 questions plays once as its picture appears. The recordings work offline. Hints, examples and spoken answer choices use the computer’s English voice. They stay on screen. If the computer has no English voice, their speakers are hidden. Switch **Voice** off in Settings for quiet practice.
 
 Select Lucian's portrait (or your custom name) to open the locker: pick your name (1 to 18 characters), choose one of six robot skins, unlock scarf colours with coins, and view XP, Style Tokens and recent practice. Open Outfit Store from the big button in the lobby or from the locker to try on individual outfits, hats, capes, wings or discounted Full Sets live on a rotating 3D preview before buying them with Style Tokens for you, Pip, Nova and Jet. Every solved puzzle earns 1 token, finishing a round or beating a boss earns 2 tokens, and 100 coins can be traded for 1 token inside the store. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 

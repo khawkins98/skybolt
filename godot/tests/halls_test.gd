@@ -45,6 +45,7 @@ func _answer(correct: bool) -> void:
 		_check(app.state == "question" and journal.task.preview == slot, "A tile previews without crossing")
 		_key(KEY_ENTER)
 	_check(app.state == "play" and app.sim.halls.opening >= 0, "The same transition follows either answer")
+	_check(app.announcement == "The door swings open!" and app.announce_left == 1.6, "Either answer gets the same cheerful line")
 
 func _passage() -> void:
 	var old = app.sim.halls.plan
@@ -141,7 +142,7 @@ func _exercise() -> void:
 	var coins: int = app.prefs.coins
 	_answer(false)
 	_check(halls.route.remaining() == 6 and halls.opened == 1, "First wrong turn adds a step")
-	_check(app.prefs.coins == coins and app.announce_left == 0 and app.audio.reading.is_empty(), "Quiet detour with no penalty alert")
+	_check(app.prefs.coins == coins and app.audio.reading.is_empty(), "A detour with no penalty alert")
 	app._process(0.1)
 	var before_pause := halls.amount
 	_key(KEY_ESCAPE)

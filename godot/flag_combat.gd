@@ -12,7 +12,12 @@ const BOLT_LIFE := 1.45
 const BOLT_RADIUS := 1.75
 # Protection starts at impact, so allow time to steer or fire after the stun.
 const ROOKIE_HIT_RECOVERY := 3.0
+# From the third hit since their last capture, a Rookie gets a longer run.
+const ROOKIE_REPEAT_RECOVERY := 6.0
 const FLAG_SWORD_REACH := 3.8
+const ROOKIE_RIVAL_COOLDOWN := 3.0
+# Longer than every reach in contacts(), so distant pairs can be skipped cheaply.
+const CONTACT_RANGE := 2.4
 
 # The player's lives only come back with food, or all three at once at home
 # after the last one goes.
@@ -80,7 +85,7 @@ static func fire_bolt(m: Match, a: Runner, dir: Vector2) -> bool:
 	if a.fire_cd > 0.0 or a.stun > 0.0 or a.knocked_out:
 		return false
 	var aim_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2(sin(a.heading), -cos(a.heading))
-	a.fire_cd = BOLT_COOLDOWN if a == m.player else (2.2 if (m.easy and a.side < 0) else 1.9)
+	a.fire_cd = BOLT_COOLDOWN if a == m.player else (ROOKIE_RIVAL_COOLDOWN if (m.easy and a.side < 0) else 1.9)
 	a.reveal_timer = 0.85
 	if a == m.player:
 		var best_dot := 0.94
@@ -218,7 +223,14 @@ static func update_bolts(m: Match, dt: float) -> void:
 		b.pos = next_pos
 		b.life = life
 
+# Every hit counts here, with or without a flag. A capture resets the count.
+static func _rookie_recovery(player: Runner) -> float:
+	player.resets += 1
+	return ROOKIE_HIT_RECOVERY if player.resets < 3 else ROOKIE_REPEAT_RECOVERY
+
 static func _carrier_setback(m: Match, victim: Runner) -> void:
+	if m.easy and victim == m.player:
+		return # _rookie_recovery has already counted this hit.
 	victim.resets += 1
 	if victim != m.player:
 		if victim.role == "courier" or victim.role == "scout":
@@ -236,7 +248,7 @@ static func bolt_hit(m: Match, shooter: Runner, victim: Runner, dir: Vector2, ve
 	victim.hidden = false
 	victim.stun = (1.05 if m.easy else 1.25) if victim == m.player else 1.8
 	victim.zapped = victim.stun
-	victim.safe = maxf(victim.safe, ROOKIE_HIT_RECOVERY if (m.easy and victim == m.player) else 2.0)
+	victim.safe = maxf(victim.safe, _rookie_recovery(victim) if (m.easy and victim == m.player) else 2.0)
 	victim.vy = 6.2
 	victim.air = 0.10
 	_push_away(m, victim, dir, 3.8)
@@ -297,7 +309,7 @@ static func tackle(m: Match, attacker: Runner, victim: Runner) -> void:
 	victim.cloak = 0.0
 	victim.hidden = false
 	victim.stun = (0.60 if m.easy else 0.80) if victim == m.player else 1.6
-	victim.safe = maxf(victim.safe, ROOKIE_HIT_RECOVERY if (m.easy and victim == m.player) else 2.5)
+	victim.safe = maxf(victim.safe, _rookie_recovery(victim) if (m.easy and victim == m.player) else 2.5)
 	victim.vy = 8.5
 	victim.air = 0.14
 	_push_away(m, victim, push_dir, 6.0)
@@ -319,7 +331,9 @@ static func contacts(m: Match) -> void:
 		if a.stun > 0 or a.away_from_ground > 0:
 			continue
 		for rival in m.runners:
-			if a.side == rival.side or rival.stun > 0 or m.shield(rival) or rival.away_from_ground > 0:
+			if a.side == rival.side or absf(a.pos.x - rival.pos.x) > CONTACT_RANGE or absf(a.pos.z - rival.pos.z) > CONTACT_RANGE:
+				continue
+			if rival.stun > 0 or m.shield(rival) or rival.away_from_ground > 0:
 				continue
 			if absf(a.pos.y - rival.pos.y) > 1.8:
 				continue
@@ -357,26 +371,27 @@ static func _tag(m: Match, a: Runner, rival: Runner) -> void:
 		a.safe = maxf(a.safe, 0.8)
 	if a == m.player:
 		m.tags += 1
+		m.coins += 2
 		if gave_to_tagger:
-			m.cue.emit("tag", "Blue flag recovered! Carry it to blue base!" if snatched == 1 else "Flag snatched! Run it home!", a)
+			m.cue.emit("tag", "Blue flag recovered! Carry it to blue base!" if snatched == 1 else "Flag snatched! Run it home! +2 coins!", a)
 		else:
-			m.cue.emit("tag", "Flag knocked loose!" if dropped else "Tagged " + rival.name + "!", a)
+			m.cue.emit("tag", "Flag knocked loose! +2 coins!" if dropped else "Tagged " + rival.name + "! +2 coins!", a)
 	elif rival == m.player:
 		m.cue.emit("hit_player", "%s took the flag! Chase them down!" % a.name if gave_to_tagger else ("Flag dropped! Chase %s!" % a.name if dropped else "Tagged by %s! Hide in a bush or blast back!" % a.name), rival)
 	elif dropped:
 		m.cue.emit("notice", "%s snatched the flag!" % a.name if gave_to_tagger else "%s knocked the flag loose!" % a.name, a)
-	rival.resets += 1
 	if rival == m.player and m.easy:
 		var push_diff := rival.flat() - a.flat()
 		var push_dir := push_diff.normalized() if push_diff.length_squared() > 0.001 else Vector2(0.0, float(rival.side))
 		rival.cloak = 0.0
 		rival.hidden = false
 		_push_away(m, rival, push_dir, 7.5)
-		rival.safe = ROOKIE_HIT_RECOVERY
+		rival.safe = _rookie_recovery(rival)
 		rival.stun = 0.65
 		rival.vy = 7.5
 		rival.air = 0.12
 		return
+	rival.resets += 1
 	rival.cloak = 0.0
 	rival.hidden = false
 	rival.stun = 0.65

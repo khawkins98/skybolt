@@ -731,7 +731,7 @@ func _build_adventure() -> void:
 			_pad(-16.0, camp_center_z + 30.0, "classroom")
 			_pad(0.0, -start - 182.0, "speed")
 			_npc(-12.0, camp_center_z - 12.0, "blacksmith", "Blacksmith", ci, "Spend Run Gold or solve 1 puzzle for a free upgrade!")
-			_npc(12.0, camp_center_z - 12.0, "trader", "Arrow Trader", ci, "Stock up on Arrows (R), Hearts and Shields!")
+			_npc(12.0, camp_center_z - 12.0, "trader", "Arrow Trader", ci, "Stock up on Arrows (R), Shields and armor repairs!")
 			_npc(9.0, camp_center_z + 10.0, "scout", "Village Scout", ci, plan.scout_tip)
 			for z_local in [22.0, 34.0, 46.0, 58.0, 70.0]:
 				_star(0.0, -start - z_local)

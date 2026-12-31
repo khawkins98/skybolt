@@ -116,16 +116,18 @@ func _next(options: Array, maze_door := false):
 	if n > 0 and log_items.back().support == "Retry":
 		# Display names can change while saved IDs stay stable.
 		var current_topic: String = ids[log_items.back().id].topic
+		# A neighbour that needed help last time waits for its own review.
+		# Otherwise one tricky topic would fill half of the practice.
 		for q in options:
-			if q.topic == current_topic and (not last.has(q.id) or last[q.id] < n - 3):
+			if q.topic == current_topic and (not last.has(q.id) or (last[q.id] < n - 3 and log_items[last[q.id]].support == "Solo")):
 				return q
 	if n - last_review >= 4:
 		for q in options:
 			if last.has(q.id) and n - last[q.id] >= 4 and log_items[last[q.id]].support != "Solo":
 				return q
-	# Vary fresh door topics after independent success. An unfinished
-	# attempt, a related retry and a due review all take precedence.
-	if maze_door and n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
+	# Vary fresh topics after independent success. An unfinished attempt,
+	# a related retry and a due review all take precedence.
+	if n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
 		var previous: Dictionary = ids[log_items.back().id]
 		for q in options:
 			if last.has(q.id):

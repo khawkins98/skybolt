@@ -169,6 +169,9 @@ static func step(m: Match, a: Runner, dt: float) -> void:
 	var pace := 11.4 if defending else 13.8
 	if thief != null and thief == m.player:
 		pace = 15.2 if thief.carry else 14.2
+		# A new player needs a real chance to get away.
+		if m.easy:
+			pace = 13.6 if thief.carry else 12.4
 	if m.easy and a.side < 0:
 		pace *= 0.92
 	if a.carry:
