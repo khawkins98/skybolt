@@ -148,9 +148,9 @@ const SPECS := {
 		"controls_pairs": [
 			["W A S D", "Move"], ["Mouse", "Look around"],
 			["E / F / Click", "Try a door"], ["1  2  3", "Choose answer"],
-			["Hold Q", "Follow the trail"], ["M", "Show the trail"],
+			["Hold Q", "Auto-walk"], ["M", "Change door"],
 			["Space", "Jump"], ["V", "Switch view"],
-			["B", "Explore picture"], ["Esc", "Pause or close"],
+			["B", "Try puzzle picture"], ["Esc", "Pause or close"],
 		],
 		"intro_hint": "Pick a door. Help the moths find daylight.",
 		"districts": 1,

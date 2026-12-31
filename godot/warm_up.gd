@@ -37,7 +37,7 @@ static func looks_of(node: GeometryInstance3D) -> PackedStringArray:
 
 ## Put the specks in front of each camera. Free the returned trays once drawn.
 ## Shaders that move vertices can enlarge a speck, so cover the views meanwhile.
-static func rehearse(stage: Node3D, cameras: Array[Camera3D]) -> Array[Node3D]:
+static func rehearse(stage: Node3D, cameras: Array[Camera3D], local_lights := true) -> Array[Node3D]:
 	var nodes: Dictionary[GeometryInstance3D, bool] = {}
 	var found := looks(stage)
 	for look in found:
@@ -49,13 +49,17 @@ static func rehearse(stage: Node3D, cameras: Array[Camera3D]) -> Array[Node3D]:
 	for camera in cameras:
 		var tray := Node3D.new()
 		tray.position.z = -3.0
-		# A lamp in range selects another version of each lit shader.
-		var lamp := OmniLight3D.new()
-		lamp.omni_range = 0.3
-		lamp.position.x = 0.5
-		tray.add_child(lamp)
+		# Compile the extra lighting variant only where local lamps can
+		# actually reach the player. The maze uses a single directional sun.
+		var samples := [-0.5]
+		if local_lights:
+			var lamp := OmniLight3D.new()
+			lamp.omni_range = 0.3
+			lamp.position.x = 0.5
+			tray.add_child(lamp)
+			samples.append(0.5)
 		for node in nodes:
-			for x in [-0.5, 0.5]:
+			for x in samples:
 				var speck := _speck(node)
 				speck.position.x = x
 				speck.scale = Vector3.ONE * SPECK

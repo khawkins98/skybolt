@@ -112,7 +112,7 @@ func _cell(shell: Geometry, tile: Vector2i, plan: Plan, portals: Dictionary[Vect
 			_face(shell, origin, across, rise, ends, Rect2(left, lintel, 1 - 2 * left, 1 - lintel))
 		else:
 			_face(shell, origin, across, rise, ends)
-			if posmod(hash([tile, i, plan.seed_value]), 11) == 0:
+			if plan.has_picture(tile, i):
 				_marbles.append(_joinery.stairs(_room, pos, normal))
 	_face(shell, center, Vector3.RIGHT * size, Vector3.FORWARD * size, edges)
 	_face(shell, center + Vector3.UP * HEIGHT, Vector3.RIGHT * size, Vector3.FORWARD * size, edges, Rect2(0, 1, 1, -1))

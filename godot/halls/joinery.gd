@@ -11,12 +11,18 @@ const TEAL := Color("158b8e")
 const GOLD := Color("ffbf51")
 const LIGHT := Color("fff3b7")
 const WHITE := Color("fffbed")
+# Deeper shades of the preview colours keep the brass trim visible in the light.
+const ENAMEL := {
+	"speed": Color("e8780a"),
+	"shield": Color("128adf"),
+	"jump": Color("19af53"),
+}
 
 var _paint := ShaderMaterial.new()
 var _lettering := StandardMaterial3D.new()
 var _titles: Dictionary[String, TextMesh] = {}
 var _frame: ArrayMesh
-var _panel: ArrayMesh
+var _panels: Dictionary[String, ArrayMesh] = {}
 var _passage: ArrayMesh
 var _garden: ArrayMesh
 var _stairs: ArrayMesh
@@ -30,16 +36,18 @@ func _init() -> void:
 func portal(parent: Node3D, door: Dictionary, finale: bool) -> Node3D:
 	if not _frame:
 		_frame = _make_frame()
-		_panel = _make_panel()
 		_passage = _make_passage()
 		_garden = _make_garden()
 	var frame := _place(parent, _frame, door.pos)
 	frame.basis = Basis(Vector3.UP.cross(door.normal), Vector3.UP, door.normal)
 	_place(frame, _garden if finale else _passage, Vector3.ZERO)
-	_sign(frame, "EXIT" if finale else Journal.SUBJECTS[door.subject], Vector3(0, 3.87, 0.21), 0.48)
+	_sign(frame, "EXIT" if finale else Journal.SUBJECTS[door.subject], Vector3(0, 3.93, 0.21), 0.58)
 	if finale:
 		return null
-	var panel := _place(frame, _panel, Vector3(-HALF_WIDTH, 0, 0.04))
+	var subject: String = door.subject
+	if not _panels.has(subject):
+		_panels[subject] = _make_panel(ENAMEL[subject])
+	var panel := _place(frame, _panels[subject], Vector3(-HALF_WIDTH, 0, 0.04))
 	_sign(panel, "?", Vector3(HALF_WIDTH, 2.15, 0.178), 1.20)
 	return panel
 
@@ -91,16 +99,16 @@ static func _make_frame() -> ArrayMesh:
 	# Crown and enamel subject plaque.
 	g.box(Vector3(0, TOP + 0.10, 0.08), Vector3(3.0, 0.22, 0.18), DARK)
 	g.box(Vector3(0, TOP + 0.18, 0.08), Vector3(3.18, 0.10, 0.25), GOLD)
-	g.box(Vector3(0, 3.87, 0.095), Vector3(2.40, 0.86, 0.14), GOLD, 0.12)
-	g.box(Vector3(0, 3.87, 0.145), Vector3(2.28, 0.72, 0.10), DARK, 0.09)
-	_star(g, Vector3(0, 4.35, 0.15), 0.28)
+	g.box(Vector3(0, 3.91, 0.095), Vector3(2.68, 0.94, 0.14), GOLD, 0.12)
+	g.box(Vector3(0, 3.91, 0.145), Vector3(2.56, 0.80, 0.10), DARK, 0.09)
+	_star(g, Vector3(0, 4.43, 0.15), 0.28)
 	return g.bake()
 
-static func _make_panel() -> ArrayMesh:
+static func _make_panel(enamel: Color) -> ArrayMesh:
 	var g := Geometry.new()
 	# Origin at the left hinge, so the door swings into the light.
 	var mid := Vector3(HALF_WIDTH, TOP * 0.5, -0.07)
-	g.box(mid, Vector3(HALF_WIDTH * 2, TOP, 0.14), TEAL)
+	g.box(mid, Vector3(HALF_WIDTH * 2, TOP, 0.14), enamel, 0.035, 0.30, 0.08)
 	for side in [-1.0, 1.0]:
 		g.box(mid + Vector3(0.99 * side, 0, 0.08), Vector3(0.05, 2.98, 0.04), GOLD)
 		g.box(mid + Vector3(0, 1.49 * side, 0.08), Vector3(2.03, 0.05, 0.04), GOLD)

@@ -34,6 +34,16 @@ Start with one thing a learner should be able to show on a fresh example. Give i
 
 **Evidence.** A follow-up check in the packaged Linux game confirmed that the English example was accessible. A separate muted Maths test checked that returning preserved the attempt, omitted the rejected choice and allowed the full reward. These historical screens show the change. The session did not verify spoken output or a child's understanding.
 
+## Turning Halls · Finding a second example
+
+Three simulated players reached daylight in the muted Linux game. One wanted to practise Maths but had to follow an unlabelled route and hope for a Maths door. Another tried to use a moving staircase picture and found it did nothing. A finish alone would have hidden both problems.
+
+We added a [subject selector and secret trails](desktop.md#turning-halls). Two fresh players tried the maze without a walkthrough. One found the staircase trail and collected a coin. The other chose Maths, picked 2/2 for two shaded quarters, then used the grouping example on the next visit to choose 1/2. They matched 2/6 to 1/3 and 6/8 to 3/4 without opening help. These observations show that the controls and retry path were discoverable. To check a child's understanding, ask them to show why the shaded length stays the same when they join the pieces.
+
+A sixth player collected two sun coins and visited all three subjects. Their screenshots showed the robot hiding a coin and the trail switching subjects after pickup. Check these side trips in both camera views. The prize now floats above the helmet in third person and the trail remembers the original door.
+
+The [maze tests](../godot/tests/halls_test.gd) check that switching doors, taking a detour and revisiting a question preserve the attempt and its full reward. Keep the route change quiet. A player should be able to recognise a puzzle they worked out at the end without seeing a list of misses.
+
 ## A reusable playtest sheet
 
 **For the organiser.** Record the build and platform, lesson ID, input method, audio availability and starting state. Use a disposable save and inspect the first screen. Define success and what must stay intact. For a first attempt, use a fresh participant and a separate application profile. For a resumption test, deliberately restore the earlier state.

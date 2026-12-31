@@ -16,6 +16,14 @@ var near_door := -1
 var opening := -1
 var amount := 0.0
 var fade := 0.0
+# The sun remembers the brightest stretch reached. A detour never takes light away.
+var sunlight := 0
+var solved_topic := ""
+var visits_by_subject := {}
+var exit_coins := 0
+var destination := 0
+var finding_item := false
+var near_picture := false
 var guiding := false
 var walking := false
 var trail := PackedVector3Array()
@@ -28,6 +36,10 @@ var haste: float:
 var slow: float:
 	get: return _player.slow_timer
 
+var _picked := false
+var _last_tile := Vector2i(-1, -1)
+var _wait_for_release := false
+var _hold_delay := 0.0
 var _journey_seed: int
 var _player: Runner
 var _from: Vector3
@@ -42,6 +54,14 @@ func _init(world: int, player: Runner) -> void:
 
 func _enter(subject: String) -> void:
 	plan = Plan.new(_journey_seed, route.visit(), route.theme(), route.finale(), subject)
+	sunlight = maxi(sunlight, plan.theme)
+	_picked = false
+	_wait_for_release = false
+	_hold_delay = 0.0
+	finding_item = false
+	near_picture = false
+	_last_tile = plan.tile_at(plan.spawn)
+	destination = plan.nearest_door(plan.spawn)
 	_player.spawn = plan.spawn
 	_player.reset_to(plan.spawn)
 	_player.heading = 0.0
@@ -62,7 +82,36 @@ func _enter(subject: String) -> void:
 		visitor = ["", "moth", "", "gum"][opened % 4]
 		visitor_pos = plan.treasures[1]
 
+## The named door stays selected until the next hall, even if a different
+## door is closer while rounding a corner. Manual movement stays available.
+func switch_door() -> void:
+	if opening >= 0 or plan.finale:
+		return
+	if not finding_item:
+		destination = (destination + 1) % plan.doors.size()
+	_picked = true
+	finding_item = false
+	show_trail()
+
+func reveal_item() -> void:
+	if not near_picture or walking or opening >= 0:
+		return
+	# A treasure hunt borrows the trail, keeping the named door for later.
+	_picked = true
+	finding_item = true
+	show_trail()
+
+func press_guide() -> void:
+	if opening >= 0:
+		return
+	show_trail()
+	_hold_delay = 0.18
+
 func show_trail() -> void:
+	if opening >= 0:
+		return
+	_wait_for_release = false
+	_clear_trail()
 	_trail_left = 8.0
 
 func _clear_trail() -> void:
@@ -75,22 +124,27 @@ func _clear_trail() -> void:
 func assist(held: bool, steering: bool) -> void:
 	if opening >= 0:
 		return
-	if held:
+	if not held:
+		_wait_for_release = false
+		_hold_delay = 0.0
+	if _wait_for_release:
+		return
+	if held and _hold_delay <= 0.0:
 		_trail_left = 1.8
 	if _trail_left <= 0.0:
 		if guiding:
 			_clear_trail()
 		return
 	var current := plan.tile_at(_player.pos)
-	var walk := held and not steering
+	var walk := held and not steering and _hold_delay <= 0.0
 	if not guiding or (not walking and (current != _trail_tile or walk)):
-		trail = plan.path_to_door(_player.pos)
+		trail = plan.path_to_treasure(_player.pos) if finding_item else plan.path_to_door(_player.pos, destination)
 		_trail_tile = current
 	guiding = true
 	walking = walk
 
 func _follow() -> Vector2:
-	if near_door >= 0 and not plan.finale:
+	if not finding_item and near_door == destination and not plan.finale:
 		var door: Dictionary = plan.doors[near_door]
 		_player.heading = atan2(-door.normal.x, door.normal.z)
 		return Vector2.ZERO
@@ -127,6 +181,8 @@ func enter_door(correct: bool) -> void:
 		# The same doorway folds into different physical corridors on
 		# the two outcomes, even when both floors share a palette.
 		_journey_seed = hash([plan.seed_value, opening, correct])
+		var subject: String = plan.doors[opening].subject
+		visits_by_subject[subject] = visits_by_subject.get(subject, 0) + 1
 		route.answer(correct)
 
 func _cross(m: Match, dt: float) -> void:
@@ -148,6 +204,7 @@ func tick(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 		_cross(m, dt)
 		return
 	_room_time += dt
+	_hold_delay = maxf(0.0, _hold_delay - dt)
 	_trail_left = maxf(0.0, _trail_left - dt)
 	fade = maxf(0.0, fade - dt * 2.8)
 	_player.advance_timers(dt)
@@ -158,6 +215,11 @@ func tick(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 			enter_door(true)
 		return
 	_encounters(m, dt)
+	var here := plan.tile_at(_player.pos)
+	if not walking and not _picked and not finding_item and _last_tile != here:
+		destination = plan.nearest_door(_player.pos)
+		_last_tile = here
+	near_picture = not treasure.is_empty() and not finding_item and near_door < 0 and plan.by_picture(_player.pos)
 
 func _move(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 	var p := _player
@@ -204,11 +266,17 @@ func _encounters(m: Match, dt: float) -> void:
 	if not treasure.is_empty() and pos.distance_to(plan.treasures[0]) <= 1.55:
 		if treasure == "shield":
 			gum_guard = true
-			m.cue.emit("star", "Gum shield ready!", _player)
+			m.cue.emit("star", "Shield blocks gum once!", _player)
 		else:
 			m.coins += 5
 			m.cue.emit("star", "Sun coin   +5", _player)
 		treasure = ""
+		if finding_item:
+			finding_item = false
+			# Don't let a held Q take the player straight past the prize.
+			_wait_for_release = walking
+			_trail_left = 0.0
+			_clear_trail()
 	if visitor.is_empty():
 		return
 	# The moth comes to greet you. Gum bounces around its patch of carpet.

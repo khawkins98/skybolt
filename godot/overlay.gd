@@ -22,7 +22,7 @@ func _draw():
 	if g.state=="lobby":
 		lobby()
 		return
-	if not g.sim:
+	if not g.sim or (g.state == "loading" and g.mode == "halls"):
 		art()
 	match g.state:
 		"play": HUD.render(self)
@@ -68,9 +68,12 @@ func _draw():
 		"worlds","map": region_map()
 		"loading":
 			draw_rect(Rect2(-margin,size),Color("0a204ca8"))
-			slab(Rect2(410,341,620,128),NAVY,28)
-			txt("Building world "+str(data.route)+"...",410,352,620,54,38,GOLD)
-			txt(g.track.zones[0].name,420,411,600,39,26,WHITE,BODY)
+			if g.mode == "halls":
+				HallHUD.loading(self)
+			else:
+				slab(Rect2(410,341,620,128),NAVY,28)
+				txt("Building world "+str(data.route)+"...",410,352,620,54,38,GOLD)
+				txt(g.track.zones[0].name,420,411,600,39,26,WHITE,BODY)
 	if g.calm > 0.0 and g.state in ["encounter", "stall", "classroom"]:
 		# The screen brightens once it is ready for a click.
 		draw_rect(Rect2(-margin, size), Color(0.02, 0.08, 0.22, 0.62 * minf(1.0, g.calm / 0.35)))
@@ -102,7 +105,7 @@ func pause_panel():
 	else:
 		btn("classroom","Classroom    E",482,282,476,64,"purple")
 	if halls:
-		txt("Hold Q to follow the trail to a door.",472,363,496,59,23,PALE,BODY)
+		txt("Hold Q to walk. M changes the door.",472,363,496,59,23,PALE,BODY)
 	else:
 		btn("map","World map    M",482,363,476,59)
 	var view_label := "Third person" if data.first else "First person"
@@ -438,7 +441,7 @@ func drop_zone() -> Rect2:
 ## What solving this puzzle does, in a few words.
 func quiz_prize() -> String:
 	match g.quiz_context.kind:
-		"door": return "Solve to get closer to daylight"
+		"door": return "Pick a tile, then Check" if journal.is_tiles() else "Pick an answer to open"
 		"boss":
 			var jailed: Array[String] = g.sim.jailed_names()
 			if jailed.is_empty():
@@ -1002,7 +1005,9 @@ func results():
 	var stats = "%s discovered   •   %s" % [counted(g.travel_seen.size(),"district"),counted(m.bonus,"bonus star")]
 	if not g.exploring:
 		if g.mode == "halls":
-			line = "A little moth follows you out and flutters off into the sunshine."
+			line = "The moths fly out with you into the sunshine!"
+			if not m.halls.solved_topic.is_empty():
+				line = "The moths are free! You solved the “%s” puzzle." % m.halls.solved_topic
 			stats = "%s opened" % counted(m.halls.opened, "door")
 		elif g.mode=="flag":
 			line = "Pip waves from the castle. “We did it!”" if win else "Red got there first. Pip saves you a spot for the rematch."
@@ -1026,14 +1031,24 @@ func results():
 			if race_place > 0:
 				line = ("Faster than Pip, Nova and Jet! " if race_place == 1 else "What a race! ") + "Prize: %d coins." % m.race.PRIZES[race_place - 1]
 			stats = "Both bosses beaten!" if m.boss_rush else "%d:%02d     •     %s" % [int(m.elapsed/60),int(m.elapsed)%60,"Personal best!" if g.record else "3,600 metres"]
-	txt(stats,349,240,742,60,37,GOLD)
-	paragraph(line,373,306,694,83,27)
+	if g.mode == "halls":
+		txt(stats,349,217,742,52,35,GOLD)
+		HallHUD.subjects(self, m.halls.visits_by_subject)
+		paragraph(line,373,323,694,78,26)
+	else:
+		txt(stats,349,240,742,60,37,GOLD)
+		paragraph(line,373,306,694,83,27)
 	var gain_line := "+%s" % counted(g.reward,"coin")
 	if g.practice_count > 0:
 		gain_line += "     •     %s this round" % counted(g.practice_count,"puzzle")
 	if g.round_tokens > 0:
 		gain_line += "     •     +%s" % counted(g.round_tokens,"token")
-	txt(gain_line,330,410,780,55,30,GREEN)
+	if g.mode == "halls":
+		var puzzles: int = g.reward - m.coins - m.halls.exit_coins
+		txt("Found %d     +     Puzzles %d     +     Exit %d" % [m.coins, puzzles, m.halls.exit_coins], 334, 396, 772, 34, 22, PALE, BODY)
+		txt(gain_line,330,433,780,48,30,GREEN)
+	else:
+		txt(gain_line,330,410,780,55,30,GREEN)
 	var balance := "Bank   %s   •   %s" % [counted(data.coins, "coin"), counted(data.tokens, "token")]
 	txt(balance if journal.profile.saved else "Progress isn’t saving",360,482,720,52,24,PALE,BODY)
 	btn("home","Lobby",384,570,283,66)

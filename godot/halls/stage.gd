@@ -33,7 +33,7 @@ func sync(game, dt: float) -> void:
 		game.pitch = -0.06 if game.prefs.first else -0.21
 		game.view = lerp_angle(game.view, facing, 1.0 - exp(-4.5 * dt))
 	animate(game.sim.elapsed, _halls.opening, _halls.amount)
-	_curios.sync(_halls, p.pos, game.sim.elapsed)
+	_curios.sync(_halls, p.pos, game.sim.elapsed, game.prefs.first)
 
 ## Both lenses stay inside the current room, including under the low ceiling
 ## during a jump. Retreat smoothly from a wall after a tight corner.

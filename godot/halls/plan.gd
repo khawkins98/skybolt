@@ -53,24 +53,57 @@ func center(tile: Vector2i) -> Vector3:
 func tile_at(point: Vector3) -> Vector2i:
 	return Vector2i(roundi(point.x / cell), roundi(point.z / cell))
 
-## Includes the starting tile, each turn and the exact threshold. With no
-## door selected, follow the shortest walk, even around a long dividing wall.
-func path_to_door(from: Vector3, index := -1) -> PackedVector3Array:
+## Use the same rule for the framed marble and its secret trail.
+func has_picture(tile: Vector2i, side: int) -> bool:
+	return posmod(hash([tile, side, seed_value]), 11) == 0
+
+func by_picture(at: Vector3) -> bool:
+	var tile := tile_at(at)
+	var offset := at - center(tile)
+	for i in STEPS.size():
+		var side: Vector2i = STEPS[i]
+		if not walls.has(tile + side) or not has_picture(tile, i):
+			continue
+		var normal := Vector3(side.x, 0, side.y)
+		# Doorways always replace artwork, even when the tile hash matches.
+		var wall := center(tile) + normal * (cell * 0.5)
+		if offset.dot(normal) >= 0.0 and absf(offset.dot(Vector3.UP.cross(normal))) <= 1.95:
+			for door in doors:
+				if door.pos == wall:
+					return false
+			return true
+	return false
+
+## Include the starting tile, each turn and the exact threshold.
+func _path(from: Vector3, goal: Vector3) -> PackedVector3Array:
 	var start := tile_at(from)
 	var path := PackedVector3Array()
-	if not _grid.is_in_boundsv(start) or walls.has(start):
-		return path
-	for i in doors.size():
-		if index != -1 and i != index:
-			continue
-		var door := doors[i]
-		var goal := tile_at(door.pos + door.normal * (cell * 0.5))
-		var tiles := _grid.get_id_path(start, goal)
-		if tiles.is_empty() or (not path.is_empty() and tiles.size() + 1 >= path.size()):
-			continue
-		path.clear()
-		for tile in tiles:
+	if _grid.is_in_boundsv(start) and not walls.has(start):
+		for tile in _grid.get_id_path(start, tile_at(goal)):
 			path.append(center(tile))
+	return path
+
+func path_to_treasure(from: Vector3) -> PackedVector3Array:
+	return _path(from, treasures[0])
+
+func nearest_door(from: Vector3) -> int:
+	var start := tile_at(from)
+	if not _grid.is_in_boundsv(start) or walls.has(start):
+		return 0
+	var nearest := 0
+	var fewest := size * size + 1
+	for i in doors.size():
+		var door := doors[i]
+		var count := _grid.get_id_path(start, tile_at(door.pos + door.normal)).size()
+		if count > 0 and count < fewest:
+			nearest = i
+			fewest = count
+	return nearest
+
+func path_to_door(from: Vector3, index := -1) -> PackedVector3Array:
+	var door := doors[nearest_door(from) if index == -1 else index]
+	var path := _path(from, door.pos + door.normal)
+	if not path.is_empty():
 		path.append(door.pos)
 	return path
 

@@ -55,6 +55,8 @@ func _passage() -> void:
 
 func _exercise() -> void:
 	_walk_worlds()
+	_pick_doors()
+	_secret()
 	_jump_gum()
 	_split_paths()
 	app = load("res://main.tscn").instantiate()
@@ -77,7 +79,20 @@ func _exercise() -> void:
 	_check(not app.exploring and not app.map_view and not app.rear_view, "Free roam cannot bypass the puzzles")
 	_check(not app.bosses and app.sim.runners.size() == 1, "Solo play with no course enemies")
 	var start: Vector3 = app.sim.player.pos
+	_key(KEY_Q)
+	_key(KEY_Q, false)
+	app._process(0.1)
+	_check(halls.guiding and not halls.walking and app.sim.player.pos == start, "A short Q tap lights the route without movement")
+	_key(KEY_Q)
+	app._process(0.1)
+	_key(KEY_Q, false)
+	app._process(0.1)
+	_check(not halls.walking and app.sim.player.pos == start and is_zero_approx(app.yaw), "A tap spanning a frame keeps the player and camera still")
+	# Reset after a failed tap check so subsequent tests are independent.
+	app.sim.player.reset_to(start)
+	var first := halls.destination
 	_key(KEY_M)
+	_check(halls.destination != first, "M picks a different subject before walking")
 	app._process(0.1)
 	_check(halls.guiding and app.state == "play" and app.sim.player.pos == start, "M illuminates a trail without walking")
 	_key(KEY_Q)
@@ -138,6 +153,8 @@ func _exercise() -> void:
 	_key(KEY_E)
 	_check(j.question.id == question and j.task.show == "Hint" and j.task.missed.size() == 1, "The same subject offers a scaffolded retry")
 	_answer(true)
+	_check(halls.visits_by_subject == {subject: 2}, "Both visits count, including the quiet detour")
+	_check(halls.solved_topic == j.question.topic, "The ending remembers a solved retry")
 	_check(app.prefs.coins == coins + 5 and halls.route.remaining() == 5, "Retry earns full credit")
 	_passage()
 	for i in 5:
@@ -170,8 +187,10 @@ func _exercise() -> void:
 		app._process(0.1)
 	_key(KEY_W, false)
 	_check(app.state == "finish" and app.sim.done and app.prefs.rounds == rounds + 1, "Walk through the arch to finish")
+	_check(halls.visits_by_subject.values().reduce(func(a, b): return a + b, 0) == 7, "The garden arch is not a puzzle door")
 	_check(app.audio.speaker.stream == app.audio.clips.halls_exit, "The maze ends with the guide instead of team narration")
 	app.finish()
+	_check(halls.exit_coins == 10 and app.reward - app.sim.coins - halls.exit_coins == 30, "Split coins between pickups, puzzles and exit")
 	_check(app.reward == 45 and app.round_tokens == 8, "Results show door credits as well as the exit payout")
 	_check(app.prefs.coins == bank + 15 and app.prefs.tokens == tokens + 2 and not app.record, "One exit payout with found coins, no race record")
 	_check(app.prefs.boosts.speed == 16.0 and app.prefs.boosts.shield == 0 and app.prefs.boosts.jump == 0, "The maze keeps team boosts intact")
@@ -182,6 +201,11 @@ func _exercise() -> void:
 	for i in 5:
 		await process_frame
 	_check(app.state == "play" and app.sim.halls != halls and app.sim.halls.route.remaining() == 5, "Replay gets fresh rules")
+	var curios = app.arena._curios
+	curios._light_path(PackedVector3Array([Vector3.RIGHT * 2.0]), 0.0, Vector3.ZERO)
+	_check(curios._steps.visible_instance_count > 0, "The last few steps to a prize still have arrows")
+	_check(app.sim.halls.visits_by_subject.is_empty(), "A replay starts without previous visits")
+	_check(app.sim.halls.solved_topic.is_empty() and app.sim.halls.sunlight == 0, "New trip resets the celebration and lights")
 	_check(app.sim.coins == 0 and app.sim.player.pos == start and app.sim.halls.treasure == "coin", "Replay restores spawn and treasure")
 	app.action("home")
 	_check(app.exploring and not app.prefs.discoveries.has("halls1248"), "The maze leaves the lobby setting and map discoveries untouched")
@@ -238,3 +262,63 @@ func _split_paths() -> void:
 		sim.tick(1.5, Vector2.ZERO, false, false)
 		paths.append(halls.plan.walls)
 	_check(paths[0] != paths[1], "Different answers change the physical corridors")
+
+## Walk to each subject in turn, including starting at a different threshold.
+func _pick_doors() -> void:
+	for world in [2163, 1248, 6113, 3946]:
+		var sim := Match.new(Track.new("halls", world))
+		var halls := sim.halls
+		for i in 4:
+			var subjects := {}
+			for choice in 3:
+				halls.switch_door()
+				var goal := halls.destination
+				subjects[halls.plan.doors[goal].subject] = true
+				halls.assist(true, false)
+				_check(halls.trail[-1] == halls.plan.doors[goal].pos, "Trail previews the chosen door")
+				for frame in 350:
+					sim.tick(0.1, Vector2.ZERO, false, false)
+					if halls.near_door == goal:
+						break
+				_check(halls.near_door == goal, "Reach the named subject past other doors")
+			_check(subjects.size() == 3, "Switch cycles through every subject")
+			var lights := halls.sunlight
+			halls.enter_door(i != 2)
+			sim.tick(1.3, Vector2.ZERO, false, false)
+			_check(halls.sunlight >= lights and halls.sunlight >= halls.plan.theme, "The sun never sinks on a detour")
+			_check(halls.destination == halls.plan.nearest_door(sim.player.pos), "The next room starts with the nearest door")
+
+func _secret() -> void:
+	var sim := Match.new(Track.new("halls", 2163))
+	var halls := sim.halls
+	# The moving staircase to the right of the first Science corridor.
+	sim.player.pos = Vector3(20, 0, 13.85)
+	sim.tick(0.1, Vector2.ZERO, false, false)
+	_check(halls.near_picture, "Find the secret in the explorer's first room")
+	halls.assist(true, false)
+	sim.tick(Match.STEP, Vector2.ZERO, false, false)
+	halls.reveal_item()
+	_check(not halls.finding_item, "Walking past a picture cannot activate its hidden action")
+	halls.assist(false, false)
+	sim.tick(Match.STEP, Vector2.ZERO, false, false)
+	var nearest := halls.plan.nearest_door(sim.player.pos)
+	halls.switch_door()
+	if halls.destination == nearest:
+		halls.switch_door()
+	var chosen := halls.destination
+	halls.reveal_item()
+	halls.assist(false, false)
+	_check(halls.finding_item and halls.trail[-1] == halls.plan.treasures[0], "Picture shows the hidden item")
+	halls.switch_door()
+	_check(not halls.finding_item and halls.destination == chosen, "M restores the chosen subject from the secret trail")
+	sim.tick(0.1, Vector2.ZERO, false, false)
+	halls.reveal_item()
+	for i in 100:
+		halls.assist(true, false)
+		sim.tick(0.1, Vector2.ZERO, false, false)
+	_check(not halls.walking and not halls.finding_item and sim.coins == 5, "A held Q stops at the coin")
+	_check(halls.destination == chosen, "Picking up a coin keeps the chosen subject")
+	_check(sim.player.pos.distance_to(halls.plan.treasures[0]) < 1.6, "Stay with the prize")
+	halls.assist(false, false)
+	halls.assist(true, false)
+	_check(halls.walking and halls.trail[-1] == halls.plan.doors[halls.destination].pos, "Q starts a fresh walk")
