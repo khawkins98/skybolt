@@ -6,7 +6,7 @@ Skybolt is a local 3D game for young learners. Play with a keyboard and mouse, s
 
 Follow the [desktop play guide](docs/desktop.md) to start an extracted build. Keep the game and its library together. To run from source, [build the Rust extension](docs/maintenance.md#start-from-a-clean-checkout) with `npm run build:rust`, then open [godot/project.godot](godot/project.godot) in Godot 4.8 stable and press **F5**. The Windows and Mac builds have no verified publisher identity. The play guide covers the platform details and controls.
 
-In **Turning Halls**, you’re on your own in a maze of quiet, shifting corridors. Help the moths find daylight. Walk to a subject door and press **E** to try its puzzle. Hold **Q** if you’d like help finding a door.
+In **Turning Halls**, you’re on your own in a maze of quiet, shifting corridors. Help the moths find daylight. Walk to a subject door and press **E** to try its puzzle. Hold **Q** for a guide. Press **T** to seek treasure, meet villagers or investigate the back door. Fight the occasional cupboard ambush with **F**, or simply run past.
 
 In **Adventure Mode**, take your squad into Willow Woods or wander down Honey Lane. Use **WASD** to roam, **V** to zoom and **M** to pick a star on the map. Hold **Q** to walk to your pin or follow the main road. Try holding **left-click** on the tree and rock beside the starting path. Press **C** to craft your first upgrade.
 

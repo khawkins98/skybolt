@@ -42,7 +42,7 @@ func build(plan: Plan) -> void:
 	_interior.shader = preload("interior.gdshader")
 	rebuild(plan)
 
-func rebuild(plan: Plan) -> void:
+func rebuild(plan: Plan, echo := false) -> void:
 	_panels.clear()
 	_marbles.clear()
 	if _room:
@@ -57,6 +57,9 @@ func rebuild(plan: Plan) -> void:
 	for door in plan.doors:
 		portals[door.pos] = true
 		_panels.append(_joinery.portal(_room, door, plan.finale))
+	if echo:
+		portals[plan.echo_pos()] = true
+		_joinery.portal(_room, {"pos": plan.echo_pos(), "normal": Vector3.FORWARD, "subject": "echo"}, false)
 	var shell := Geometry.new()
 	for y in range(1, plan.size - 1):
 		for x in range(1, plan.size - 1):

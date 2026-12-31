@@ -5,6 +5,8 @@ const Curios = preload("curios.gd")
 
 var _halls: Halls
 var _curios := Curios.new()
+var _guests := preload("guests.gd").new()
+var _revision := 0
 var _floor_plan: Halls.Plan
 
 func setup(halls: Halls) -> void:
@@ -12,12 +14,15 @@ func setup(halls: Halls) -> void:
 	_floor_plan = halls.plan
 	build(_floor_plan)
 	add_child(_curios)
+	add_child(_guests)
+	_guests.sync(halls, _floor_plan.spawn, 0.0, false)
 	_curios.sync(halls, _floor_plan.spawn, 0.0)
 
 func sync(game, dt: float) -> void:
 	if _floor_plan != _halls.plan:
 		_floor_plan = _halls.plan
-		rebuild(_floor_plan)
+		_revision = _halls.shifts.revision
+		rebuild(_floor_plan, _halls.finds.echo)
 		# The doorway turns while the view is covered. Every arrival looks
 		# down a free corridor, even after using a side door.
 		game.yaw = 0.0
@@ -26,13 +31,25 @@ func sync(game, dt: float) -> void:
 		game.pitch_view = game.pitch
 		game.boom = 4.0
 		game.keys.erase(KEY_Q)
+	elif _revision != _halls.shifts.revision:
+		_revision = _halls.shifts.revision
+		rebuild(_floor_plan, _halls.finds.echo)
 	var p = game.sim.player
 	if _halls.opening >= 0 or _halls.walking:
 		var facing: float = p.heading
+		# Frame low treasure beside the runner. A straight-on approach
+		# would completely hide the chest and small visitors behind them.
+		var side := _halls.finds.target
+		var reached := side != "" and _halls.finds.nearby == side
+		if reached and not game.prefs.first and side != "echo":
+			facing += 0.84
 		game.yaw = facing
 		game.pitch = -0.06 if game.prefs.first else -0.21
+		if reached and side == "chest":
+			game.pitch = -0.26 if game.prefs.first else -0.32
 		game.view = lerp_angle(game.view, facing, 1.0 - exp(-4.5 * dt))
 	animate(game.sim.elapsed, _halls.opening, _halls.amount)
+	_guests.sync(_halls, p.pos, game.sim.elapsed, game.prefs.first)
 	_curios.sync(_halls, p.pos, game.sim.elapsed, game.prefs.first)
 
 ## Both lenses stay inside the current room, including under the low ceiling

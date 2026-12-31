@@ -34,7 +34,7 @@ run_godot() {
 
 bash tools/build-rust.sh
 run_godot --import
-for suite in profile journey halls_plan halls visual actor terrain_native spatial_native world harvest_world warm_up flag_ai field_cover race workshop match route home; do
+for suite in profile journey halls_plan halls halls_shifts halls_battle halls_finds visual actor terrain_native spatial_native world harvest_world warm_up flag_ai field_cover race workshop match route home; do
   # Bound a run that never reaches quit(). A frame limit alone is not success.
   args=(--script "tests/${suite}_test.gd" --quit-after 10000)
   if [[ ( $suite == match || $suite == route || $suite == home ) && $# -gt 0 ]]; then args+=(-- "$@"); fi

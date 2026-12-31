@@ -15,6 +15,7 @@ const WHITE := Color("fffbed")
 const ENAMEL := {
 	"speed": Color("e8780a"),
 	"shield": Color("128adf"),
+	"echo": Color("7955bb"),
 	"jump": Color("19af53"),
 }
 
@@ -41,14 +42,15 @@ func portal(parent: Node3D, door: Dictionary, finale: bool) -> Node3D:
 	var frame := _place(parent, _frame, door.pos)
 	frame.basis = Basis(Vector3.UP.cross(door.normal), Vector3.UP, door.normal)
 	_place(frame, _garden if finale else _passage, Vector3.ZERO)
-	_sign(frame, "EXIT" if finale else Journal.SUBJECTS[door.subject], Vector3(0, 3.93, 0.21), 0.58)
+	var title: String = "BACK" if door.subject == "echo" else Journal.SUBJECTS[door.subject]
+	_sign(frame, "EXIT" if finale else title, Vector3(0, 3.93, 0.21), 0.58)
 	if finale:
 		return null
 	var subject: String = door.subject
 	if not _panels.has(subject):
 		_panels[subject] = _make_panel(ENAMEL[subject])
 	var panel := _place(frame, _panels[subject], Vector3(-HALF_WIDTH, 0, 0.04))
-	_sign(panel, "?", Vector3(HALF_WIDTH, 2.15, 0.178), 1.20)
+	_sign(panel, "..." if subject == "echo" else "?", Vector3(HALF_WIDTH, 2.15, 0.178), 1.20)
 	return panel
 
 func stairs(parent: Node3D, pos: Vector3, normal: Vector3) -> Node3D:

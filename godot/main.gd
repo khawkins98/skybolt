@@ -6,6 +6,7 @@ const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
 const Scenario = preload("scenario.gd")
+const Villagers = preload("halls/villagers.gd")
 const Halls = preload("halls/round.gd")
 const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
@@ -791,12 +792,19 @@ func finish() -> void:
 	journal.write()
 	change("finish")
 
-func _use_door() -> void:
+func _use_halls(strike := false) -> void:
 	var halls: Halls = sim.halls
 	if halls.opening >= 0:
 		return
 	started = true
-	if halls.near_picture and not halls.walking:
+	var interact := halls.near_door >= 0 or halls.finds.nearby != "" or (halls.near_picture and not halls.walking)
+	if strike and (halls.battle.click_to_fight() or not interact):
+		halls.battle.swing(halls, sim)
+	elif halls.seeking():
+		notify("Hold Q to reach the " + halls.finds.NAMES[halls.finds.target].to_lower(), 1.8)
+	elif halls.finds.nearby != "" and halls.near_door < 0:
+		Villagers.visit(self)
+	elif halls.near_picture and not halls.walking:
 		halls.reveal_item()
 		audio.fx("star", -11.0)
 	elif halls.near_door < 0:
@@ -812,7 +820,7 @@ func _use_door() -> void:
 func classroom() -> void:
 	if sim and sim.halls:
 		if state == "play":
-			_use_door()
+			_use_halls()
 		return
 	# A paused challenge already has a puzzle goal. Keep its hit or rescue.
 	if state == "pause" and sim and not sim.active_encounter.is_empty():
@@ -828,6 +836,8 @@ func classroom() -> void:
 
 func back() -> void:
 	match state:
+		"trade", "riddle":
+			change("play")
 		"craft":
 			encounter_banner = ""
 			change("play" if sim.active_stall.is_empty() else "stall")
@@ -1039,6 +1049,9 @@ func action(id: String):
 		ui_sound = "toggle"
 	if id != "muted":
 		audio.play_ui(ui_sound)
+	if id.begins_with("hall_") and sim and sim.halls:
+		Villagers.choose(self, id.trim_prefix("hall_").to_int())
+		return
 	if id.begins_with("play_"):
 		launch(id.trim_prefix("play_"))
 		return
@@ -1507,15 +1520,26 @@ func _input(e):
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
-				KEY_R: _draw_bow()
+				KEY_T:
+					if sim.halls:
+						started = true
+						sim.halls.seek()
+				KEY_R:
+					if sim.halls:
+						sim.halls.finds.drink(sim)
+					else:
+						_draw_bow()
 				KEY_F:
 					if sim.halls:
-						_use_door()
+						started = true
+						sim.halls.battle.swing(sim.halls, sim)
 						return
 					fire = true
 					if mode == "adventure":
 						keys[key] = true
 				_: keys[key] = true
+		elif state in ["trade", "riddle"] and key >= KEY_1 and key <= KEY_5:
+			action("hall_" + str(key - KEY_1))
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
 		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
@@ -1577,7 +1601,7 @@ func _input(e):
 			calm = maxf(calm, CALM_AGAIN)
 			return
 		# A double-click must not select the next page or buy the next recipe.
-		if e.double_click and (last_click_page != state or state == "craft"):
+		if e.double_click and (last_click_page != state or state in ["craft", "trade"]):
 			return
 		last_click_page = state
 		if state == "play":
@@ -1589,7 +1613,7 @@ func _input(e):
 					dash = true
 			elif e.button_index == MOUSE_BUTTON_LEFT:
 				if sim.halls:
-					_use_door()
+					_use_halls(true)
 					return
 				if mode == "adventure":
 					iso_mouse_pos = e.position
@@ -1673,6 +1697,7 @@ func advance(dt: float):
 		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
 		aim_vec = Vector2(sin(view), -cos(view))
 	if sim.halls:
+		sim.halls.forward = Vector3(aim_vec.x, 0, aim_vec.y)
 		sim.halls.assist(keys.has(KEY_Q), not motion.is_zero_approx())
 		started = started or sim.halls.guiding
 	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"

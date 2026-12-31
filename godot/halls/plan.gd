@@ -53,6 +53,9 @@ func _init(world: int, visit: int, theme_index: int, final_room: bool, entrance_
 		_grid.set_point_solid(tile)
 	_place_treasures(rng)
 
+func echo_pos() -> Vector3:
+	return spawn + Vector3.BACK * (1.5 * cell)
+
 func center(tile: Vector2i) -> Vector3:
 	return Vector3(tile.x * cell, 0.0, tile.y * cell)
 
@@ -80,17 +83,47 @@ func by_picture(at: Vector3) -> bool:
 			return true
 	return false
 
-## Include the starting tile, each turn and the exact threshold.
-func _path(from: Vector3, goal: Vector3) -> PackedVector3Array:
+## Actual wall intersections prevent trading or hitting through a corner,
+## even if the ray clips only a sliver of the wall.
+func line_clear(a: Vector3, b: Vector3) -> bool:
+	var start := tile_at(a)
+	var end := tile_at(b)
+	if not _grid.is_in_boundsv(start) or not _grid.is_in_boundsv(end):
+		return false
+	a.y = 0.0
+	b.y = 0.0
+	var half := Vector3(cell * 0.5, 1, cell * 0.5)
+	for y in range(mini(start.y, end.y), maxi(start.y, end.y) + 1):
+		for x in range(mini(start.x, end.x), maxi(start.x, end.x) + 1):
+			var tile := Vector2i(x, y)
+			if walls.has(tile) and AABB(center(tile) - half, 2.0 * half).intersects_segment(a, b) != null:
+				return false
+	return true
+
+## Retract an interior panel. The paths, room mesh and collision all
+## read this same layout, including immediately after a riddle.
+func open_passage(tile: Vector2i) -> bool:
+	if not Rect2i(1, 1, size - 2, size - 2).has_point(tile) or not walls.has(tile):
+		return false
+	for step in STEPS:
+		if not walls.has(tile + step):
+			walls.erase(tile)
+			_grid.set_point_solid(tile, false)
+			return true
+	return false
+
+## Return tile centres only. Doors append the exact threshold separately.
+func path_to_point(from: Vector3, goal: Vector3) -> PackedVector3Array:
 	var start := tile_at(from)
+	var end := tile_at(goal)
 	var path := PackedVector3Array()
-	if _grid.is_in_boundsv(start) and not walls.has(start):
-		for tile in _grid.get_id_path(start, tile_at(goal)):
+	if _grid.is_in_boundsv(start) and _grid.is_in_boundsv(end) and not walls.has(start):
+		for tile in _grid.get_id_path(start, end):
 			path.append(center(tile))
 	return path
 
 func path_to_treasure(from: Vector3) -> PackedVector3Array:
-	return _path(from, treasures[0])
+	return path_to_point(from, treasures[0])
 
 func nearest_door(from: Vector3) -> int:
 	var start := tile_at(from)
@@ -108,7 +141,7 @@ func nearest_door(from: Vector3) -> int:
 
 func path_to_door(from: Vector3, index := -1) -> PackedVector3Array:
 	var door := doors[nearest_door(from) if index == -1 else index]
-	var path := _path(from, door.pos + door.normal)
+	var path := path_to_point(from, door.pos + door.normal)
 	if not path.is_empty():
 		path.append(door.pos)
 	return path
@@ -175,13 +208,13 @@ func _place_treasures(rng: RandomNumberGenerator) -> void:
 		for x in range(1, size - 1):
 			var tile := Vector2i(x, y)
 			var spot := center(tile)
-			if not walls.has(tile) and not trail.has(spot) and not _near_door(spot):
+			if not walls.has(tile) and not trail.has(spot) and not near_door(spot):
 				spots.append(spot)
 	treasures.append(spots[rng.randi_range(0, spots.size() - 1)])
 	treasures.append(trail[visitor if visitor >= 0 else middle])
 
-func _near_door(point: Vector3) -> bool:
+func near_door(point: Vector3, margin := 0.0) -> bool:
 	for door in doors:
-		if point.distance_to(door.pos) < cell:
+		if point.distance_to(door.pos) < cell + margin:
 			return true
 	return false

@@ -1,0 +1,200 @@
+extends SceneTree
+
+const Match = preload("../match.gd")
+const Track = preload("../track.gd")
+const Journal = preload("../journal.gd")
+
+var checks := 0
+var errors := 0
+var app
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		errors += 1
+		push_error(label)
+
+func _initialize() -> void:
+	Journal.save_path = "user://finds_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+	call_deferred("_exercise")
+
+func _exercise() -> void:
+	_resume_walk()
+	for seed_value in range(31000, 31032):
+		_explore(Match.new(Track.new("halls", seed_value)))
+	app = load("res://main.tscn").instantiate()
+	root.add_child(app)
+	app.set_process(false)
+	app.set_process_input(false)
+	app.prefs.muted = true
+	app.next_maze = 92101
+	await app.launch("halls")
+	var m: Match = app.sim
+	var h := m.halls
+	var bag := h.finds
+	var bank: int = app.prefs.coins
+	_key(KEY_T)
+	_check(bag.target == "chest", "T selects the chest")
+	var door := h.plan.doors[0]
+	m.player.reset_to(door.pos + door.normal * 2.0)
+	app._process(0.1)
+	_key(KEY_E)
+	_check(h.near_door == 0 and h.seeking() and app.state == "play", "Early E skips passing doors on a chest trail")
+	m.player.reset_to(h.plan.spawn)
+	_walk("chest")
+	_key(KEY_E)
+	for i in 5:
+		app._process(0.1)
+	_check(bag.lid == 1.0 and m.coins == 5 and bag.gems == 1 and bag.blade == 2, "Open the chest and equip its sword")
+	_check(m.player.sword_tier == 2 and bag.target == "", "Equip and resume door trail")
+	bag.open(m)
+	_check(m.coins == 5 and bag.gems == 1, "Single chest payout")
+	h.route.answer(true)
+	h._enter("speed")
+	app._process(0.1)
+	_key(KEY_T)
+	_walk("echo")
+	_key(KEY_F)
+	_check(not bag.used_echo and app.state == "play", "A sword swing at the back door cannot change rooms")
+	var remaining := h.route.remaining()
+	var seed_value := h.plan.seed_value
+	_key(KEY_E)
+	app._process(0.1)
+	_check(bag.in_echo and not bag.echo and h.plan.seed_value != seed_value, "Back leads to a different hall once")
+	_check(h.route.remaining() == remaining and bag.blade == 2 and h.battle.kind == "", "Progress and equipment survive going back")
+	_key(KEY_T)
+	_key(KEY_T)
+	_walk("sage")
+	_key(KEY_E)
+	_check(app.state == "riddle", "Meet the passage keeper")
+	var before := m.elapsed
+	_key(KEY_1 + (bag.riddle + 1) % 3)
+	app._process(0.1)
+	_check(app.state == "riddle" and bag.hint and m.elapsed == before, "A hint leaves the riddle paused")
+	_key(KEY_ESCAPE)
+	_check(app.state == "play" and h.route.remaining() == remaining, "Back out freely")
+	_key(KEY_E)
+	var walls := h.plan.walls.size()
+	_key(KEY_1 + bag.riddle)
+	app._process(0.1)
+	_check(h.plan.walls.size() < walls and h.guiding and h.destination == h.shifts.shortcut_door, "Solved riddle opens and marks a new path")
+	_check(h.route.remaining() == remaining and bag.solved and bag.charms.size() == 1, "Optional riddle leaves the lesson unchanged")
+	h.solve_riddle(m)
+	_check(bag.charms.size() == 1 and m.coins == 10, "No repeat riddle reward")
+	h.route.answer(true)
+	h._enter("shield")
+	app._process(0.1)
+	_key(KEY_T)
+	_walk("chest")
+	_key(KEY_E)
+	_check(bag.armour == 2 and bag.potions == 1 and bag.gems == 2, "Second chest gives armour and a potion")
+	_key(KEY_R)
+	_check(bag.potions == 0 and h.haste > 0.0, "R uses one speed potion")
+	_key(KEY_T)
+	_walk("trader")
+	_key(KEY_E)
+	_check(app.state == "trade", "Open the trader")
+	before = m.elapsed
+	app._process(0.1)
+	_key(KEY_5)
+	_check(m.elapsed == before and bag.gems == 0 and bag.charms.size() == 2 and m.coins == 15, "Trade two gems for another distinct charm")
+	_key(KEY_1)
+	_check(m.coins == 15 and bag.gems == 0, "Cannot sell a missing gem")
+	_key(KEY_2)
+	_key(KEY_2)
+	_check(m.coins == 10 and bag.blade == 3, "Buy the last sword tier only once")
+	_key(KEY_3)
+	await process_frame
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets["hall_3"].get_center() + app.ui.margin
+	for second in [false, true]:
+		click.pressed = true
+		click.double_click = second
+		app._input(click)
+		click.pressed = false
+		app._input(click)
+	_check(m.coins == 3 and bag.potions == 1, "Double click buys a single potion")
+	_key(KEY_3)
+	_check(m.coins == 3 and bag.armour == 4 and bag.potions == 1, "Cannot overspend on equipment")
+	_key(KEY_ESCAPE)
+	_check(app.state == "play" and app.prefs.coins == bank, "Saved coins remain untouched")
+	app.action("home")
+	await process_frame
+	print("Skybolt hallway discoveries: %d checks, %d failures." % [checks, errors])
+	quit(1 if errors else 0)
+
+func _key(code: Key, pressed := true) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	app._input(event)
+
+func _walk(target: String) -> void:
+	_key(KEY_Q)
+	for i in 380:
+		app._process(0.1)
+		if app.sim.halls.finds.nearby == target:
+			break
+	_key(KEY_Q, false)
+	_check(app.sim.halls.finds.nearby == target, "Walk to %s" % target)
+
+func _resume_walk() -> void:
+	var m := Match.new(Track.new("halls", 1248))
+	var h := m.halls
+	h.destination = 0
+	m.player.pos = h.plan.spawn + Vector3.FORWARD * 1.7
+	var from := m.player.pos
+	h.press_guide()
+	h.assist(true, false)
+	m.tick(0.2, Vector2.ZERO, false, false)
+	h.assist(true, false)
+	m.tick(0.1, Vector2.ZERO, false, false)
+	_check(m.player.pos.z < from.z, "Resuming Q in a lane never doubles back to a tile centre")
+	h.assist(false, false)
+	m.tick(0.1, Vector2.ZERO, false, false)
+	m.player.pos = h.plan.spawn
+	h.destination = 0
+	h.assist(true, false)
+	m.tick(1.3, Vector2.ZERO, false, false)
+	_check(m.player.velocity.length() > m.spec.player_pace, "A long guided walk builds to a jog")
+	var jog := m.player.velocity.length()
+	h.finds.potions = 1
+	h.finds.drink(m)
+	h.visitor = "moth"
+	h.visitor_pos = m.player.pos
+	h.plan.treasures[1] = m.player.pos
+	m.tick(0.04, Vector2.ZERO, false, false)
+	_check(m.player.velocity.length() >= jog and h.haste > 11.0, "A potion speeds up a jog and a moth never shortens it")
+
+func _explore(m: Match) -> void:
+	var h := m.halls
+	var bag := h.finds
+	for room in 5:
+		if room:
+			h.route.answer(true)
+			h._enter("speed")
+		for target in bag.targets():
+			h.seek()
+			_check(bag.target == target, "Cycle to " + target)
+			for i in 380:
+				h.assist(true, false)
+				m.tick(0.1, Vector2.ZERO, false, false)
+				if bag.nearby == target:
+					break
+			_check(bag.nearby == target and h.near_door < 0, "Reach %s in %d at %s, nearby %s, goal %s, door %d" % [target, h.plan.seed_value, m.player.pos, bag.nearby, bag.point(h.plan, target), h.near_door])
+			if target == "trader":
+				bag.gems = 1
+				var coins := m.coins
+				_check(bag.trade(m, 0) and m.coins == coins + 5 and bag.gems == 0, "Trading adds only the sale price")
+		h.switch_door()
+		_check(bag.target == "", "M restores door")
+	h.route.answer(true)
+	h._enter("jump")
+	_check(h.plan.finale and bag.targets().is_empty(), "Keep the sunny exit clear")
+	bag.gems = 2
+	var kept := m.coins
+	m.tick(8.0, Vector2.UP, false, false)
+	m.tick(1.0, Vector2.UP, false, false)
+	_check(m.done and m.coins == kept + 2, "Unspent gems convert once at the exit")
