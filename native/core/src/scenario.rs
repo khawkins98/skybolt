@@ -3,6 +3,7 @@ pub enum Mode {
     Flag,
     Run,
     Adventure,
+    Halls,
 }
 
 impl Mode {
@@ -11,6 +12,7 @@ impl Mode {
             "flag" => Some(Self::Flag),
             "run" => Some(Self::Run),
             "adventure" => Some(Self::Adventure),
+            "halls" => Some(Self::Halls),
             _ => None,
         }
     }
@@ -20,6 +22,7 @@ impl Mode {
             Self::Flag => "flag",
             Self::Run => "run",
             Self::Adventure => "adventure",
+            Self::Halls => "halls",
         }
     }
 }
@@ -46,7 +49,7 @@ impl Scenario {
             return Some(Self::BossBattle);
         }
         let mode = Mode::parse(id)?;
-        Some(if roam {
+        Some(if roam && mode != Mode::Halls {
             Self::Explore(mode)
         } else {
             Self::Round(mode)
@@ -72,7 +75,7 @@ impl Scenario {
                     record_key: None,
                 };
             }
-            Self::BossBattle | Self::Round(Mode::Flag) => (2, 0, None),
+            Self::BossBattle | Self::Round(Mode::Flag | Mode::Halls) => (2, 0, None),
             Self::Round(Mode::Run) => (2, 10, Some(route.to_string())),
             Self::Round(Mode::Adventure) => (3, 10, Some(format!("adv_{route}"))),
         };
@@ -88,6 +91,27 @@ impl Scenario {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn halls_is_always_solo_and_untimed() {
+        for roam in [false, true] {
+            let game = Scenario::select("halls", roam).unwrap();
+            assert_eq!(game, Scenario::Round(Mode::Halls));
+            assert_eq!(game.mode().id(), "halls");
+            let actors = game.mode().roster(1, 0., 0., 0.);
+            assert_eq!(actors.len(), 1);
+            assert_eq!(actors[0].role, "player");
+            assert_eq!(
+                game.score(1248, 3, 0, 0, 0),
+                Payout {
+                    coins: 13,
+                    tokens: 2,
+                    xp: 35,
+                    record_key: None,
+                }
+            );
+        }
+    }
 
     #[test]
     fn shortcuts_never_beat_a_full_race() {

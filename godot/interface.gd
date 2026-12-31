@@ -9,6 +9,8 @@ const ICONS = preload("res://assets/icons.webp")
 const AVATARS = preload("res://assets/avatars.webp")
 const STORE_ART = preload("res://assets/store-items.webp")
 const SUBJECT_ART = preload("res://assets/subjects.webp")
+const HallHUD = preload("halls/hud.gd")
+const HALL_ICON := 4
 const Mode = preload("mode.gd")
 const Kit = preload("actors/kit.gd")
 const NAVY = Color("061944")
@@ -239,7 +241,7 @@ func lobby_card(id: String, title: String, sub: String, rect: Rect2, fill: Color
 	slab(r.grow(2.0), NAVY, 24)
 	slab(r, body_col, 22, rim, 4)
 	draw_line(r.position + Vector2(20.0, 7.0), r.position + Vector2(r.size.x - 20.0, 7.0), Color("ffffff55"), 3.0)
-	var med := Rect2(r.position.x + 12.0, r.position.y + 26.0, 78.0, 78.0)
+	var med := Rect2(r.position.x + 12.0, r.get_center().y - 39.0, 78.0, 78.0)
 	if icon_kind == 2:
 		slab(med, NAVY, 16, GOLD, 2)
 		draw_texture_rect_region(STORE_ART, Rect2(med.position.x + 4.0, med.position.y + 19.0, 70.0, 40.0), Rect2(320.0, 180.0, 320.0, 180.0))
@@ -265,12 +267,17 @@ func lobby_card(id: String, title: String, sub: String, rect: Rect2, fill: Color
 		draw_line(mc + Vector2(-15.0, -2.0), mc + Vector2(2.0, 15.0), GOLD, 5.5, true)
 		draw_line(mc + Vector2(-9.0, 9.0), mc + Vector2(-19.0, 19.0), Color("7d4f24"), 5.5, true)
 		draw_circle(mc + Vector2(-20.0, 20.0), 4.5, GOLD, true, -1, true)
+	elif icon_kind == HALL_ICON:
+		HallHUD.door_icon(self, med.get_center())
+		txt(title, r.position.x + 110, r.position.y + 14, 380, 40, 35, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 110, r.position.y + 56, 380, 30, 21, HallHUD.CREAM, BODY, 0)
 	else:
-		sprite(icon_kind, r.position.x + 10.0, r.position.y + 24.0, 82.0)
-	txt(title, r.position.x + 98.0, r.position.y + 16.0, 220.0, 38.0, 28, WHITE, TITLE, 0)
-	txt(sub, r.position.x + 98.0, r.position.y + 54.0, 220.0, 26.0, 16, Color("e6fff9") if icon_kind >= 2 else Color("e0f7ff"), BODY, 0)
+		sprite(icon_kind, r.position.x + 10.0, r.get_center().y - 41.0, 82.0)
+	if icon_kind != HALL_ICON:
+		txt(title, r.position.x + 98.0, r.position.y + 8.0, 220.0, 31.0, 27, WHITE, TITLE, 0)
+		txt(sub, r.position.x + 98.0, r.position.y + 39.0, 220.0, 23.0, 16, Color("e6fff9") if icon_kind >= 2 else Color("e0f7ff"), BODY, 0)
 	if icon_kind == 2:
-		var pill := Rect2(r.position.x + 98.0, r.position.y + 88.0, 114.0, 30.0)
+		var pill := Rect2(r.position.x + 98.0, r.position.y + 65.0, 114.0, 30.0)
 		slab(pill, NAVY, 12, GOLD, 2)
 		var gx := pill.position.x + 18.0
 		var gy := pill.position.y + 15.0
@@ -286,16 +293,18 @@ func lobby_card(id: String, title: String, sub: String, rect: Rect2, fill: Color
 		draw_colored_polygon(inner_hex, CYAN)
 		txt(str(int(data.tokens)) + " tok", pill.position.x + 32.0, pill.position.y, 74.0, 30.0, 18, GOLD, TITLE, 1, false)
 	else:
-		var pp := Rect2(r.position.x + 98.0, r.position.y + 88.0, 102.0, 30.0)
-		slab(pp, GOLD, 12, NAVY, 2)
-		var pc := Vector2(pp.position.x + 22.0, pp.position.y + 15.0)
+		var pp := Rect2(r.position.x + 98.0, r.position.y + 65.0, 102.0, 30.0)
+		if icon_kind == HALL_ICON:
+			pp = Rect2(r.end.x - 166, r.get_center().y - 24, 138, 48)
+		slab(pp, GOLD, 13, NAVY, 2)
+		var pc := Vector2(pp.position.x + 22.0, pp.get_center().y)
 		draw_colored_polygon(PackedVector2Array([pc + Vector2(-5.0, -7.0), pc + Vector2(8.0, 0.0), pc + Vector2(-5.0, 7.0)]), Color("432705"))
-		txt("PLAY", pp.position.x + 34.0, pp.position.y, 58.0, 30.0, 18, Color("432705"), TITLE, 1, false)
+		txt("PLAY", pp.position.x + 34.0, pp.position.y, pp.size.x - 44, pp.size.y, 25 if icon_kind == HALL_ICON else 18, Color("432705"), TITLE, 1, false)
 
 func _game_card(id: String, x: float, y: float, fill: Color, rim: Color, icon: int) -> void:
 	var spec := Mode.of(id)
-	lobby_card("play_" + id, spec.title, spec.explore_subtitle if g.exploring else spec.subtitle,
-		Rect2(x, y, 332, 132), fill, rim, icon)
+	var sub: String = spec.get("explore_subtitle", spec.subtitle) if g.exploring else spec.subtitle
+	lobby_card("play_" + id, spec.title, sub, Rect2(x, y, 682 if icon == HALL_ICON else 332, 104), fill, rim, icon)
 
 func lobby():
 	art()
@@ -314,16 +323,18 @@ func lobby():
 	txt(data.coins,1039,26,45,60,24)
 	btn("muted","Unmute" if data.muted else "Mute",1106,29,137,53,"dark",23)
 	btn("settings","Settings",1257,29,155,53,"dark",24)
-	draw_set_transform(margin+Vector2(387.0,232.0+sin(g.timer*1.8)*3.0),-0.052)
+	draw_set_transform(margin+Vector2(387.0,195.0+sin(g.timer*1.8)*3.0),-0.052)
 	draw_texture_rect(LOGO,Rect2(-270.0,-102.0,540.0,204.0),false)
 	draw_set_transform(margin)
-	# Tab cycles clockwise through the cards. Arrows use their hit rectangles.
-	_game_card("flag", 46, 396, Color("136de4"), CYAN, 0)
-	_game_card("run", 396, 396, Color("104e9e"), GREEN, 1)
-	lobby_card("store", "Outfit Store", "Outfits, hats & wings", Rect2(396.0, 550.0, 332.0, 132.0), Color("0a7a78"), GOLD, 2)
-	_game_card("adventure", 46, 550, Color("0d7a52"), Color("ffae2b"), 3)
+	# Keep the original four cards in keyboard order, then visit the wide card.
+	_game_card("flag", 46, 464, Color("136de4"), CYAN, 0)
+	_game_card("run", 396, 464, Color("104e9e"), GREEN, 1)
+	lobby_card("store", "Outfit Store", "Outfits, hats & wings", Rect2(396.0, 586.0, 332.0, 104.0), Color("0a7a78"), GOLD, 2)
+	_game_card("adventure", 46, 586, Color("0d7a52"), Color("ffae2b"), 3)
+	_game_card("halls", 46, 342, Color("5440a7"), HallHUD.BRASS, HALL_ICON)
 	btn("controls","Controls",30,728,175,56,"dark",23)
-	btn("worlds","World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off"),223,728,345,56,"dark",23)
+	var world := "World "+str(data.route)+("   /   Free roam on" if g.exploring else "   /   Free roam off")
+	btn("worlds", "Next maze  %d" % g.next_maze if g.mode == "halls" else world, 223,728,345,56,"dark",23)
 	btn("view","V    "+("First person" if data.first else "Third person"),586,728,235,56,"dark",22)
 	btn("boss_battle","Boss Battle",839,728,270,56,"red",26)
 	btn("classroom","Classroom"+("   +" if data.boosts.values().max()>0 else ""),1127,728,283,56,"purple",26)

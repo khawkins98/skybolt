@@ -46,7 +46,7 @@ impl Course {
     pub fn advance(&self, p: Progress, unlocked: impl Fn(i32) -> bool) -> Option<Event> {
         let gate_z = |gate: i32| -f64::from(gate) * self.spacing;
         let adventure = match self.mode {
-            Mode::Flag => return None,
+            Mode::Flag | Mode::Halls => return None,
             Mode::Adventure => true,
             Mode::Run => {
                 for &gate in &self.barriers {

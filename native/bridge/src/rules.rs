@@ -1,4 +1,5 @@
 use godot::prelude::*;
+use skybolt_core::halls::Halls;
 use skybolt_core::progress::{Course, Encounter, Event, Progress};
 use skybolt_core::scenario::Scenario;
 
@@ -147,5 +148,40 @@ impl SkyboltCourse {
                 vdict! {"kind" => kind, "gate" => gate, "z" => z}.to_variant()
             }
         }
+    }
+}
+
+/// Fresh for each run, including replays of the same world.
+#[derive(GodotClass)]
+#[class(init, base=RefCounted)]
+struct SkyboltHalls {
+    route: Halls,
+}
+
+#[godot_api]
+impl SkyboltHalls {
+    #[func]
+    fn answer(&mut self, correct: bool) {
+        self.route.answer(correct);
+    }
+
+    #[func]
+    fn visit(&self) -> i64 {
+        self.route.visit()
+    }
+
+    #[func]
+    fn theme(&self) -> u8 {
+        self.route.theme()
+    }
+
+    #[func]
+    fn remaining(&self) -> u8 {
+        self.route.remaining()
+    }
+
+    #[func]
+    fn finale(&self) -> bool {
+        self.route.finale()
     }
 }

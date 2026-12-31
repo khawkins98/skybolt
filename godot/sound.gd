@@ -33,7 +33,7 @@ var _praise_idx := 0
 
 func setup(profile: Dictionary):
 	settings = profile
-	for key in ["music","welcome","flag","run","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry","good_job","awesome","try_again","iron_armor","gold_armor","diamond_armor","netherite_armor","sword","pickaxe"]:
+	for key in ["music","welcome","flag","run","halls","halls_exit","classroom","speed","shield","jump","checkpoint","grab","score","victory","retry","good_job","awesome","try_again","iron_armor","gold_armor","diamond_armor","netherite_armor","sword","pickaxe"]:
 		clips[key] = load("res://assets/audio/"+key+".mp3")
 	add_child(music)
 	add_child(speaker)

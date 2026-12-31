@@ -726,9 +726,48 @@ func exercise():
 		app.back()
 	app.queue_free()
 	await process_frame
+	_check_door_choices()
 	DirAccess.remove_absolute(Journal.save_path)
 	print("Skybolt integration: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+func _check_door_choices() -> void:
+	var j := Journal.new()
+	j.profile.writable = false
+	seed(1248)
+	var pair := Journal.new()
+	for i in 20:
+		var first := pair._next_door_slot("20")
+		check(first != pair._next_door_slot("20"), "Consecutive equal results move to a different position")
+	var varied := Journal.new()
+	varied.profile.writable = false
+	varied.data.year = 3
+	varied.data.history = []
+	varied.begin("speed", true)
+	var topic: String = varied.question.topic
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("jump", true)
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("speed", true)
+	check(varied.question.topic != topic, "Independent Maths doors mix fresh topics across other subjects")
+	var doors: Array[int] = []
+	var maths: Array[int] = []
+	for i in 30:
+		var kind := "speed" if i % 2 == 0 else "shield"
+		j.begin(kind, true)
+		var order: Array = j.task.order.duplicate()
+		var slot := order.find(int(j.question.correct))
+		if i == 0:
+			j.answer((slot + 1) % 3, false)
+			j.begin(kind, true)
+			check(j.task.order == order, "A door retry keeps every choice in place")
+		order.sort()
+		check(order == [0, 1, 2] and j.answer(slot, false), "A door offers each choice once")
+		doors.append(slot)
+		check(doors.slice(-5).count(slot) < 4, "No slot is correct for four of five mixed doors")
+		if kind == "speed":
+			maths.append(slot)
+			check(maths.slice(-3).count(slot) < 3, "No slot is correct for three Maths doors in a row")
 
 func _play_again() -> void:
 	var previous = app.sim

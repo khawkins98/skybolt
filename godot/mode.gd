@@ -139,6 +139,32 @@ const SPECS := {
 		"world_style": "dungeons",
 		"open_ceilings": true,
 	},
+	"halls": {
+		"id": "halls",
+		"title": "Turning Halls",
+		"subtitle": "Solo  •  A maze of puzzle doors",
+		"map_caption": "Solo puzzle maze",
+		"controls_goal": "Pick any door and try its puzzle. Each answer turns the maze. Each puzzle you solve brings you closer to daylight.",
+		"controls_pairs": [
+			["W A S D", "Move"], ["Mouse", "Look around"],
+			["E", "Open or talk"], ["1  2  3", "Choose answer"],
+			["Hold Q", "Auto-walk"], ["M", "Change door"],
+			["Space", "Jump"], ["V", "Switch view"],
+			["T", "Find secrets"], ["Esc", "Pause or close"],
+		],
+		"intro_hint": "Pick a door. Help the moths find daylight.",
+		"districts": 1,
+		"player_pace": 7.0,
+		"has_flags": false,
+		"has_rear_view": false,
+		"has_minimap": false,
+		"has_auto_turn": false,
+		"has_bosses": false,
+		"checkpoint_rescue": false,
+		"isometric": false,
+		"world_style": "halls",
+		"open_ceilings": false,
+	},
 }
 
 static func of(id: String) -> Dictionary:

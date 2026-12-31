@@ -8,6 +8,24 @@ Open the world button at the bottom of the lobby and turn on Free roam, then cho
 
 For the team game, turn Free roam off and choose Capture the Flag from the lobby. The game waits for your first move. Leave Rookie mode on for safe edges, help at hurdles, slower rivals and kinder tags.
 
+## Turning Halls
+
+Choose the purple **Turning Halls** card for a solo maze. Help the clockwork moths find daylight. Pick an amber Maths door, a blue English door or a green Science door. Take as long as you like.
+
+- Use **WASD** and the mouse. Walk up to a door, then press **E** or click. **Esc** lets you back away. Pause to switch between Year 3 and Year 4.
+- Study the picture or try **Hint** and **Example**. For spelling, try the sounds before choosing **Check**. Every answer opens the door. A correct answer takes you closer to daylight. The hall number goes up each time you try a puzzle door. Watch the sun rise as you get closer to the garden.
+- Tap **Q** to light a trail. Hold **Q** to walk to the named door. **M** switches the trail to a different door. You can still walk up to any door yourself.
+- Press **T** to pick a chest, villager or back door. Press it again to cycle through secrets. Hold **Q** to follow the trail, then use **E** when you arrive. **M** returns to the doors.
+- A Bramble creeper or clockwork zombie can pop out of a cupboard. Swing with **F** or click when it gets close. You can also run past. A hit slows you briefly. Armour blocks hits. You keep your loot and your place in the maze.
+- Chests hold gems and gear. Press **R** to drink a speed potion. Sell gems to the wandering trader for five coins each, buy gear or trade two gems for a mystery charm. Only coins from this maze can be spent. See if you can find the Sun, Moon and Star charms in one trip.
+- Look back as you explore. A wall may have moved. Once per trip the purple **Back** door takes you to a changed hall called Echo. You keep your progress. Try the passage keeper’s picture riddle to open a hidden passage. You can try again or leave at any time.
+- A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
+- When you see the garden, walk through the open arch. The moths fly out with you. You bank your unspent maze coins, one coin per leftover gem, ten more coins and two tokens. Gear and charms are for this trip. Solved puzzles pay separately, even if you leave early.
+
+Every trip gets a fresh maze, including **Play again**. To revisit a favourite, press **Esc** to see its number. In the lobby, choose **Next maze** or **World → Mazes**. Enter the number, select **Load**, then **Play**. The first room will match. Later rooms depend on your door choices, answers and where you explore.
+
+Your outdoor world, Free roam setting and classroom boosts stay as you left them.
+
 ## Controls
 
 | Key | Action |
@@ -16,21 +34,22 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 | Mouse | Aim in Adventure Mode. Look around in the other modes. |
 | Arrows | Steer in Adventure Mode. Turn or move forward and back in the other modes. |
 | V | Zoom in or out in Adventure Mode. Switch first and third person in the other modes. |
-| Q | In Adventure Mode, hold to walk to your pin or follow the road. In the other modes, tap to turn around. |
+| Q | In Adventure Mode, hold to walk to your pin or follow the road. In Turning Halls, tap for a trail or hold to follow it. In Capture the Flag and Zombie Run, tap to turn around. |
 | Space | Jump |
-| Left-click or F | Fire the Bolt Blaster in Capture the Flag, or swing a Sword you have found when a rival is close. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. With a blaze rod in Zombie Run, throw fire. |
+| Left-click or F | Swing in Turning Halls. Click also opens doors or talks to villagers when you’re out of combat. Fire the Bolt Blaster in Capture the Flag, or swing a Sword you have found when a rival is close. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. With a blaze rod in Zombie Run, throw fire. |
 | Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click shoots your bow. |
-| R | Shoot an arrow. Hold it to keep shooting. In Capture the Flag, find a bow first. |
+| T | In Turning Halls, cycle through nearby secrets. |
+| R | Drink a speed potion in Turning Halls. In other modes, shoot an arrow. Hold it to keep shooting. In Capture the Flag, find a bow first. |
 | C | Open or close crafting in Adventure Mode. In Capture the Flag, hold to sneak. |
 | B | Place a cover block in Capture the Flag. |
-| M | Pause and open the map. In Adventure Mode, click a star to choose a destination. |
-| E | Open the classroom and pause everyone |
+| M | Switch doors in Turning Halls. Elsewhere, pause and open the map. In Adventure Mode, click a star to choose a destination. |
+| E | Use doors, chests, villagers and picture trails in Turning Halls. Elsewhere, open the classroom and pause everyone. |
 | 1, 2, 3 or click | Pick an answer |
 | Esc | Pause, close or return |
 | F3 | Show or hide the frame rate during play |
 | F11 | Switch full screen on or off |
 
-Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. The lobby shows four large cards in a 2x2 grid: Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound.
+Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. Turning Halls sits above Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound.
 
 For smoother play, choose **Settings → Graphics → Performance**. This lowers the 3D resolution, turns off dynamic shadows and removes edge smoothing. The menus and questions stay sharp. Switch back to **High detail** any time. Press **F3** during play to compare the frame rate on the same stretch of road. On a Mac keyboard you may need **Fn + F3**.
 
@@ -137,13 +156,13 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 ### Worlds
 
-Open **World** in the lobby. Pick **New world** or type a number from 1 to 999999 and press **Load**. Each game has its own layout for that number. Try 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze.
+Open **World** in the lobby, or **Next maze → Worlds** after playing Turning Halls. Pick **New world** or type a number from 1 to 999999 and press **Load**. Each game has its own layout for that number. Try 1248 in Adventure Mode to explore Oakhearth Village and The Turning Maze.
 
 The preview shows where you’ll start. Pick a district to see directions. In **Free roam**, press **M** during play. Select a lock for directions or **Travel** to revisit a district you’ve reached. **Bank coins & finish** ends the trip. The results show your new coins and bank balance.
 
 ## The classroom
 
-Press **E** to pause. Choose Year 3 or Year 4, then pick a subject for a quick puzzle. The seconds show what you can earn. Take as long as you like.
+Choose **Classroom** in the lobby or press **E** in an outdoor game. Choose Year 3 or Year 4, then pick a subject for a quick puzzle. The seconds show what you can earn. Take as long as you like.
 
 | Subject | Reward |
 | --- | --- |

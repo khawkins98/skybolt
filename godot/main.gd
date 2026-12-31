@@ -6,6 +6,8 @@ const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
 const Scenario = preload("scenario.gd")
+const Villagers = preload("halls/villagers.gd")
+const Halls = preload("halls/round.gd")
 const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
 const ToolMotion = preload("actors/tool_motion.gd")
@@ -29,7 +31,9 @@ var audio := Music.new()
 var ui := Overlay.new()
 var state := "lobby"
 var mode := "flag"
-var exploring := false
+## Keep the lobby selection when a solo scenario overrides Free roam.
+var exploring := false:
+	get: return _scenario.free_roam if _scenario else exploring
 var sim
 var track
 var arena
@@ -81,6 +85,9 @@ var return_page := "lobby"
 var topics_from_classroom := false
 var last_click_page := ""
 var seed_input := ""
+# A preview reserves this number until launch. Outdoor games keep their saved world.
+var next_maze := Halls.fresh_world()
+var _outdoor_mode := "flag"
 var practice_count := 0
 var drag_slot := -1
 var drag_from := Vector2.ZERO
@@ -103,6 +110,7 @@ var store_preview_skin := 0
 var store_dragging := false
 var store_drag_x := 0.0
 var round_tokens := 0
+var _starting_bank := Vector2i.ZERO
 var marked_place := -1
 var _road_guide := Guide.new()
 var iso_zoom := false
@@ -160,7 +168,11 @@ func preview(selection: String = mode) -> void:
 		return
 	mode = selection
 	map_hint_zone = -1
-	track = Track.new(mode, prefs.route)
+	track = Track.new(mode, next_maze if mode == "halls" else prefs.route)
+	if mode == "halls":
+		travel_seen = []
+		return
+	_outdoor_mode = mode
 	var key = mode + str(prefs.route)
 	if not prefs.discoveries.has(key):
 		prefs.discoveries[key] = []
@@ -177,7 +189,7 @@ func apply_preferences():
 		var full = DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 		if full != prefs.fullscreen:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if prefs.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
-	audio.sync(state not in ["lobby","play"])
+	audio.sync(state not in ["lobby","play"] or (sim != null and mode == "halls"))
 	journal.write()
 
 func _draw_bow() -> void:
@@ -226,7 +238,7 @@ func change(page: String) -> void:
 	if DisplayServer.get_name() != "headless":
 		var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (state == "play" and not is_iso) else Input.MOUSE_MODE_VISIBLE
-	audio.sync(page not in ["play","lobby"])
+	audio.sync(page not in ["play","lobby"] or (sim != null and mode == "halls"))
 
 func _dispose():
 	_scenario = null
@@ -256,8 +268,10 @@ func launch(selection: String = mode, roam: bool = exploring) -> void:
 	_dispose()
 	_scenario = request
 	mode = request.mode
-	exploring = request.free_roam
-	if not track or track.mode != mode or track.variant != prefs.route:
+	if mode == "halls":
+		preview()
+		next_maze = Halls.fresh_world(track.variant)
+	elif not track or track.mode != mode or track.variant != prefs.route:
 		preview()
 	change("loading")
 	# A cancelled load and its replacement can both see state == "loading".
@@ -296,6 +310,7 @@ func _reset_round() -> void:
 	floaters.clear()
 	calm = 0.0
 	round_tokens = 0
+	_starting_bank = Vector2i(prefs.coins, prefs.tokens)
 	danger_flash = 0.0
 	iso_zoom = false
 	marked_place = -1
@@ -316,11 +331,17 @@ func _build_stage(request: Scenario) -> void:
 	camera.current = true
 	sim = request.start(track, prefs.easy)
 	sim.player.name = prefs.player_name
-	sim.boosts = prefs.boosts
+	if not sim.halls:
+		sim.boosts = prefs.boosts
 	sim.cue.connect(event)
-	arena = load("res://world.gd").new()
-	stage.add_child(arena)
-	arena.build(track)
+	if sim.halls:
+		arena = load("res://halls/stage.gd").new()
+		stage.add_child(arena)
+		arena.setup(sim.halls)
+	else:
+		arena = load("res://world.gd").new()
+		stage.add_child(arena)
+		arena.build(track)
 	if sim.cover:
 		cover_view = load("res://cover_view.gd").new()
 		stage.add_child(cover_view)
@@ -361,7 +382,15 @@ func _warm_up(request: Scenario) -> bool:
 	if inset:
 		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
 		cameras.append(map_camera if map_camera else rear_camera)
-	var trays := WarmUp.rehearse(stage, cameras)
+	if sim.halls:
+		# Present the lighting step before the first expensive 3D draw.
+		stage.visible = false
+		ui.queue_redraw()
+		await get_tree().process_frame
+		if _scenario != request:
+			return false
+		stage.visible = true
+	var trays := WarmUp.rehearse(stage, cameras, sim.halls == null)
 	await get_tree().process_frame
 	if _scenario != request:
 		# The old stage owns the trays and inset. Never touch its replacement.
@@ -385,8 +414,9 @@ func align_camera():
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
 	_update_camera_near()
-	arena.focus_on(sim.player.pos)
-	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
+	if not sim.halls:
+		arena.focus_on(sim.player.pos)
+		arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
 	follow(0.25)
 	party.update(0.2, camera, first_view())
 	if bosses:
@@ -621,9 +651,10 @@ func event(key: String, message: String, actor):
 		if party and actor:
 			party.clad_burst(actor)
 	elif key == "slow_grab":
-		audio.fx("slow_grab")
-		danger_flash = maxf(danger_flash, 0.45)
-		shake = maxf(shake, 0.25)
+		audio.fx("slow_grab", -11.0 if sim.halls else -4.5)
+		if not sim.halls:
+			danger_flash = maxf(danger_flash, 0.45)
+			shake = maxf(shake, 0.25)
 	elif key == "villager":
 		audio.fx("villager")
 	elif key == "mate_save":
@@ -715,6 +746,8 @@ func event(key: String, message: String, actor):
 			yaw = 0.0
 
 func discover():
+	if sim.halls:
+		return
 	if marked_place >= 0:
 		var pos: Vector3 = track.places[marked_place].pos
 		if sim.player.flat().distance_to(Vector2(pos.x, pos.z)) <= Track.SITE_RADIUS:
@@ -734,7 +767,7 @@ func discover():
 			notify("Discovered " + place + "    +5 Level XP", 2.5)
 
 func finish() -> void:
-	if frozen_round or not sim:
+	if frozen_round or not sim or (sim.halls and not sim.done):
 		return
 	frozen_round = true
 	var result := _scenario.score(sim)
@@ -748,12 +781,47 @@ func finish() -> void:
 			record = prefs.records.get(result.record_key, INF) > sim.elapsed
 			if record:
 				prefs.records[result.record_key] = sim.elapsed
-		audio.say("victory")
+		audio.say("halls_exit" if sim.halls else "victory")
 	prefs.coins += reward
+	if sim.halls:
+		# Puzzle credits were already saved at the door. Show the total
+		# earned on this trip without adding the credits a second time.
+		sim.halls.exit_coins = result.coins - sim.coins
+		reward = prefs.coins - _starting_bank.x
+		round_tokens = prefs.tokens - _starting_bank.y
 	journal.write()
 	change("finish")
 
+func _use_halls(strike := false) -> void:
+	var halls: Halls = sim.halls
+	if halls.opening >= 0:
+		return
+	started = true
+	var interact := halls.near_door >= 0 or halls.finds.nearby != "" or (halls.near_picture and not halls.walking)
+	if strike and (halls.battle.click_to_fight() or not interact):
+		halls.battle.swing(halls, sim)
+	elif halls.seeking():
+		notify("Hold Q to reach the " + halls.finds.NAMES[halls.finds.target].to_lower(), 1.8)
+	elif halls.finds.nearby != "" and halls.near_door < 0:
+		Villagers.visit(self)
+	elif halls.near_picture and not halls.walking:
+		halls.reveal_item()
+		audio.fx("star", -11.0)
+	elif halls.near_door < 0:
+		halls.show_trail()
+		notify("Hold Q to follow the trail", 1.8)
+	elif halls.plan.finale:
+		halls.enter_door(true)
+	else:
+		return_page = "play"
+		announce_left = 0.0
+		start_quiz(halls.plan.doors[halls.near_door].subject, {"kind": "door"})
+
 func classroom() -> void:
+	if sim and sim.halls:
+		if state == "play":
+			_use_halls()
+		return
 	# A paused challenge already has a puzzle goal. Keep its hit or rescue.
 	if state == "pause" and sim and not sim.active_encounter.is_empty():
 		back()
@@ -768,6 +836,8 @@ func classroom() -> void:
 
 func back() -> void:
 	match state:
+		"trade", "riddle":
+			change("play")
 		"craft":
 			encounter_banner = ""
 			change("play" if sim.active_stall.is_empty() else "stall")
@@ -820,7 +890,7 @@ func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
 		"on_correct": context.get("on_correct", Callable()),
 		"on_wrong": context.get("on_wrong", Callable()),
 	}
-	journal.begin(power_kind)
+	journal.begin(power_kind, quiz_context.kind == "door")
 	open_puzzle()
 
 func open_puzzle():
@@ -829,11 +899,23 @@ func open_puzzle():
 	audio.hear_question(journal.target_word())
 
 func submit(slot: int):
-	if state != "question" or slot < 0 or journal.task.missed.has(slot):
+	if state != "question" or slot < 0 or slot >= journal.task.order.size() or journal.task.missed.has(slot):
 		return
 	audio.stop()
 	freed_mate_name = ""
 	forged_armor_name = ""
+	if quiz_context.kind == "door":
+		# Keep the journal's pending diagram and hint for the next visit.
+		# A turn never announces a miss or displays a retry screen.
+		var solved := journal.answer(slot, false)
+		if solved and not journal.task.missed.is_empty():
+			sim.halls.solved_topic = journal.question.topic
+		journal.task.preview = -1
+		_reset_quiz_context()
+		sim.halls.enter_door(solved)
+		audio.fx("blink", -13.0, 0.76)
+		change("play")
+		return
 	var word := journal.target_word()
 	var award_boost: bool = quiz_context.kind == "boost"
 	if journal.answer(slot, award_boost):
@@ -967,6 +1049,9 @@ func action(id: String):
 		ui_sound = "toggle"
 	if id != "muted":
 		audio.play_ui(ui_sound)
+	if id.begins_with("hall_") and sim and sim.halls:
+		Villagers.choose(self, id.trim_prefix("hall_").to_int())
+		return
 	if id.begins_with("play_"):
 		launch(id.trim_prefix("play_"))
 		return
@@ -1077,18 +1162,35 @@ func action(id: String):
 			change("topics")
 		"worlds":
 			seed_input = ""
+			if mode == "halls":
+				preview()
 			change("worlds")
+		"switch_preview":
+			if state == "worlds":
+				seed_input = ""
+				preview(_outdoor_mode if mode == "halls" else "halls")
 		"map":
+			if sim and sim.halls:
+				if state == "play":
+					started = true
+					if sim.halls.plan.finale:
+						sim.halls.show_trail()
+					else:
+						sim.halls.switch_door()
+				return
 			return_page = state
 			change("map")
 		"roll","apply":
-			if id == "roll":
-				prefs.route = randi_range(1000,9999)
-			elif int(seed_input)>0:
-				prefs.route = int(seed_input)
+			var number := int(seed_input)
 			seed_input = ""
+			if id == "apply" and number <= 0:
+				return
+			if mode == "halls":
+				next_maze = Halls.fresh_world(next_maze) if id == "roll" else number
+			else:
+				prefs.route = randi_range(1000,9999) if id == "roll" else number
+				journal.write()
 			preview()
-			journal.write()
 		"expedition":
 			map_hint_zone = -1
 			exploring = not exploring
@@ -1407,19 +1509,37 @@ func _input(e):
 				KEY_V: toggle_view()
 				KEY_F3: show_fps = not show_fps
 				KEY_Q:
-					if Mode.of(mode).get("isometric", false):
+					if sim.halls:
+						# A quick tap can start and end between simulation frames.
+						sim.halls.press_guide()
+						keys[key] = true
+					elif Mode.of(mode).get("isometric", false):
 						keys[key] = true
 					elif not sim.giant_moment():
 						yaw += PI
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
-				KEY_R: _draw_bow()
+				KEY_T:
+					if sim.halls:
+						started = true
+						sim.halls.seek()
+				KEY_R:
+					if sim.halls:
+						sim.halls.finds.drink(sim)
+					else:
+						_draw_bow()
 				KEY_F:
+					if sim.halls:
+						started = true
+						sim.halls.battle.swing(sim.halls, sim)
+						return
 					fire = true
 					if mode == "adventure":
 						keys[key] = true
 				_: keys[key] = true
+		elif state in ["trade", "riddle"] and key >= KEY_1 and key <= KEY_5:
+			action("hall_" + str(key - KEY_1))
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
 		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
@@ -1481,7 +1601,7 @@ func _input(e):
 			calm = maxf(calm, CALM_AGAIN)
 			return
 		# A double-click must not select the next page or buy the next recipe.
-		if e.double_click and (last_click_page != state or state == "craft"):
+		if e.double_click and (last_click_page != state or state in ["craft", "trade"]):
 			return
 		last_click_page = state
 		if state == "play":
@@ -1492,6 +1612,9 @@ func _input(e):
 				else:
 					dash = true
 			elif e.button_index == MOUSE_BUTTON_LEFT:
+				if sim.halls:
+					_use_halls(true)
+					return
 				if mode == "adventure":
 					iso_mouse_pos = e.position
 					_mouse_mining = true
@@ -1573,6 +1696,10 @@ func advance(dt: float):
 		pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
 		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
 		aim_vec = Vector2(sin(view), -cos(view))
+	if sim.halls:
+		sim.halls.forward = Vector3(aim_vec.x, 0, aim_vec.y)
+		sim.halls.assist(keys.has(KEY_Q), not motion.is_zero_approx())
+		started = started or sim.halls.guiding
 	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
 	started = started or motion.length_squared()>0.0 or jump or dash or fire
 	accumulator += dt
@@ -1607,6 +1734,13 @@ func advance(dt: float):
 			jump = false
 			fire = false
 		accumulator -= STEP
+	if sim.halls:
+		arena.sync(self, dt)
+		follow(dt)
+		party.update(dt, camera, first_view(), audio)
+		if sim.done:
+			finish()
+		return
 	arena.focus_on(p.pos)
 	if cover_view:
 		cover_view.sync(sim.cover.blocks)
@@ -1673,6 +1807,9 @@ func _face_giant(turned: float, dt: float) -> void:
 	camera.look_at(ahead.lerp(p.pos + Vector3(0.0, 2.75, 1.5), turned))
 
 func follow(dt: float):
+	if sim.halls:
+		arena.follow(self, dt)
+		return
 	var refresh_inset := _update_inset(dt)
 	var p = sim.player
 	if bool(Mode.of(mode).get("isometric", false)):
