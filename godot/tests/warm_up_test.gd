@@ -49,6 +49,9 @@ func _exercise() -> void:
 		if app.sim.halls:
 			# The final garden and both visitors need warmed materials too.
 			var halls = app.sim.halls
+			_check(app.stage.visible, "Maze becomes visible after the lighting step")
+			_check(app.stage.find_children("*", "OmniLight3D", true, false).is_empty(),
+					"Maze needs no local lamp shaders")
 			for i in 5:
 				app.sim.player.pos = halls.plan.doors[0].pos + halls.plan.doors[0].normal
 				app.sim.tick(0.02, Vector2.ZERO, false, false)
@@ -68,6 +71,7 @@ func _exercise() -> void:
 			_check(false, "%s first draws %s during play (%s)" % [mode, look.left(90), late[look]])
 		_check(late.is_empty(), mode + " rehearses every look before play")
 	await _check_quit_while_loading()
+	await _check_restart("play_halls", 2)
 	await _check_restart("boss_battle", 1)
 	await _check_restart("boss_battle", 2)
 	await _check_restart("play_flag", 0)

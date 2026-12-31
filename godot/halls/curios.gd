@@ -15,6 +15,7 @@ var _paint := ShaderMaterial.new()
 var _coin: MeshInstance3D
 var _shield: MeshInstance3D
 var _gum: MeshInstance3D
+var _jump_sign: MeshInstance3D
 var _moth: MeshInstance3D
 var _wings: Array[MeshInstance3D] = []
 var _flock: Array[MeshInstance3D] = []
@@ -25,6 +26,7 @@ func _init() -> void:
 	_coin = _make(_sun_coin())
 	_shield = _make(_gum_shield())
 	_gum = _make(_critter(false))
+	_jump_sign = _make_jump_sign()
 	_moth = _make(_critter(true))
 	for side in [-1, 1]:
 		var wing := _make(_wing(side), _moth)
@@ -82,6 +84,34 @@ func _gum_shield() -> Shape:
 		shape.bolt(front * 0.11, 0.66, WHITE, rot)
 	return shape
 
+func _make_jump_sign() -> MeshInstance3D:
+	var shape := Shape.new()
+	shape.box(Vector3.ZERO, Vector3(2.86, 0.66, 0.15), PINK, 0.08)
+	shape.box(Vector3(0, 0, 0.06), Vector3(2.74, 0.54, 0.09), INK, 0.05)
+	shape.badge(Vector3.ZERO, PackedVector2Array([
+		Vector2(-0.15, -0.3), Vector2(0, -0.47), Vector2(0.15, -0.3)]), PINK)
+	shape.badge(Vector3(-1.10, 0, 0.105), PackedVector2Array([
+		Vector2(0, 0.18), Vector2(0.17, 0), Vector2(0.06, 0), Vector2(0.06, -0.16),
+		Vector2(-0.06, -0.16), Vector2(-0.06, 0), Vector2(-0.17, 0)]), SUN)
+	var plaque := _make(shape)
+	plaque.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var letters := TextMesh.new()
+	letters.font = preload("res://assets/lilita-one.ttf")
+	letters.font_size = 100
+	letters.pixel_size = 0.0035
+	letters.depth = 0.01
+	letters.text = "Space to jump"
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color = WHITE
+	var title := MeshInstance3D.new()
+	title.mesh = letters
+	title.material_override = ink
+	title.position = Vector3(0.19, 0, 0.12)
+	title.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plaque.add_child(title)
+	return plaque
+
 func _critter(moth: bool) -> Shape:
 	var shape := Shape.new()
 	var coat := TEAL if moth else PINK
@@ -119,13 +149,16 @@ func _wing(side: int) -> Shape:
 		shape.disc(at + Vector3(side * 0.17, i * 0.12, 0), 0.114, 0.17, TEAL)
 	return shape
 
-func sync(halls: Halls, pos: Vector3, time: float) -> void:
+func sync(halls: Halls, pos: Vector3, time: float, first := false) -> void:
 	_coin.visible = halls.treasure == "coin"
 	_shield.visible = halls.treasure == "shield"
 	if not halls.treasure.is_empty():
 		var prize := _coin if _coin.visible else _shield
-		prize.position = halls.plan.treasures[0] + Vector3.UP * (1.1 + sin(time * 3.2) * 0.16)
-		prize.rotation.y = time * 1.8
+		# Keep the prize above the helmet, facing the approaching player.
+		var height := 1.45 if first else 2.5
+		prize.position = halls.plan.treasures[0] + Vector3.UP * (height + sin(time * 3.2) * 0.16)
+		var toward := pos - prize.position
+		prize.rotation.y = atan2(toward.x, toward.z) + 0.6 * sin(time * 1.8)
 	_moth.visible = halls.visitor == "moth"
 	_gum.visible = halls.visitor == "gum"
 	var direction := pos - halls.visitor_pos
@@ -140,6 +173,16 @@ func sync(halls: Halls, pos: Vector3, time: float) -> void:
 		_gum.rotation.y = atan2(direction.x, direction.z)
 		var squash := 1.23 - bounce * 0.27
 		_gum.scale = Vector3(squash, 1.0 / squash, squash)
+	# Clear the helmet in chase view. Shrink the sign at close range and
+	# keep it out of the way once the runner has jumped past the gum.
+	var lens := get_viewport().get_camera_3d() if _gum.visible and is_inside_tree() else null
+	_jump_sign.visible = lens != null and halls.opening < 0 and direction.dot(lens.global_basis.z) > 0.0
+	if _jump_sign.visible:
+		var eye := halls.visitor_pos + Vector3.UP * 1.6
+		var depth := (lens.global_position - eye).dot(lens.global_basis.z)
+		var size := clampf(depth / 5.0, 0.2, 1.0)
+		_jump_sign.position = halls.visitor_pos + Vector3.UP * (1.4 + size * 1.24)
+		_jump_sign.global_basis = lens.global_basis.scaled(Vector3.ONE * size)
 	# At the final arch, the moths wait for the player, then fly out.
 	for i in _flock.size():
 		var little := _flock[i]
@@ -153,19 +196,24 @@ func sync(halls: Halls, pos: Vector3, time: float) -> void:
 			little.rotation.y = 0.35 * sin(beat) + PI * smoothstep(0.0, 0.29, halls.amount)
 			little.get_child(0).rotation.y = -0.5 + 0.58 * sin(4.0 * beat)
 			little.get_child(1).rotation.y = -little.get_child(0).rotation.y
-	_light_path(halls.trail, time)
+	_light_path(halls.trail, time, pos)
 
-func _light_path(path: PackedVector3Array, time: float) -> void:
+func _light_path(path: PackedVector3Array, time: float, pos: Vector3) -> void:
 	var count := 0
-	for i in path.size() - 1:
-		var offset := path[i + 1] - path[i]
+	var start := Vector3(pos.x, 0, pos.z)
+	for target in path:
+		var offset := target - start
+		if offset.length_squared() < 0.25:
+			start = target
+			continue
 		var turn := atan2(-offset.x, -offset.z)
 		var n := maxi(1, roundi(offset.length() / 1.65))
 		for step in n:
 			if count >= _steps.instance_count:
 				break
-			var point := path[i] + offset * ((step + 0.5) / n)
+			var point := start + offset * ((step + 0.5) / n)
 			point.y = 0.08 + 0.046 * sin(time * 6.0 - count * 1.2)
 			_steps.set_instance_transform(count, Transform3D(Basis(Vector3.UP, turn), point))
 			count += 1
+		start = target
 	_steps.visible_instance_count = count

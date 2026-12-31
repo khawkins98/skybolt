@@ -17,32 +17,70 @@ static func door_icon(u, center: Vector2) -> void:
 	u.txt("?", center.x - 16, center.y - 22, 32, 46, 37, CREAM)
 	u.slab(Rect2(center + Vector2(-28, 24), Vector2(56, 6)), BRASS, 3)
 
-static func _sun(u, center: Vector2) -> void:
-	u.draw_circle(center, 10.0, BRASS, true, -1.0, true)
+static func _sun(u, center: Vector2, phase: int = 4) -> void:
+	var height := 4 + phase * 4
+	var sun := center + Vector2(0, 15 - height)
+	u.draw_circle(sun, 10.0, BRASS, true, -1.0, true)
 	for i in 8:
 		var dir := Vector2.RIGHT.rotated(i * TAU / 8.0)
-		u.draw_line(center + dir * 13.0, center + dir * 18.0, BRASS, 3.0, true)
+		if dir.y * 18.0 < height:
+			u.draw_line(sun + dir * 13.0, sun + dir * 18.0, BRASS, 3.0, true)
+	if phase < 4:
+		u.draw_rect(Rect2(center + Vector2(-21, 15), Vector2(42, 9)), Color("08213b"))
+		u.draw_line(center + Vector2(-21, 15), center + Vector2(21, 15), CREAM, 3.0, true)
+
+static func loading(u) -> void:
+	# Two real stages of loading, including the first draw behind this card.
+	var built: bool = u.g.stage != null
+	u.slab(Rect2(375, 287, 690, 236), INK, 26, BRASS, 3)
+	door_icon(u, Vector2(449, 363))
+	u.txt("Turning Halls", 519, 312, 490, 56, 40, CREAM, u.TITLE, 0)
+	u.txt("Lighting the halls. First visit may take a moment." if built else "Building the maze...", 520, 368, 500, 40, 26, BRASS, u.BODY, 0)
+	u.progress(0.8 if built else 0.3, 411, 425, 618, 12, BRASS)
+	u.keycap("Hold Q", 426, 460, 86)
+	u.txt("Walk to a door", 523, 448, 192, 54, 24)
+	u.keycap("M", 774, 460, 44)
+	u.txt("Switch door", 823, 448, 184, 54, 24)
+
+## Several rooms can share a stretch. A rising sun hints at the journey
+## without counting answers or giving away the length of a detour.
+static func _daylight(u, halls, finale: bool) -> void:
+	if finale:
+		u.slab(Rect2(26, 24, 246, 58), INK, 18)
+		_sun(u, Vector2(58, 53))
+		u.txt("Step outside!", 90, 24, 170, 58, 25, CREAM, u.TITLE, 0)
+		return
+	u.slab(Rect2(26, 24, 356, 58), INK, 18)
+	u.txt("Hall %d" % (halls.opened + 1), 42, 24, 82, 58, 23, BRASS)
+	var phase: int = halls.sunlight
+	var hint: String = ["Find daylight", "Getting brighter", "Daylight nearby", "Almost outside!"][phase]
+	_sun(u, Vector2(158, 52), phase)
+	u.txt(hint, 187, 24, 184, 58, 23, CREAM)
+
+static func subjects(u, visits: Dictionary) -> void:
+	var x := 720.0 - 92.0 * visits.size()
+	for subject in u.journal.SUBJECTS:
+		if visits.has(subject):
+			u.slab(Rect2(x + 5, 273, 174, 40), INK, 14)
+			u.txt("%s  × %d" % [u.journal.SUBJECTS[subject], visits[subject]], x, 273, 184, 40, 23, u.POWER_COLORS[subject])
+			x += 184
 
 static func render(u) -> void:
 	var game = u.g
 	var halls = game.sim.halls
 	var finale: bool = halls.plan.finale
 	if halls.opening < 0:
-		u.slab(Rect2(26, 24, 246 if finale else 342, 58), INK, 18)
-		if not finale:
-			u.txt("Hall %d" % (halls.opened + 1), 254, 24, 98, 58, 22, BRASS)
-		_sun(u, Vector2(58, 53))
-		u.txt("Step outside!" if finale else "Find daylight", 90, 24, 170, 58, 25, CREAM, u.TITLE, 0)
+		_daylight(u, halls, finale)
 		if halls.gum_guard and not finale:
-			u.slab(Rect2(26, 91, 174, 42), INK, 14)
-			u.txt("Gum shield", 34, 91, 158, 42, 22, u.CYAN)
+			u.slab(Rect2(26, 91, 286, 42), INK, 14)
+			u.txt("Shield blocks gum once", 34, 91, 270, 42, 22, u.CYAN)
 		if game.sim.coins > 0:
 			u.slab(Rect2(1292, 24, 122, 54), INK, 18)
 			u.sprite(3, 1296, 27, 48)
 			u.txt("+%d" % game.sim.coins, 1345, 24, 60, 54, 24, BRASS)
 		if halls.slow > 0.0:
 			u.slab(Rect2(570, 28, 300, 50), INK, 18)
-			u.txt("Sticky shoes    %d s" % ceili(halls.slow), 580, 28, 280, 50, 23, BRASS)
+			u.txt("Sticky gum    %d s" % ceili(halls.slow), 580, 28, 280, 50, 23, Color("ffa2c8"))
 		elif game.announce_left > 0.0:
 			u.slab(Rect2(465, 28, 510, 50), INK, 18)
 			u.txt(game.announcement, 480, 28, 480, 50, 23, BRASS)
@@ -56,22 +94,43 @@ static func render(u) -> void:
 static func _prompt(u, halls, finale: bool) -> void:
 	if finale:
 		u.slab(Rect2(512, 699, 416, 62), INK, 20, BRASS, 2)
-		u.txt("Walk through the sunny arch", 526, 699, 388, 62, 25, CREAM)
-	elif halls.near_door >= 0:
-		var door: Dictionary = halls.plan.doors[halls.near_door]
-		var subject: String = u.journal.SUBJECTS[door.subject]
-		u.slab(Rect2(534, 708, 372, 70), INK, 20, BRASS, 3)
-		u.keycap("E", 562, 728, 48)
-		u.txt("or click", 618, 728, 76, 30, 20, CREAM, u.BODY)
-		u.txt(subject + " door", 702, 708, 180, 70, 26, u.POWER_COLORS[door.subject])
-	elif not u.g.started:
+		u.txt("W    Walk through the sunny arch", 526, 699, 388, 62, 25, CREAM)
+		return
+	if not u.g.started:
 		u.slab(Rect2(418, 700, 604, 88), INK, 22)
 		u.txt("W A S D    Move      •      Mouse    Look", 438, 705, 564, 37, 25)
 		u.txt(u.Mode.of("halls").intro_hint, 438, 744, 564, 35, 21, CREAM, u.BODY)
-	else:
-		u.slab(Rect2(556, 708, 328, 56), INK, 18)
-		u.keycap("Hold Q", 573, 721, 80)
-		u.txt("Follow the trail" if halls.walking else "Walk to a door", 661, 708, 208, 56, 23, BRASS)
+		return
+	var here: bool = halls.near_door >= 0
+	var arrived: bool = here and not halls.finding_item and halls.near_door == halls.destination
+	var picture: bool = halls.near_picture and not halls.walking
+	if here or picture:
+		var y := 709 if arrived else 643
+		var text := "Reveal a secret trail"
+		var ink := BRASS
+		if here:
+			var door: Dictionary = halls.plan.doors[halls.near_door]
+			text = u.journal.SUBJECTS[door.subject] + " door"
+			ink = u.POWER_COLORS[door.subject]
+		u.slab(Rect2(456, y, 528, 58), INK, 18, BRASS, 2)
+		u.keycap("E", 475, y + 14, 46)
+		u.txt("or click", 529, y, 78, 58, 20, CREAM, u.BODY)
+		u.txt(text, 614, y, 173 if arrived else 338, 58, 25, ink)
+		if arrived:
+			u.keycap("M", 796, y + 14, 42)
+			u.txt("Switch", 850, y, 110, 58, 22, CREAM)
+	if not arrived:
+		var power: String = halls.plan.doors[halls.destination].subject
+		var goal: String = u.journal.SUBJECTS[power]
+		var paint: Color = u.POWER_COLORS[power]
+		if halls.finding_item:
+			goal = "Coin" if halls.treasure == "coin" else "Shield"
+			paint = BRASS if halls.treasure == "coin" else u.CYAN
+		u.slab(Rect2(456, 709, 528, 58), INK, 18)
+		u.keycap("Hold Q", 475, 723, 84)
+		u.txt(("Walking to " if halls.walking else "Walk to ") + goal, 570, 709, 196, 58, 23, paint)
+		u.keycap("M", 785, 723, 42)
+		u.txt("Doors" if halls.finding_item else "Switch door", 834, 709, 136, 58, 22, CREAM)
 
 ## Only the entrance can be mapped ahead of time. Subsequent layouts
 ## depend on the doors the player chooses.

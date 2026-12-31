@@ -374,7 +374,15 @@ func _warm_up(request: Scenario) -> bool:
 	if inset:
 		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
 		cameras.append(map_camera if map_camera else rear_camera)
-	var trays := WarmUp.rehearse(stage, cameras)
+	if sim.halls:
+		# Present the lighting step before the first expensive 3D draw.
+		stage.visible = false
+		ui.queue_redraw()
+		await get_tree().process_frame
+		if _scenario != request:
+			return false
+		stage.visible = true
+	var trays := WarmUp.rehearse(stage, cameras, sim.halls == null)
 	await get_tree().process_frame
 	if _scenario != request:
 		# The old stage owns the trays and inset. Never touch its replacement.
@@ -770,6 +778,7 @@ func finish() -> void:
 	if sim.halls:
 		# Puzzle credits were already saved at the door. Show the total
 		# earned on this trip without adding the credits a second time.
+		sim.halls.exit_coins = result.coins - sim.coins
 		reward = prefs.coins - _starting_bank.x
 		round_tokens = prefs.tokens - _starting_bank.y
 	journal.write()
@@ -780,7 +789,10 @@ func _use_door() -> void:
 	if halls.opening >= 0:
 		return
 	started = true
-	if halls.near_door < 0:
+	if halls.near_picture and not halls.walking:
+		halls.reveal_item()
+		audio.fx("star", -11.0)
+	elif halls.near_door < 0:
 		halls.show_trail()
 		notify("Hold Q to follow the trail", 1.8)
 	elif halls.plan.finale:
@@ -861,7 +873,7 @@ func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
 		"on_correct": context.get("on_correct", Callable()),
 		"on_wrong": context.get("on_wrong", Callable()),
 	}
-	journal.begin(power_kind)
+	journal.begin(power_kind, quiz_context.kind == "door")
 	open_puzzle()
 
 func open_puzzle():
@@ -879,6 +891,8 @@ func submit(slot: int):
 		# Keep the journal's pending diagram and hint for the next visit.
 		# A turn never announces a miss or displays a retry screen.
 		var solved := journal.answer(slot, false)
+		if solved and not journal.task.missed.is_empty():
+			sim.halls.solved_topic = journal.question.topic
 		journal.task.preview = -1
 		_reset_quiz_context()
 		sim.halls.enter_door(solved)
@@ -1133,7 +1147,10 @@ func action(id: String):
 			if sim and sim.halls:
 				if state == "play":
 					started = true
-					sim.halls.show_trail()
+					if sim.halls.plan.finale:
+						sim.halls.show_trail()
+					else:
+						sim.halls.switch_door()
 				return
 			return_page = state
 			change("map")
@@ -1463,7 +1480,11 @@ func _input(e):
 				KEY_V: toggle_view()
 				KEY_F3: show_fps = not show_fps
 				KEY_Q:
-					if sim.halls or Mode.of(mode).get("isometric", false):
+					if sim.halls:
+						# A quick tap can start and end between simulation frames.
+						sim.halls.press_guide()
+						keys[key] = true
+					elif Mode.of(mode).get("isometric", false):
 						keys[key] = true
 					elif not sim.giant_moment():
 						yaw += PI

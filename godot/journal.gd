@@ -16,6 +16,8 @@ var power := "speed"
 var question: Dictionary
 var task: Dictionary
 var topics: Array = []
+var _door_slots := {}
+var _last_door_answer := ""
 
 func _init():
 	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/visuals.json"))
@@ -32,7 +34,7 @@ func choose_topic(index: int):
 	focus[topic_key()] = "" if index < 0 else topics[index]
 	begin(power)
 
-func begin(kind: String):
+func begin(kind: String, maze_door: bool = false) -> void:
 	power = kind
 	var options := []
 	topics.clear()
@@ -47,8 +49,31 @@ func begin(kind: String):
 	if not pending.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
+		if maze_door:
+			var correct := int(question.correct)
+			order.erase(correct)
+			order.insert(_next_door_slot(str(question.choices[correct])), correct)
 		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
 	task = pending[question.id]
+
+func _next_door_slot(answer: String) -> int:
+	# Each three-question window can rule out at most one slot, leaving at least one free.
+	var mixed: Array = _door_slots.get_or_add("all", [])
+	var subject: Array = _door_slots.get_or_add(power, [])
+	var allowed: Array[int] = []
+	for slot in 3:
+		if mixed.count(slot) < 2 and subject.count(slot) < 2:
+			allowed.append(slot)
+	# A related pair such as 5 × 4 and 4 × 5 can have the same answer.
+	if answer == _last_door_answer and allowed.size() > 1 and not mixed.is_empty():
+		allowed.erase(mixed.back())
+	_last_door_answer = answer
+	var chosen: int = allowed.pick_random()
+	for recent in [mixed, subject]:
+		recent.append(chosen)
+		if recent.size() > 3:
+			recent.pop_front()
+	return chosen
 
 func _next(options: Array):
 	var ids := {}

@@ -10,12 +10,12 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 
 ## Turning Halls
 
-Choose the purple **Turning Halls** card for a solo maze. Help the clockwork moths find daylight. Each room has a Maths, English and Science door. Choose any one. There’s no clock, chase or limit on lives.
+Choose the purple **Turning Halls** card for a solo maze. Help the clockwork moths find daylight. Pick an amber Maths door, a blue English door or a green Science door. Take as long as you like.
 
 - Use **WASD** and the mouse. Walk up to a door, then press **E** or click. **Esc** lets you back away. Pause to switch between Year 3 and Year 4.
-- Study the picture or try **Hint** and **Example**. For spelling, try the sounds before choosing **Check**. Every answer opens the door. A correct answer takes you closer to daylight. The hall number counts rooms you’ve entered.
-- **M** lights a trail to a nearby door for eight seconds. Hold **Q** to walk there. Let go or steer to take another path.
-- A moth gives you fast feet. Jump over the pink gum or it will stick to your shoes for a couple of seconds. Look down side passages for a sun coin worth five coins or a blue shield that blocks gum once.
+- Study the picture or try **Hint** and **Example**. For spelling, try the sounds before choosing **Check**. Every answer opens the door. A correct answer takes you closer to daylight. The hall number counts rooms you’ve visited. Watch the sun rise as you get closer to the garden.
+- Tap **Q** to light a trail. Hold **Q** to walk to the named door. **M** switches the trail to a different door. You can still walk up to any door yourself.
+- A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
 - When you see the garden, walk through the open arch. The moths fly out with you. You bank your sun coins, ten more coins and two tokens. Solved puzzles pay separately, even if you leave early.
 
 Choose a new world number to change the maze. Free roam only affects the outdoor games. Your classroom boosts wait for you there.
@@ -28,15 +28,15 @@ Choose a new world number to change the maze. Free roam only affects the outdoor
 | Mouse | Aim in Adventure Mode. Look around in the other modes. |
 | Arrows | Steer in Adventure Mode. Turn or move forward and back in the other modes. |
 | V | Zoom in or out in Adventure Mode. Switch first and third person in the other modes. |
-| Q | In Adventure Mode, hold to walk to your pin or follow the road. In Turning Halls, hold to walk to a door. In Capture the Flag and Zombie Run, tap to turn around. |
+| Q | In Adventure Mode, hold to walk to your pin or follow the road. In Turning Halls, tap for a trail or hold to follow it. In Capture the Flag and Zombie Run, tap to turn around. |
 | Space | Jump |
 | Left-click or F | Try a nearby door in Turning Halls. Fire the Bolt Blaster in Capture the Flag, or swing a Sword you have found when a rival is close. Swing your Sword or Pickaxe in Adventure Mode and Zombie Run. With a blaze rod in Zombie Run, throw fire. |
 | Shift or right-click | Dash-tackle in Capture the Flag or dash and blast in Zombie Run. In Adventure Mode, Shift dodges and right-click shoots your bow. |
 | R | Shoot an arrow. Hold it to keep shooting. In Capture the Flag, find a bow first. |
 | C | Open or close crafting in Adventure Mode. In Capture the Flag, hold to sneak. |
 | B | Place a cover block in Capture the Flag. |
-| M | Show the trail in Turning Halls. Elsewhere, pause and open the map. In Adventure Mode, click a star to choose a destination. |
-| E | Try a nearby door in Turning Halls. Elsewhere, open the classroom and pause everyone. |
+| M | Switch doors in Turning Halls. Elsewhere, pause and open the map. In Adventure Mode, click a star to choose a destination. |
+| E | Try a door or reveal a secret trail in Turning Halls. Elsewhere, open the classroom and pause everyone. |
 | 1, 2, 3 or click | Pick an answer |
 | Esc | Pause, close or return |
 | F3 | Show or hide the frame rate during play |
