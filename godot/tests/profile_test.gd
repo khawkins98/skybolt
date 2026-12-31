@@ -25,6 +25,7 @@ func _initialize() -> void:
 	check(fresh.data.route > 0 and fresh.data.year == 3,"Fresh defaults")
 	check(fresh.data.tokens == 0 and fresh.data.unlocked == {"outfits":[0], "hats":[0], "capes":[0]} and fresh.data.squad_gear.size() == 4,"Fresh store and squad gear defaults")
 	blocked_write(fresh)
+	concurrent_write()
 	interrupted_replacement()
 	legacy_profile()
 	partial_profile()
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	renamed_topic()
 	tricky_topic()
 	mixed_topics()
+	separate_attempts()
 	protected_profiles()
 	check(DirAccess.remove_absolute(Journal.save_path) == OK,"Remove scratch profile")
 	print("Skybolt profile: %d checks, %d failures." % [checks, errors])
@@ -49,6 +51,24 @@ func blocked_write(j: Journal) -> void:
 	check(DirAccess.remove_absolute(temp) == OK,"Unblock the staging file")
 	j.write()
 	check(j.profile.saved and Journal.new().data.coins == 30,"Save the outstanding reward after recovery")
+
+func concurrent_write() -> void:
+	var path := Journal.save_path
+	var current := Profile.new(path)
+	var stale := Profile.new(path)
+	var lock := SkyboltProfileLock.acquire(ProjectSettings.globalize_path(path + ".lock"))
+	check(lock != null, "Acquire a competing write lock")
+	current.data.coins += 5
+	current.write()
+	check(not current.saved and current.writable, "A competing lock allows a later retry")
+	lock = null
+	current.write()
+	check(current.saved, "Closing the lock allows the save")
+	stale.data.muted = true
+	stale.write()
+	var reloaded := Profile.new(path)
+	check(stale.conflict and not stale.saved and not stale.writable, "A stale session reports the newer save")
+	check(reloaded.data.coins == current.data.coins and not reloaded.data.muted, "Keep the newer profile intact")
 
 ## Windows removes the old save before its replacement takes the name.
 func interrupted_replacement() -> void:
@@ -75,13 +95,35 @@ func interrupted_replacement() -> void:
 	fixture(newer.left(-4), staged)
 	var restarted := Profile.new(path)
 	check(restarted.writable and restarted.data.coins == 0,"Start again after a damaged replacement")
-	# A folder with the save's name makes the final rename fail.
-	found.data.coins = 120
+	# A folder with the save's name blocks recovery. Keep the staged copy.
+	fixture(newer, staged)
 	check(DirAccess.make_dir_absolute(path) == OK,"Block the final rename")
-	found.write()
-	check(not found.saved and FileAccess.file_exists(staged),"A failed rename keeps the only copy")
+	var blocked := Profile.new(path)
+	blocked.write()
+	check(not blocked.saved and FileAccess.get_file_as_string(staged) == newer,"A failed recovery keeps the only copy")
 	check(DirAccess.remove_absolute(path) == OK,"Unblock the final rename")
-	check(Profile.new(path).data.coins == 120,"The kept copy loads next time")
+	check(Profile.new(path).data.coins == 90,"The kept copy loads next time")
+
+func separate_attempts() -> void:
+	fixture(JSON.stringify({"version":Profile.VERSION}))
+	var journal := Journal.new()
+	journal.begin("speed")
+	var id: String = journal.question.id
+	var correct: int = journal.task.order.find(int(journal.question.correct))
+	var wrong := (correct + 1) % 3
+	journal.answer(wrong)
+	journal.task.preview = correct
+	journal.begin("speed", true)
+	check(journal.question.id == id and journal.task.missed.is_empty() and journal.task.show == "" and journal.task.preview == -1, "The same question opens fresh at a maze door")
+	var door_correct: int = journal.task.order.find(int(journal.question.correct))
+	journal.help("Example")
+	journal.answer((door_correct + 1) % 3, false, true)
+	journal.begin("speed")
+	check(journal.question.id == id and journal.task.missed == [wrong] and journal.task.show == "Hint" and journal.task.preview == correct, "The classroom keeps its own attempt")
+	check(journal.answer(correct), "Solving the classroom attempt pays out")
+	journal.begin("speed", true)
+	check(journal.question.id == id and journal.task.show == "Example" and journal.task.door_retry, "The door keeps its order and help after a classroom solve")
+	check(journal.answer(door_correct, false, true) and journal.data.history.size() == 2, "Both solves enter the shared history")
 
 func legacy_profile() -> void:
 	fixture(JSON.stringify({

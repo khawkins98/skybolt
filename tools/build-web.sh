@@ -42,4 +42,5 @@ done
 for file in index.html index.pck index.wasm index.side.wasm skybolt_godot.wasm; do
   test -s "build/web/$file" || { echo "Missing build/web/$file" >&2; exit 1; }
 done
+node tools/guard-web-profile.mjs build/web/index.html
 cp godot/assets/credits.txt build/web/Third-party-notices.txt
