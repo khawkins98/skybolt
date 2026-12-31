@@ -147,9 +147,20 @@ Open `build/Question-library.html` offline. To try the handoff, unzip `build/Que
 
 ## Package the desktop game
 
+Run [Desktop packages](../.github/workflows/desktop.yml) manually from the Actions tab to build the Windows, macOS and Linux ZIPs and smoke-test each on a hosted runner. Download the `Skybolt-desktop` artifact from the completed run.
+
+To publish a release, tag a reviewed commit on `main` with a version in the form `vMAJOR.MINOR.PATCH`. For example:
+
+```sh
+git tag -a v1.0.0 -m "Skybolt v1.0.0"
+git push origin refs/tags/v1.0.0
+```
+
+The tag starts the same build and smoke tests. Once all three pass, the workflow creates the GitHub Release with the tested ZIPs attached. Check the Actions run if a release does not appear.
+
 Install the export templates matching the 4.8 stable editor and make Python 3 available as `python3`. Use `./tools/build-native.sh --host` for a single local platform. For a universal Mac export install both standard libraries with `rustup target add x86_64-apple-darwin aarch64-apple-darwin`.
 
-To cross-build all three archives from Linux x86-64, install `python3-venv` on Ubuntu and add the `bin` directory of [LLVM-MinGW 20261215](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) (UCRT, Linux x86-64) to PATH. Use the `gnullvm` target. A GNU/MSVCRT cross-build passed archive checks but failed to initialise on Windows with error 1114. The [manual desktop workflow](../.github/workflows/desktop.yml) includes the same setup.
+To cross-build all three archives from Linux x86-64, install `python3-venv` on Ubuntu and add the `bin` directory of [LLVM-MinGW 20261215](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) (UCRT, Linux x86-64) to PATH. Use the `gnullvm` target. A GNU/MSVCRT cross-build passed archive checks but failed to initialise on Windows with error 1114. The [desktop workflow](../.github/workflows/desktop.yml) includes the same setup.
 
 ```sh
 rustup target add x86_64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin

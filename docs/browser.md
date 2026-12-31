@@ -64,6 +64,12 @@ npm run test:browser
 
 Browser checks use headless Chromium and require its operating system dependencies. They write screenshots to `test-results/`. They check the portable file offline, walk the menus and sample both games, then replay complete rounds with fixed time steps and selected rendered frames. The unit tests use the real arena collision geometry. Builds generate `dist/index.html` with its assets, as well as a self-contained `dist/Skybolt.html`.
 
+## Host on GitHub Pages
+
+In the repository’s **Settings → Pages**, choose **GitHub Actions** as the source. Run [Browser edition Pages](../.github/workflows/pages.yml) on `main` from the Actions tab. Open the URL shown in the deployment. Run the workflow again when you want to publish a new browser build.
+
+The site serves the Three.js edition from `dist/`. The hosted game keeps its own progress in browser storage for the site’s origin.
+
 ## Code map
 
 - [Match rules and bot steering](../src/match.ts) run in fixed simulation steps. Bots choose a role, a lane and a target, then react to threats and other runners.

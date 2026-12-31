@@ -33,4 +33,6 @@ For another game, start with the **Question-bank.zip** [export](docs/maintenance
 
 ## Earlier browser edition
 
+[Play Skybolt in your browser](https://khawkins98.github.io/skybolt/).
+
 The [browser guide](docs/browser.md) covers the separate Three.js game, controls, offline build and tests. It has smaller arenas, 180 shared questions and its own save.
