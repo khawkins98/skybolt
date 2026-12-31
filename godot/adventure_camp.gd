@@ -5,6 +5,7 @@ extends RefCounted
 const Match = preload("res://match.gd")
 const Runner = preload("res://runner.gd")
 const Kit = preload("res://actors/kit.gd")
+const SHIELD_SECONDS := 35.0
 
 var scout_riddles_done: Dictionary = {}
 var _stall_cooldown_id := -1
@@ -72,13 +73,21 @@ func trader_price(kind: String) -> int:
 			return 18
 	return 0
 
+func shield_full(m: Match) -> bool:
+	return ceili(m.boosts.shield) >= SHIELD_SECONDS
+
+func arrow_refill() -> int:
+	return clampi(Match.QUIVER - player.arrows, 0, 10)
+
 func buy_trader(m: Match, kind: String, free_from_puzzle := false) -> Dictionary:
 	if kind not in ["arrows", "heart", "shield"]:
 		return {"ok": false, "reason": "unknown", "kind": kind, "msg": "Unknown item!"}
-	if kind == "arrows" and player.arrows >= Match.QUIVER:
+	if kind == "arrows" and arrow_refill() == 0:
 		return {"ok": false, "reason": "full", "msg": "Your quiver is already full!"}
 	if kind == "heart" and player.hp >= player.max_hp:
 		return {"ok": false, "reason": "full", "msg": "Hearts are already full!"}
+	if kind == "shield" and shield_full(m):
+		return {"ok": false, "reason": "full", "msg": "Your shield is already fully charged!"}
 	var price := trader_price(kind)
 	if not free_from_puzzle and m.run_gold < price:
 		return {"ok": false, "reason": "gold", "price": price, "kind": kind, "msg": "Need %d Run Gold!" % price}
@@ -88,17 +97,18 @@ func buy_trader(m: Match, kind: String, free_from_puzzle := false) -> Dictionary
 	var msg := ""
 	match kind:
 		"arrows":
-			player.arrows = mini(Match.QUIVER, player.arrows + 10)
-			label = "Arrows (+10)"
-			msg = "Got 10 arrows! (%d/%d)" % [player.arrows, Match.QUIVER]
+			var amount := arrow_refill()
+			player.arrows += amount
+			label = "Arrows (+%d)" % amount
+			msg = "Got %d arrow%s! (%d/%d)" % [amount, "" if amount == 1 else "s", player.arrows, Match.QUIVER]
 		"heart":
 			player.hp = player.max_hp
 			label = "Full Hearts"
 			msg = "Hearts restored to %d/%d!" % [player.hp, player.max_hp]
 		"shield":
-			m.boosts.shield = maxf(m.boosts.shield, 35.0)
-			label = "Shield Bubble (35s)"
-			msg = "Shield Bubble ready for 35s!"
+			m.boosts.shield = SHIELD_SECONDS
+			label = "Shield Bubble (%ds)" % SHIELD_SECONDS
+			msg = "Shield Bubble ready for %ds!" % SHIELD_SECONDS
 	m.cue.emit("anvil_buy", msg, player)
 	return {"ok": true, "kind": kind, "name": label, "msg": msg}
 

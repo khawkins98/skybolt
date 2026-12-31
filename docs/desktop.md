@@ -145,7 +145,7 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 #### Travel with your squad
 
-- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. The Arrow Trader sells Arrows, Hearts and a 35-second shield. You can earn Arrows with a puzzle too.
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows or refresh your shield to 35 seconds. Check how many arrows will fit before you pay, or earn them with a puzzle.
 - **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead.
 - **Read the fight.** Zombies and giants rear up under a red **!** before they strike. Slash them to stop the blow, dodge with **Shift** or step out of reach. Creepers hiss and flash white, so slash them or move away. Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them.
 - **Shoot from far away.** Press **R** or right-click to fire your bow at a monster across the road. A rough aim is enough if nothing is in the way. Your quiver holds 30 arrows. Villages top it up to 12, and you can find more in quivers and chests.

@@ -38,11 +38,11 @@ Start with one thing a learner should be able to show on a fresh example. Give i
 
 Three simulated players reached daylight in the muted Linux game. One wanted to practise Maths but had to follow an unlabelled route and hope for a Maths door. Another tried to use a moving staircase picture and found it did nothing. A finish alone would have hidden both problems.
 
-We added a [subject selector and secret trails](desktop.md#turning-halls). Two fresh players tried the maze without a walkthrough. One found the staircase trail and collected a coin. The other chose Maths, picked 2/2 for two shaded quarters, then used the grouping example on the next visit to choose 1/2. They matched 2/6 to 1/3 and 6/8 to 3/4 without opening help. These observations show that the controls and retry path were discoverable. To check a child's understanding, ask them to show why the shaded length stays the same when they join the pieces.
+We added a subject selector and trails to hidden prizes. Two fresh players tried the maze without a walkthrough. One found the staircase trail and collected a coin. The other chose Maths, picked 2/2 for two shaded quarters, then used the grouping example on the next visit to choose 1/2. They matched 2/6 to 1/3 and 6/8 to 3/4 without opening help. These observations show that the controls and retry path were discoverable. To check a child's understanding, ask them to show why the shaded length stays the same when they join the pieces.
 
 A sixth player collected two sun coins and visited all three subjects. Their screenshots showed the robot hiding a coin and the trail switching subjects after pickup. Check these side trips in both camera views. The prize now floats above the helmet in third person and the trail remembers the original door.
 
-The [maze tests](../godot/tests/halls_test.gd) check that switching doors, taking a detour and revisiting a question preserve the attempt and its full reward. Keep the route change quiet. A player should be able to recognise a puzzle they worked out at the end without seeing a list of misses.
+For a regression test, miss one answer, take a detour and return through another door for the same subject. Check that the hint, answer order and full reward survive the trip. The Skybolt source includes this test in `godot/tests/halls_test.gd`. Keep the route change quiet. A player should be able to recognise a puzzle they worked out at the end without seeing a list of misses.
 
 ### Turning Halls exploration playthroughs
 
@@ -82,4 +82,4 @@ On future passes, try a wrong riddle choice and leave, return to the same keeper
 - [ ] Test recorded words, individual sounds and prompt narration separately. Check replay, mute and a device without system speech. Log any missing channel.
 - [ ] Keep a link to the evidence and name the device or behaviour still untested. Keep learner details out of portable packs.
 
-**Skybolt audio coverage.** The desktop game and portable bank have 198 AI-recorded prompts, 21 spoken words and six sound-out cues. Six tile puzzles let players compare words. Three other spelling puzzles play the correct word. The earlier browser game includes all 180 of its prompts. Only the games offer an optional device voice for extra help. The game announcements and maze guide clips are separate. See [Skybolt audio](audio.md).
+**Skybolt audio coverage.** The desktop game and portable bank have 198 AI-recorded prompts, 21 spoken words and six sound-out cues. Six tile puzzles let players compare words. Three other spelling puzzles play the correct word. The earlier browser game includes all 180 of its prompts. Only the games offer an optional device voice for extra help. The game announcements and maze guide clips are separate. For the recording details, see `docs/audio.md` in the Skybolt source.

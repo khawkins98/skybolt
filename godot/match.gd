@@ -801,8 +801,9 @@ func _collect_chests() -> void:
 		match loot:
 			"arrows":
 				if player.arrows < QUIVER:
-					player.arrows = mini(QUIVER, player.arrows + 6)
-					extra = " + 6 Arrows!"
+					var amount := mini(6, QUIVER - player.arrows)
+					player.arrows += amount
+					extra = " + %d Arrow%s!" % [amount, "" if amount == 1 else "s"]
 				else:
 					run_gold += 5
 					extra = " + 5 Gold for a full quiver!"
@@ -848,6 +849,8 @@ func _collect_items() -> void:
 		for entry in track.items_near(actor.pos.z):
 			var item := items[entry.id]
 			if item.taken or (actor != player and actor.hp >= actor.max_hp and FOOD.has(item.kind)):
+				continue
+			if actor.arrows >= QUIVER and item.kind in ["quiver", "bow"]:
 				continue
 			var point: Vector3 = item.pos
 			if absf(actor.pos.y + 1.0 - point.y) > (2.4 if mode != "flag" else 1.9):
@@ -927,9 +930,11 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 		"sword" when mode == "flag":
 			actor.sword_tier = 2
 			cue.emit("sword_get", "Sword! Get close and click to knock rivals flying!", actor)
-		"bow":
-			actor.arrows = mini(QUIVER, actor.arrows + FLAG_ARROWS)
-			cue.emit("quiver", "Bow and %d arrows! Press R to shoot!" % FLAG_ARROWS, actor)
+		"bow", "quiver":
+			var amount := mini(FLAG_ARROWS if item.kind == "bow" else 8, QUIVER - actor.arrows)
+			actor.arrows += amount
+			var label := "Bow" if item.kind == "bow" else "Quiver"
+			cue.emit("quiver", "%s! +%d arrow%s. Press R to shoot!" % [label, amount, "" if amount == 1 else "s"], actor)
 		"guard":
 			actor.guard = GUARD_TIME
 			cue.emit("guard_get", "Shield! Hits bounce off you for %d seconds!" % int(GUARD_TIME), actor)
@@ -947,9 +952,6 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 		"forge":
 			upgrade_runner_armor(actor)
 			blast_zombies(actor.pos, 18.0)
-		"quiver":
-			actor.arrows = mini(QUIVER, actor.arrows + 8)
-			cue.emit("quiver", "Quiver! +8 arrows. Press R to shoot!", actor)
 
 func _eat(actor: Runner, kind: String) -> void:
 	var before := actor.hp
@@ -1312,12 +1314,11 @@ func blocks_at(x: float, z: float) -> Array:
 		return cover.blocks_at(track, x, z)
 	return track.blocks_at(x, z)
 
-## A runner can build on a former rescue or regroup spot.
+## In the flag arena a dropped flag or regrouping runner must land
+## on top of both permanent mountain steps and temporary cover.
 func _safe_landing(spot: Vector3) -> Vector3:
 	if cover != null:
-		for b in cover.blocks:
-			if _inside(spot.x, spot.z, b):
-				spot.y = maxf(spot.y, b.y + b.h)
+		spot.y = _spatial.support(Vector3(spot.x, INF, spot.z), spot.y)
 	return spot
 
 ## Wall sliding and crowd separation apply the same movement rules.

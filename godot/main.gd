@@ -1023,7 +1023,7 @@ func _on_trader_quiz_correct(_q, word := "") -> void:
 		return
 	var res: Dictionary = sim.buy_trader("arrows", true)
 	audio.cheer(word)
-	encounter_banner = str(res.get("msg", "Got 10 arrows for free!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!"))
+	encounter_banner = str(res.get("msg", "Free arrows!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!"))
 	change("stall")
 
 func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
@@ -1157,7 +1157,7 @@ func action(id: String):
 		"browse_speed", "browse_shield", "browse_jump":
 			# Browse before starting a puzzle. Keep pending attempts and the match return page.
 			audio.stop()
-			journal.begin(id.trim_prefix("browse_"))
+			journal.browse(id.trim_prefix("browse_"))
 			topics_from_classroom = true
 			change("topics")
 		"worlds":
@@ -1600,8 +1600,8 @@ func _input(e):
 		if calm > 0.0:
 			calm = maxf(calm, CALM_AGAIN)
 			return
-		# A double-click must not select the next page or buy the next recipe.
-		if e.double_click and (last_click_page != state or state in ["craft", "trade"]):
+		# Allow repeat swings, but charge only once for a double-click.
+		if e.double_click and (last_click_page != state or state in ["craft", "trade", "stall", "classroom", "store"]):
 			return
 		last_click_page = state
 		if state == "play":

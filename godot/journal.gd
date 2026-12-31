@@ -34,7 +34,8 @@ func choose_topic(index: int):
 	focus[topic_key()] = "" if index < 0 else topics[index]
 	begin(power)
 
-func begin(kind: String, maze_door: bool = false) -> void:
+## Listing topics must not start a puzzle or shuffle a new set of answers.
+func browse(kind: String) -> Array:
 	power = kind
 	var options := []
 	topics.clear()
@@ -45,7 +46,10 @@ func begin(kind: String, maze_door: bool = false) -> void:
 			var chosen = focus.get(topic_key(),"")
 			if chosen == q.topic or (chosen == "" and not q.get("bonus",false)):
 				options.append(q)
-	question = _next(options, maze_door)
+	return options
+
+func begin(kind: String, maze_door: bool = false) -> void:
+	question = _next(browse(kind), maze_door)
 	if not pending.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
@@ -55,6 +59,8 @@ func begin(kind: String, maze_door: bool = false) -> void:
 			order.insert(_next_door_slot(str(question.choices[correct])), correct)
 		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
 	task = pending[question.id]
+	if maze_door:
+		task.door = true
 
 func _next_door_slot(answer: String) -> int:
 	# Each three-question window can rule out at most one slot, leaving at least one free.
@@ -83,8 +89,18 @@ func _next(options: Array, maze_door := false):
 	var last := {}
 	var log_items := []
 	var last_review := -4
+	var unfinished: Dictionary = {}
 	for q in options:
+		# Returning to Mixed can bring back several doors. A retry with a
+		# hint takes priority over a door left without making a guess.
+		if maze_door and pending.has(q.id) and pending[q.id].get("door", false):
+			if not pending[q.id].missed.is_empty():
+				return q
+			if unfinished.is_empty():
+				unfinished = q
 		ids[q.id] = q
+	if not unfinished.is_empty():
+		return unfinished
 	for item in data.history:
 		if ids.has(item.id):
 			var old = last.get(item.id,-1)

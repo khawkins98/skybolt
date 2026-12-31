@@ -447,6 +447,15 @@ func _flag_gear(t: Track) -> void:
 			m.player.reset_to(m._lift_above_blocks(t.ground(item.pos.x, item.pos.z)))
 			m.tick(STEP, IDLE, false, false)
 			check(m.player.arrows == Match.FLAG_ARROWS and "quiver" in cues, "Picking up the bow brings %d arrows" % Match.FLAG_ARROWS)
+			var messages: Array[String] = []
+			m.cue.connect(func(_key, msg, _actor): messages.append(msg))
+			item.taken = false
+			m.player.arrows = Match.QUIVER
+			m._collect_items()
+			check(not item.taken, "A full quiver leaves the mountain bow for later")
+			m.player.arrows -= 1
+			m._collect_items()
+			check(item.taken and m.player.arrows == Match.QUIVER and messages.back().contains("+1 arrow."), "The mountain bow reports the one arrow that fits")
 			break
 
 ## Arrows from a mountain top, aimed well at rivals weaving across the grass.

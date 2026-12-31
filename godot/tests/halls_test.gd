@@ -239,11 +239,44 @@ func _exercise() -> void:
 	_check(app.track.variant == 5678 and app.prefs.route == 5678, "Maze changes never replace the outdoor seed")
 	_check(app.sim.halls == null and app.sim.runners.size() == 8 and app.sim.boosts.speed == 16.0, "Return to a normal round")
 	app.action("home")
+	_browse_between_doors()
 	app.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(Journal.save_path)
 	print("Skybolt Turning Halls: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+func _browse_between_doors() -> void:
+	var j: Journal = app.journal
+	j.data.year = 4
+	j.begin("speed", true)
+	var first_topic: String = j.question.topic
+	j.answer(j.task.order.find(int(j.question.correct)), false)
+	j.begin("speed", true)
+	_check(j.question.topic != first_topic, "Fresh Maths doors vary the topic")
+	var retry_id: String = j.question.id
+	var order: Array = j.task.order.duplicate()
+	var correct := order.find(int(j.question.correct))
+	var wrong := (correct + 1) % 3
+	j.answer(wrong, false)
+	var attempts := j.pending.size()
+	app.action("classroom")
+	app.action("browse_speed")
+	_check(app.state == "topics" and j.pending.size() == attempts, "Browsing Maths starts no new attempt")
+	app.back()
+	app.back()
+	j.begin("speed", true)
+	_check(j.question.id == retry_id and j.task.show == "Hint", "Cancelling Topics preserves the door and hint")
+	j.choose_topic(j.topics.find(first_topic))
+	j.begin("speed", true) # Leave a different door open without making a guess.
+	_check(j.question.topic == first_topic, "A different classroom focus still takes effect")
+	j.choose_topic(-1)
+	j.begin("speed", true)
+	_check(j.question.id == retry_id and j.task.order == order and j.task.missed == [wrong], "Mixed doors resume the retry after focused practice")
+	var coins: int = j.data.coins
+	_check(j.answer(correct, false) and j.data.coins == coins + 5, "The resumed door pays the full puzzle reward")
+	j.begin("speed", true)
+	_check(j.question.id != retry_id, "A solved retry releases the door")
 
 func _walk_worlds() -> void:
 	for world in range(1210, 1226):

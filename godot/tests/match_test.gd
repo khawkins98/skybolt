@@ -1123,10 +1123,34 @@ func _chest_rewards(track: Track) -> void:
 		m._collect_chests()
 		check(m.run_gold == gold + int(chest.gold) + 5, "A full %s chest pays extra Gold exactly once" % chest.loot)
 
+func _arrow_refills(track: Track) -> void:
+	var m := Match.new(track)
+	var messages: Array[String] = []
+	m.cue.connect(func(_key, msg, _actor): messages.append(msg))
+	m.player.arrows = Match.QUIVER - 1
+	var purchase := m.buy_trader("arrows")
+	check(purchase.ok and m.player.arrows == Match.QUIVER and purchase.msg.contains("1 arrow!"), "The trader announces only the arrow that fits")
+	m.player.arrows -= 2
+	var chest := m.chests[0]
+	chest.loot = "arrows"
+	m.player.reset_to(chest.pos)
+	m._collect_chests()
+	check(m.player.arrows == Match.QUIVER and messages.back().contains("2 Arrows!"), "A chest reports the actual refill")
+	for item in m.items:
+		if item.kind == "quiver":
+			m.player.reset_to(item.pos)
+			m._collect_items()
+			check(not item.taken, "A full quiver leaves a spare pickup on the road")
+			m.player.arrows -= 1
+			m._collect_items()
+			check(item.taken and m.player.arrows == Match.QUIVER and messages.back().contains("+1 arrow."), "A pickup reports the one arrow that fits")
+			break
+
 func _adventure() -> void:
 	var t := Track.new("adventure", 1248)
 	_adventure_combat(t)
 	_chest_rewards(t)
+	_arrow_refills(t)
 	var m := Match.new(t, true)
 	m.cue.connect(_on_cue)
 	events.clear()
@@ -1173,6 +1197,14 @@ func _adventure() -> void:
 	check(replay.active_stall.get("kind") == "blacksmith" and m.active_stall.is_empty(), "A replay starts without the previous stall cooldown")
 	check(replay.complete_scout_riddle(0) == 25 and m.complete_scout_riddle(0) == 0, "Riddle payouts are local to the current Adventure")
 	check(replay.camp.blacksmith_price("armor") == 15 and m.camp.blacksmith_price("armor") == 25, "Each Blacksmith uses the current hero's gear")
+	replay.run_gold = 60
+	replay.boosts.shield = 10.0
+	check(replay.buy_trader("shield").ok and replay.boosts.shield == 35.0 and replay.run_gold == 42, "Trader refreshes a short shield to 35 seconds")
+	check(not replay.buy_trader("shield").ok and replay.boosts.shield == 35.0 and replay.run_gold == 42, "A repeat purchase spends no gold")
+	replay.boosts.shield = 34.5
+	check(not replay.buy_trader("shield").ok and replay.run_gold == 42, "A shield displayed as 35 seconds is already full")
+	replay.boosts.shield = 65.0
+	check(not replay.buy_trader("shield").ok and replay.boosts.shield == 65.0 and replay.run_gold == 42, "The trader preserves a longer classroom boost and the player's gold")
 	# Treasure Trail cracked wall smash and chest open.
 	var cw: Dictionary
 	for b in t.blocks:
