@@ -11,7 +11,7 @@ var data := {
 	"player_name":"Spark", "skin":0,
 	"xp":0, "coins":0, "tokens":0, "rounds":0, "solved":0, "year":3, "scarf":0,
 	"easy":true, "turn":true, "quality":true, "music":true, "voice":true,
-	"muted":false, "first":false, "calm_motion":false, "sensitivity":1.0, "history":[], "records":{},
+	"muted":false, "first":false, "halls_first":true, "calm_motion":false, "sensitivity":1.0, "history":[], "records":{},
 	"boosts":{"speed":0.0, "shield":0.0, "jump":0.0}, "route":0,
 	"discoveries":{}, "fullscreen":false,
 	"unlocked":{"outfits":[0], "hats":[0], "capes":[0]},

@@ -19,6 +19,7 @@ func setup(halls: Halls) -> void:
 	_curios.sync(halls, _floor_plan.spawn, 0.0)
 
 func sync(game, dt: float) -> void:
+	var first: bool = game.prefers_first_view()
 	if _floor_plan != _halls.plan:
 		_floor_plan = _halls.plan
 		_revision = _halls.shifts.revision
@@ -27,7 +28,7 @@ func sync(game, dt: float) -> void:
 		# down a free corridor, even after using a side door.
 		game.yaw = 0.0
 		game.view = 0.0
-		game.pitch = -0.075 if game.prefs.first else -0.22
+		game.pitch = -0.075 if first else -0.22
 		game.pitch_view = game.pitch
 		game.boom = 4.0
 		game.keys.erase(KEY_Q)
@@ -41,16 +42,16 @@ func sync(game, dt: float) -> void:
 		# would completely hide the chest and small visitors behind them.
 		var side := _halls.finds.target
 		var reached := side != "" and _halls.finds.nearby == side
-		if reached and not game.prefs.first and side != "echo":
+		if reached and not first and side != "echo":
 			facing += 0.84
 		game.yaw = facing
-		game.pitch = -0.06 if game.prefs.first else -0.21
+		game.pitch = -0.06 if first else -0.21
 		if reached and side == "chest":
-			game.pitch = -0.26 if game.prefs.first else -0.32
+			game.pitch = -0.26 if first else -0.32
 		game.view = lerp_angle(game.view, facing, 1.0 - exp(-4.5 * dt))
 	animate(game.sim.elapsed, _halls.opening, _halls.amount)
-	_guests.sync(_halls, p.pos, game.sim.elapsed, game.prefs.first)
-	_curios.sync(_halls, p.pos, game.sim.elapsed, game.prefs.first)
+	_guests.sync(_halls, p.pos, game.sim.elapsed, first)
+	_curios.sync(_halls, p.pos, game.sim.elapsed, first)
 
 ## Both lenses stay inside the current room, including under the low ceiling
 ## during a jump. Retreat smoothly from a wall after a tight corner.
@@ -59,7 +60,7 @@ func follow(game, dt: float) -> void:
 	var eye: Vector3 = game.sim.player.pos + Vector3.UP * 1.6
 	var look := Vector3(sin(game.view), 0, -cos(game.view)) * cos(game.pitch_view) + Vector3.UP * sin(game.pitch_view)
 	lens.near = 0.06
-	if game.prefs.first:
+	if game.prefers_first_view():
 		lens.position = eye
 		lens.look_at(eye + look)
 		lens.fov = 77.0

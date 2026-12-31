@@ -71,6 +71,8 @@ func _exercise() -> void:
 	_check(app.state == "riddle", "Meet the passage keeper")
 	var before := m.elapsed
 	_key(KEY_1 + (bag.riddle + 1) % 3)
+	_check(app.state == "riddle" and not bag.hint, "Selecting a riddle choice waits for Check")
+	_key(KEY_ENTER)
 	app._process(0.1)
 	_check(app.state == "riddle" and bag.hint and m.elapsed == before, "A hint leaves the riddle paused")
 	_key(KEY_ESCAPE)
@@ -78,6 +80,8 @@ func _exercise() -> void:
 	_key(KEY_E)
 	var walls := h.plan.walls.size()
 	_key(KEY_1 + bag.riddle)
+	_check(not bag.solved and h.plan.walls.size() == walls, "Selecting the correct picture does not open the passage")
+	_key(KEY_ENTER)
 	app._process(0.1)
 	_check(h.plan.walls.size() < walls and h.guiding and h.destination == h.shifts.shortcut_door, "Solved riddle opens and marks a new path")
 	_check(h.route.remaining() == remaining and bag.solved and bag.charms.size() == 1, "Optional riddle leaves the lesson unchanged")

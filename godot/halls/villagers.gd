@@ -29,17 +29,20 @@ static func visit(game) -> void:
 			game.change("trade" if finds.nearby == "trader" else "riddle")
 
 static func choose(game, index: int) -> void:
-	var halls = game.sim.halls
-	var finds = halls.finds
 	if game.state == "trade":
-		if finds.trade(game.sim, index):
+		if game.sim.halls.finds.trade(game.sim, index):
 			game.audio.fx("anvil_buy")
-	elif game.state == "riddle" and index >= 0 and index < LABELS.size():
-		if index == finds.riddle:
-			game.change("play")
-			halls.solve_riddle(game.sim)
-		else:
-			finds.hint = true
+	game.ui.queue_redraw()
+
+static func check_riddle(game) -> void:
+	var halls = game.sim.halls
+	if game.riddle_choice == halls.finds.riddle:
+		game.change("play")
+		halls.solve_riddle(game.sim)
+	else:
+		halls.finds.hint = true
+		game.riddle_choice = -1
+		game.audio.stop()
 	game.ui.queue_redraw()
 
 static func trade(u) -> void:
@@ -74,15 +77,18 @@ static func riddle(u) -> void:
 	u.txt(clue[0], 264, 208, 912, 62, 31)
 	for i in LABELS.size():
 		var x := 304 + i * 283
-		u.btn("hall_%d" % i, "", x, 303, 264, 195, "teal")
+		var chosen: bool = i == u.g.riddle_choice
+		u.btn("answer%d" % i, "", x, 303, 264, 195, "gold" if chosen else "teal")
 		var at := Vector2(x + 132, 380)
 		match i:
 			0: _clock(u, at)
 			1: _key(u, at)
 			2: _comb(u, at)
-		u.txt("%d    %s" % [i + 1, LABELS[i]], x, 437, 264, 52, 27)
+		u.txt("%d    %s" % [i + 1, LABELS[i]], x, 437, 264, 52, 27, u.NAVY if chosen else u.WHITE, u.TITLE, 1, not chosen)
 	u.txt(clue[1] if finds.hint else "Solve it to open a secret passage.", 263, 514, 914, 66, 25, TINT)
-	u.btn("close", "Back", 563, 605, 314, 64, "dark")
+	u.btn("close", "Back", 385, 605, 290, 64, "dark")
+	var ready: bool = u.g.riddle_choice >= 0
+	u.btn("check_word", "Check answer" if ready else "Choose an answer", 695, 605, 360, 64, "gold" if ready else "dark")
 
 static func _clock(u, at: Vector2) -> void:
 	u.draw_circle(at, 52, TINT, true, -1, true)

@@ -151,6 +151,8 @@ func exercise():
 	var slot = j.task.order.find(int(j.question.correct))
 	var wrong = (slot+1)%3
 	key(KEY_1+wrong)
+	check(j.task.preview == wrong and j.task.missed.is_empty(), "A choice is selected before checking")
+	key(KEY_ENTER)
 	check(j.task.show=="Hint" and app.state=="question" and app.prefs.coins==bank,"Automatic help without loss")
 	app.action("Hint")
 	check(j.task.show=="Hint","Repeated hint stays visible")
@@ -168,6 +170,7 @@ func exercise():
 	app.action("speed")
 	check(j.task.missed==[wrong] and j.task.show=="Example","Same puzzle after reopening")
 	key(KEY_1+slot)
+	key(KEY_ENTER)
 	check(app.state=="success" and app.prefs.coins==bank+5,"Banked immediately")
 	check(j.data.history.back().support=="Retry","Support recorded")
 	app.action("topics")
@@ -230,8 +233,7 @@ func exercise():
 	key(KEY_E)
 	app.action("shield")
 	app.action("answer"+str(j.task.order.find(int(j.question.correct))))
-	if j.is_tiles():
-		app.action("check_word")
+	app.action("check_word")
 	check(app.state=="success","Answering from pause succeeds")
 	check(app.announce_left == 0.0 and is_equal_approx(app.sim.player.stun, 0.7), "Shield replaces the stale hit warning without changing stun time")
 	key(KEY_ESCAPE)
@@ -389,6 +391,7 @@ func exercise():
 	var w_slot: int = j.task.order.find(int(j.question.correct))
 	var w_wrong: int = (w_slot + 1) % 3
 	app.action("answer" + str(w_wrong))
+	app.action("check_word")
 	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash == 0.0,"Boss miss offers a hint without a damage flash")
 	var waiting: String = app.sim.jailed_names()[0]
 	var retry_id: String = j.question.id
@@ -403,16 +406,17 @@ func exercise():
 	app.action("enc_speed")
 	check(j.question.id == retry_id and j.task.missed == [w_wrong] and app.quiz_context.kind == "boss", "The same puzzle keeps its miss and boss goal")
 	app.action("answer" + str((w_slot + 2) % 3))
+	app.action("check_word")
 	check(app.sim.jailed_names() == [waiting] and j.task.show == "Example" and app.danger_flash == 0.0, "Second miss offers an example with no extra penalty")
 	app.action("answer" + str(w_slot))
+	app.action("check_word")
 	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
 	check(app.sim.boosts.speed == speed_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
 	for hit_num in 2:
 		app.action("enc_shield")
 		var c_slot: int = j.task.order.find(int(j.question.correct))
 		app.action("answer" + str(c_slot))
-		if j.is_tiles():
-			app.action("check_word")
+		app.action("check_word")
 	check(app.state == "play" and app.sim.defeated_bosses.has("warden"),"Defeating Warden resumes play toward Dragon")
 	check(app.prefs.coins >= pre_boss_coins + 40,"Boss defeat banks puzzle and Warden bonus coins")
 	check(app.sim.player.pos.z > -3560.0 and app.announcement.contains("Deep Warden defeated"),"The Warden win is announced on the way to the Dragon")
@@ -433,6 +437,7 @@ func exercise():
 	for hit_num in 4:
 		app.action("enc_speed")
 		app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+		app.action("check_word")
 	check(app.state == "finish" and app.sim.defeated_bosses.has("dragon"), "Four correct answers defeat the Dragon and end Boss Battle")
 	app.finish()
 	var payout: Dictionary = app._scenario.score(app.sim)
@@ -456,6 +461,7 @@ func exercise():
 	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4, "Resume keeps the barrier challenge")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	app.action("check_word")
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
 	# A Classroom solve heals a heart and upgrades armor. Rivals who are out wait for a gate.
 	check(app.sim.player.hp == app.sim.player.max_hp,"Opening a gate refills every heart")
@@ -466,6 +472,7 @@ func exercise():
 	key(KEY_E)
 	app.action("speed")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	app.action("check_word")
 	check(app.state == "success" and app.freed_mate_name == "" and app.sim.runners[1].knocked_out and app.prefs.coins == pre_solve_coins + 5,"A Classroom puzzle in the race does not claim to free a rival")
 	check(app.sim.player.hp == 2 and app.healed,"A Classroom puzzle gives one heart back")
 	check(app.sim.player.armor_tier == pre_armor_tier + 1 and app.forged_armor_name != "","Classroom puzzle upgrades armor tier")
@@ -530,6 +537,7 @@ func exercise():
 	check(app.state == "encounter" and app.sim.player.hp == 0 and app.sim.active_encounter.get("kind", "") == "jailbreak" and app.danger_flash > 0.0,"Zombie catch on last heart opens Sky Jailbreak encounter with red flash")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	app.action("check_word")
 	check(app.state == "play" and not app.sim.player.knocked_out and app.sim.player.hp == 3 and app.sim.runners[4].flung > 0.0,"Sky Jailbreak frees player, restores hearts and blasts zombie sideways")
 	# New Nano Banana portraits, app icon, praise clips and synthesized chimes are wired.
 	for clip_key in ["good_job", "awesome", "try_again", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor", "sword", "pickaxe"]:
@@ -673,8 +681,7 @@ func exercise():
 	check(app.sim.player.armor_tier == 1 and app.sim.run_gold == 35, "Double-clicking at the blacksmith pays only for the displayed tier")
 	app.action("quiz_bs_sword")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	if j.is_tiles():
-		app.action("check_word")
+	app.action("check_word")
 	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
 	check(app.encounter_banner.ends_with(j.question.why),"The Blacksmith's reward explains the answer")
 	app.action("close_stall")
@@ -716,8 +723,7 @@ func exercise():
 	check(app.state == "encounter","Leaving the puzzle returns to the rally")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	if j.is_tiles():
-		app.action("check_word")
+	app.action("check_word")
 	check(app.state == "play" and app.sim.player.hp == 3 and app.sim.player.sword_tier == 2,"Checkpoint Rally restores full hearts and keeps sword upgrade")
 	app.action("home")
 	# Tactile UI, surface footsteps, and 3D spatial audio pool checks.
