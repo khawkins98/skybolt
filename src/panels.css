@@ -253,6 +253,10 @@ kbd {
   font-size: 2rem;
   max-width: 89%;
 }
+/* Panels focus their title so it is announced. It is not a control. */
+#heading:focus {
+  outline: none;
+}
 #heading svg {
   width: 1em;
   height: 1em;

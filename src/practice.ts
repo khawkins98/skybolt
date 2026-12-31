@@ -19,7 +19,7 @@ export function nextQuestion(bank: Question[], log: Attempt[], topic = ''): Ques
     last.set(id, index)
   })
 
-  // Stable sort preserves the authored progression among unseen items.
+  // Stable sort preserves the authored progression within each topic.
   const seen = (q: Question) => last.get(q.id) ?? -1
   const queue = available.sort((a, b) => seen(a) - seen(b))
   const turns = history.length
@@ -27,7 +27,12 @@ export function nextQuestion(bank: Question[], log: Attempt[], topic = ''): Ques
   if (previous?.help === 'retry') {
     const skill = byId.get(previous.id)!.topic
     // A close alternative after a repair, but move on if all three have just come up.
-    const neighbour = queue.find((q) => q.topic === skill && (seen(q) === -1 || seen(q) < turns - 3))
+    // A neighbour that needed help last time waits for its own review. Otherwise one
+    // tricky topic would fill half of the practice.
+    const neighbour = queue.find((q) => {
+      const index = seen(q)
+      return q.topic === skill && (index === -1 || (index < turns - 3 && history[index].help === 'solo'))
+    })
     if (neighbour) return neighbour
   }
 
@@ -38,6 +43,20 @@ export function nextQuestion(bank: Question[], log: Attempt[], topic = ''): Ques
       return index >= 0 && turns - index >= spacing && history[index].help !== 'solo'
     })
     if (due) return due
+  }
+  // Vary new topics after an independent answer. Avoid the same correct choice twice.
+  // Then take the topic with most left, so none is stranded at the end with nothing
+  // to alternate with. Array.sort is stable, so ties keep the authored order.
+  if (previous?.help === 'solo') {
+    const answered = byId.get(previous.id)!
+    const fresh = queue.filter((q) => seen(q) === -1)
+    const left = (q: Question) => fresh.filter((other) => other.topic === q.topic)
+    const rank = (q: Question) =>
+      left(q).length + (q.choices[q.correct] === answered.choices[answered.correct] ? 0 : 100)
+    const [next] = fresh
+      .filter((q) => q.topic !== answered.topic && left(q)[0] === q)
+      .sort((a, b) => rank(b) - rank(a))
+    if (next) return next
   }
   return queue[0]
 }

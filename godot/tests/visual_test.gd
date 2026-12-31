@@ -144,6 +144,13 @@ func narration_controls() -> void:
 	j.question = j.bank.filter(func(item): return item.id == "m4-link-1")[0]
 	j.task = {"order":[0,1,2],"missed":[],"support":"Solo","preview":-1,"step":0,"show":""}
 	app.open_puzzle()
+	var reader: String = voice.reader
+	voice.reader = ""
+	j.task.show = "Hint"
+	await frame("recordings-only")
+	check(targets.has("hear_question") and not targets.has("hear_answer0") and not targets.has("hear_clue"),"Without an English voice only recordings keep a speaker")
+	voice.reader = reader
+	j.task.show = ""
 	await frame("answers-heard")
 	var wrong := (int(j.question.correct)+1)%3
 	mouse(targets["hear_answer"+str(wrong)].get_center(),true)
@@ -178,6 +185,10 @@ func exercise():
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
+	# Draw every speaker, even where no computer voice is installed.
+	app.audio._find_reader()
+	if not app.audio.can_read():
+		app.audio.reader = "test"
 	app.action("music")
 	var j = app.journal
 	app.classroom()

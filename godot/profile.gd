@@ -11,7 +11,7 @@ var data := {
 	"player_name":"Spark", "skin":0,
 	"xp":0, "coins":0, "tokens":0, "rounds":0, "solved":0, "year":3, "scarf":0,
 	"easy":true, "turn":true, "quality":true, "music":true, "voice":true,
-	"muted":false, "first":false, "sensitivity":1.0, "history":[], "records":{},
+	"muted":false, "first":false, "calm_motion":false, "sensitivity":1.0, "history":[], "records":{},
 	"boosts":{"speed":0.0, "shield":0.0, "jump":0.0}, "route":0,
 	"discoveries":{}, "fullscreen":false,
 	"unlocked":{"outfits":[0], "hats":[0], "capes":[0]},
@@ -37,13 +37,28 @@ func _init(path: String) -> void:
 
 func _read() -> bool:
 	var file := FileAccess.open(_path, FileAccess.READ)
-	if not file:
+	if file:
+		return _restore(_parse(file))
+	if FileAccess.get_open_error() != ERR_FILE_NOT_FOUND:
+		return false
+	# Windows removes the old save before renaming its replacement. If the game
+	# stopped in between, finish that rename.
+	var staged := FileAccess.open(_path + ".new", FileAccess.READ)
+	if not staged:
 		return FileAccess.get_open_error() == ERR_FILE_NOT_FOUND
+	var stored: Variant = _parse(staged)
+	if _restore(stored):
+		DirAccess.rename_absolute(_path + ".new", _path)
+		return true
+	# Start again over a half-written copy, but protect one from a newer version.
+	return not stored is Dictionary
+
+static func _parse(file: FileAccess) -> Variant:
 	var json := JSON.new()
 	var result := json.parse(file.get_as_text())
 	var ok := file.get_error() == OK
 	file.close()
-	return ok and result == OK and _restore(json.data)
+	return json.data if ok and result == OK else null
 
 static func _number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(value) and value >= 0
@@ -167,6 +182,7 @@ func write() -> void:
 	file.close()
 	saved = ok and DirAccess.rename_absolute(temp,_path) == OK
 	if not saved:
-		if FileAccess.file_exists(temp):
+		# On Windows a failed rename can leave the new file as the only copy.
+		if FileAccess.file_exists(temp) and FileAccess.file_exists(_path):
 			DirAccess.remove_absolute(temp)
 		push_warning("Skybolt could not save progress.")

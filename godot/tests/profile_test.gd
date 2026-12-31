@@ -12,8 +12,8 @@ func check(result: bool, label: String) -> void:
 		errors += 1
 		push_error(label)
 
-func fixture(text: String) -> void:
-	var file := FileAccess.open(Journal.save_path, FileAccess.WRITE)
+func fixture(text: String, path := Journal.save_path) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
 	check(file != null and file.store_string(text),"Write scratch profile")
 	if file:
 		file.close()
@@ -25,10 +25,13 @@ func _initialize() -> void:
 	check(fresh.data.route > 0 and fresh.data.year == 3,"Fresh defaults")
 	check(fresh.data.tokens == 0 and fresh.data.unlocked == {"outfits":[0], "hats":[0], "capes":[0]} and fresh.data.squad_gear.size() == 4,"Fresh store and squad gear defaults")
 	blocked_write(fresh)
+	interrupted_replacement()
 	legacy_profile()
 	partial_profile()
 	store_profile()
 	renamed_topic()
+	tricky_topic()
+	mixed_topics()
 	protected_profiles()
 	check(DirAccess.remove_absolute(Journal.save_path) == OK,"Remove scratch profile")
 	print("Skybolt profile: %d checks, %d failures." % [checks, errors])
@@ -46,6 +49,39 @@ func blocked_write(j: Journal) -> void:
 	check(DirAccess.remove_absolute(temp) == OK,"Unblock the staging file")
 	j.write()
 	check(j.profile.saved and Journal.new().data.coins == 30,"Save the outstanding reward after recovery")
+
+## Windows removes the old save before its replacement takes the name.
+func interrupted_replacement() -> void:
+	var path := Journal.save_path
+	var staged := path + ".new"
+	var newer := JSON.stringify({"version":Profile.VERSION, "coins":90})
+	fixture(JSON.stringify({"version":Profile.VERSION, "coins":60}))
+	fixture(newer, staged)
+	check(Profile.new(path).data.coins == 60,"A good save wins over its replacement")
+	fixture('{"coins":60,')
+	var damaged := Profile.new(path)
+	damaged.write()
+	check(not damaged.writable and FileAccess.get_file_as_string(path) == '{"coins":60,',"A damaged save stays protected beside a replacement")
+	DirAccess.remove_absolute(path)
+	var found := Profile.new(path)
+	check(found.writable and found.data.coins == 90,"Recover a replacement left on its own")
+	check(FileAccess.get_file_as_string(path) == newer and not FileAccess.file_exists(staged),"Finish the rename before writing again")
+	DirAccess.remove_absolute(path)
+	var future := '{"version":99,"coins":90}'
+	fixture(future, staged)
+	var older := Profile.new(path)
+	older.write()
+	check(not older.writable and FileAccess.get_file_as_string(staged) == future and not FileAccess.file_exists(path),"Protect a replacement from a newer version")
+	fixture(newer.left(-4), staged)
+	var restarted := Profile.new(path)
+	check(restarted.writable and restarted.data.coins == 0,"Start again after a damaged replacement")
+	# A folder with the save's name makes the final rename fail.
+	found.data.coins = 120
+	check(DirAccess.make_dir_absolute(path) == OK,"Block the final rename")
+	found.write()
+	check(not found.saved and FileAccess.file_exists(staged),"A failed rename keeps the only copy")
+	check(DirAccess.remove_absolute(path) == OK,"Unblock the final rename")
+	check(Profile.new(path).data.coins == 120,"The kept copy loads next time")
 
 func legacy_profile() -> void:
 	fixture(JSON.stringify({
@@ -144,6 +180,57 @@ func renamed_topic() -> void:
 	var j := Journal.new()
 	j.begin("speed")
 	check(j.question.id == "m3-groups-2","A topic rename preserves related practice after a retry")
+
+## The browser has the same check in tests/practice.test.ts.
+func mixed_topics() -> void:
+	for list in ["speed 3", "speed 4", "shield 3", "shield 4", "jump 3", "jump 4"]:
+		var power: String = list.get_slice(" ", 0)
+		var j := Journal.new()
+		j.profile.writable = false
+		j.data.history = []
+		j.data.year = int(list.get_slice(" ", 1))
+		var size: int = j.browse(power).size()
+		var seen := {}
+		var repeats := 0
+		var previous := ""
+		# The second lap repeats the order of the first.
+		for i in size * 2:
+			j.begin(power)
+			seen[j.question.id] = true
+			repeats += int(j.question.topic == previous)
+			previous = j.question.topic
+			j.answer(j.task.order.find(int(j.question.correct)))
+		check(repeats == 0 and seen.size() == size,"Right answers mix the %s topics (%d repeats)" % [list, repeats])
+
+## The browser has the same check in tests/practice.test.ts.
+func tricky_topic() -> void:
+	for support in [["Retry"], ["Hint", "Retry"]]:
+		var j := Journal.new()
+		j.profile.writable = false
+		j.data.history = []
+		j.begin("speed")
+		var tricky: String = j.question.topic
+		var topics: Array[String] = []
+		var seen := {}
+		var tries := 0
+		for i in 48:
+			j.begin("speed")
+			topics.append(j.question.topic)
+			seen[j.question.id] = true
+			var slot: int = j.task.order.find(int(j.question.correct))
+			if j.question.topic == tricky:
+				if support[tries % support.size()] == "Retry":
+					j.answer((slot + 1) % 3)
+				else:
+					j.help("Hint")
+				tries += 1
+			j.answer(slot)
+		check(topics.slice(0, 3).count(tricky) == 3,"A miss leads to related practice first")
+		var most := 0
+		for i in range(3, topics.size() - 3):
+			most = maxi(most, topics.slice(i, i + 4).count(tricky))
+		check(most == 1 and topics.slice(3).count(tricky) >= 9,"A tricky topic returns once in four answers (most: %d)" % most)
+		check(seen.size() == j.browse("speed").size(),"A tricky topic leaves room for every other question")
 
 func protected_profiles() -> void:
 	for text in ['{"coins":50,','null','{"unknown":true}','{"version":99,"future":true,"coins":52}']:

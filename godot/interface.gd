@@ -33,6 +33,11 @@ var selected := ""
 var margin := Vector2.ZERO
 var paints := {}
 
+# Godot’s bundled fallback covers name characters missing from both UI fonts.
+static func _static_init() -> void:
+	TITLE.set_fallbacks([ThemeDB.fallback_font])
+	BODY.set_fallbacks([ThemeDB.fallback_font])
+
 func setup(root):
 	g = root
 	data = g.prefs
@@ -50,10 +55,11 @@ func hover(pos):
 	var prev_pointed := pointed
 	var prev_selected := selected
 	pointed = ""
-	selected = ""
 	for id in targets:
 		if targets[id].has_point(pos-margin):
 			pointed = id
+			# A nudge over empty space keeps the keyboard's place.
+			selected = ""
 			break
 	if pointed != prev_pointed or selected != prev_selected:
 		if pointed != prev_pointed and pointed != "" and g and g.audio:
@@ -321,8 +327,9 @@ func lobby():
 	slab(Rect2(986,29,106,56),OCEAN,26,NAVY,3)
 	sprite(3,986,30,54)
 	txt(data.coins,1039,26,45,60,24)
-	btn("muted","Unmute" if data.muted else "Mute",1106,29,137,53,"dark",23)
-	btn("settings","Settings",1257,29,155,53,"dark",24)
+	btn("muted","Unmute" if data.muted else "Mute",1104,29,102,53,"dark",21)
+	btn("settings","Settings",1217,29,114,53,"dark",21)
+	btn("ask_quit","Quit",1342,29,70,53,"dark",21)
 	draw_set_transform(margin+Vector2(387.0,195.0+sin(g.timer*1.8)*3.0),-0.052)
 	draw_texture_rect(LOGO,Rect2(-270.0,-102.0,540.0,204.0),false)
 	draw_set_transform(margin)

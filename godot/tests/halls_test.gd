@@ -45,6 +45,7 @@ func _answer(correct: bool) -> void:
 		_check(app.state == "question" and journal.task.preview == slot, "A tile previews without crossing")
 		_key(KEY_ENTER)
 	_check(app.state == "play" and app.sim.halls.opening >= 0, "The same transition follows either answer")
+	_check(app.announcement == "The door swings open!" and app.announce_left == 1.6, "Either answer gets the same cheerful line")
 
 func _passage() -> void:
 	var old = app.sim.halls.plan
@@ -141,7 +142,7 @@ func _exercise() -> void:
 	var coins: int = app.prefs.coins
 	_answer(false)
 	_check(halls.route.remaining() == 6 and halls.opened == 1, "First wrong turn adds a step")
-	_check(app.prefs.coins == coins and app.announce_left == 0 and app.audio.reading.is_empty(), "Quiet detour with no penalty alert")
+	_check(app.prefs.coins == coins and app.audio.reading.is_empty(), "A detour with no penalty alert")
 	app._process(0.1)
 	var before_pause := halls.amount
 	_key(KEY_ESCAPE)
@@ -164,7 +165,7 @@ func _exercise() -> void:
 			app.sim.player.reset_to(door.pos + door.normal * 2.0)
 	app._process(0.1)
 	_key(KEY_E)
-	_check(j.question.id == question and j.task.show == "Hint" and j.task.missed.size() == 1, "The same subject offers a scaffolded retry")
+	_check(j.question.id == question and j.task.show.is_empty() and j.task.missed.is_empty(), "A returning door gives no answer feedback")
 	_answer(true)
 	_check(halls.visits_by_subject == {subject: 2}, "Both visits count, including the quiet detour")
 	_check(halls.solved_topic == j.question.topic, "The ending remembers a solved retry")
@@ -258,7 +259,8 @@ func _browse_between_doors() -> void:
 	var order: Array = j.task.order.duplicate()
 	var correct := order.find(int(j.question.correct))
 	var wrong := (correct + 1) % 3
-	j.answer(wrong, false)
+	j.answer(wrong, false, true)
+	j.help("Hint")
 	var attempts := j.pending.size()
 	app.action("classroom")
 	app.action("browse_speed")
@@ -272,7 +274,7 @@ func _browse_between_doors() -> void:
 	_check(j.question.topic == first_topic, "A different classroom focus still takes effect")
 	j.choose_topic(-1)
 	j.begin("speed", true)
-	_check(j.question.id == retry_id and j.task.order == order and j.task.missed == [wrong], "Mixed doors resume the retry after focused practice")
+	_check(j.question.id == retry_id and j.task.order == order and j.task.missed.is_empty(), "Mixed doors resume the retry after focused practice")
 	var coins: int = j.data.coins
 	_check(j.answer(correct, false) and j.data.coins == coins + 5, "The resumed door pays the full puzzle reward")
 	j.begin("speed", true)
@@ -345,6 +347,7 @@ func _pick_doors() -> void:
 			halls.enter_door(i != 2)
 			sim.tick(1.3, Vector2.ZERO, false, false)
 			_check(halls.sunlight >= lights and halls.sunlight >= halls.plan.theme, "The sun never sinks on a detour")
+			_check(halls.plan.theme == halls.sunlight, "The wallpaper never gives a detour away")
 			_check(halls.destination == halls.plan.nearest_door(sim.player.pos), "The next room starts with the nearest door")
 
 func _secret() -> void:

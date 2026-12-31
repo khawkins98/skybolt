@@ -20,6 +20,7 @@ var extra_camera: Camera3D
 var _sim: Match
 var _time := 0.0
 var _rigs: Array[Rig] = []
+var calm := false
 var _flags: Array[Dictionary] = []
 var _hands: Node3D
 var _fists: Array[Node3D] = []
@@ -52,6 +53,7 @@ var _random := RandomNumberGenerator.new()
 var _sparks: Array[Spark] = []
 var _waves: Array[Dictionary] = []
 var _next := 0
+var _spark_span := 0
 var _run := 0.0
 var _boost_tick := 0.0
 
@@ -648,6 +650,7 @@ func _update_coins(camera: Camera3D) -> void:
 func _spawn(pos: Vector3, velocity: Vector3, lifetime: float, size: float, tint: Color, gravity: float) -> void:
 	var spark := _sparks[_next]
 	_next = (_next+1)%SPARK_LIMIT
+	_spark_span = mini(_spark_span + 1, SPARK_LIMIT)
 	spark.pos = pos
 	spark.velocity = velocity
 	spark.radius = size
@@ -804,7 +807,15 @@ func _trail(rig: Rig) -> void:
 
 func _update_effects(dt: float) -> void:
 	var n := 0
-	for spark in _sparks:
+	# Slots are reused in turn, so every live spark sits just behind _next.
+	# Drop burnt-out ones from the old end and visit the rest in slot order.
+	while _spark_span > 0 and _sparks[posmod(_next - _spark_span, SPARK_LIMIT)].time <= 0.0:
+		_spark_span -= 1
+	var oldest := _next - _spark_span
+	var recent: Array[Spark] = _sparks.slice(maxi(oldest, 0), _next)
+	if oldest < 0:
+		recent.append_array(_sparks.slice(oldest + SPARK_LIMIT))
+	for spark in recent:
 		if spark.time <= 0.0:
 			continue
 		spark.time -= dt
@@ -865,6 +876,7 @@ func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> vo
 	_time += dt
 	_boost_tick -= dt
 	for rig in _rigs:
+		rig.calm = calm
 		rig.pose(dt,_time,_sim,camera,first_person)
 		if rig.visible and (rig.step or _boost_tick <= 0.0):
 			_trail(rig)

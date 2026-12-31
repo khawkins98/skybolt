@@ -34,15 +34,8 @@ impl SkyboltRules {
     }
 
     #[func]
-    fn score(
-        &self,
-        route: i64,
-        coins: i64,
-        tags: i64,
-        captures: i64,
-        caught: i64,
-    ) -> VarDictionary {
-        let payout = self.scenario.score(route, coins, tags, captures, caught);
+    fn score(&self, route: i64, coins: i64, captures: i64, caught: i64) -> VarDictionary {
+        let payout = self.scenario.score(route, coins, captures, caught);
         vdict! {
             "coins" => payout.coins,
             "tokens" => payout.tokens,

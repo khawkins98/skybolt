@@ -32,7 +32,7 @@ Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleratio
 
 ## For grown-ups
 
-The [classroom guide](learning.md) covers the 180 shared questions, the desktop additions and the answer key. England’s Years 3 and 4 provide the topic guide. Switch years freely and use the topic menu above the answers to focus on one skill. Auto introduces related problems together, offers a neighbouring problem after a retry and revisits supported answers after other questions.
+The [classroom guide](learning.md) covers the 180 shared questions, the desktop additions and the answer key. England’s Years 3 and 4 provide the topic guide. Switch years freely and use the topic menu above the answers to focus on one skill. Auto changes topic after a right first answer, offers a neighbouring problem after a retry and revisits supported answers after other questions.
 
 | Subject | Benefit to Blue Team |
 | --- | --- |
@@ -40,7 +40,7 @@ The [classroom guide](learning.md) covers the 180 shared questions, the desktop 
 | English | 18 seconds of protection from tags and bumps |
 | Science | 25 seconds of higher jumps |
 
-Boost time stops while you think. Unused seconds carry over between completed rounds and when leaving through the pause menu. Earn five coins and 20 XP per puzzle. Open Spark’s portrait to choose a scarf or see the last 12 puzzle results. The practice log distinguishes first tries, examples, hints and retries. Ask which clue helped. A first try can also be a lucky guess.
+Boost time stops while you think. Unused seconds carry over between completed rounds, when leaving through the pause menu and when closing or reloading the page. Earn five coins and 20 XP per puzzle. Open Spark’s portrait to choose a scarf or see the last 12 puzzle results. The practice log distinguishes first tries, examples, hints and retries. Ask which clue helped. A first try can also be a lucky guess.
 
 Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The music, announcer and all 180 question prompts play from recordings inside the file. With voice on, the prompt plays on opening. Use **Question** for a replay. The optional **Choices** and clue buttons use browser speech synthesis if available. Depending on your device, this extra help may need a downloaded voice or a connection.
 

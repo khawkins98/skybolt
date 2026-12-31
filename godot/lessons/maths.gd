@@ -463,7 +463,11 @@ static func _time(u, key: String, n: int, stage: int) -> void:
 		_note(u,"Each jump between numbers is five minutes." if stage else "Watch the long blue hand.")
 	elif n!=2:
 		_title(u,"Afternoon hours")
-		_clock(u,Vector2(162,167),990 if n==0 else 1065,0)
+		if n==0 and not stage:
+			_dot(u,Vector2(162,167),101,PALE)
+			_text(u,"?",78,88,168,158,73,NAVY)
+		else:
+			_clock(u,Vector2(162,167),990 if n==0 else 1065,0)
 		_text(u,"24-hour time",311,56,255,36,23,NAVY)
 		u.slab(Rect2(311,95,255,64),NAVY,12)
 		_text(u,"16:30" if n==0 else "17:45" if stage else "?:45",311,95,255,64,39,WHITE)

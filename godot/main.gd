@@ -24,6 +24,10 @@ const MAP_PERIOD := 1.0 / 15.0
 const REAR_PERIOD := 1.0 / 30.0
 const STRIKE_BUFFER := 0.10
 const BOW_BUFFER := 0.35
+## What a puzzle was opened for, when leaving it returns to that screen.
+const ENCOUNTER_KINDS := ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"]
+const STALL_KINDS := ["blacksmith", "trader", "scout_riddle"]
+const ARMOR_CLIPS := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
 
 var journal := Journal.new()
 var prefs: Dictionary = journal.data
@@ -81,6 +85,8 @@ var active_zone := -1
 var reward := 0
 var record := false
 var frozen_round := false
+## The player switched to another window, perhaps before the round loaded.
+var _away := false
 var return_page := "lobby"
 var topics_from_classroom := false
 var last_click_page := ""
@@ -149,8 +155,11 @@ func _ready():
 func _notification(what):
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		drag_slot = -1
+		_away = true
 		if state == "play":
 			change("pause")
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		_away = false
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		request_quit()
 
@@ -273,6 +282,7 @@ func launch(selection: String = mode, roam: bool = exploring) -> void:
 		next_maze = Halls.fresh_world(track.variant)
 	elif not track or track.mode != mode or track.variant != prefs.route:
 		preview()
+	_away = false
 	change("loading")
 	# A cancelled load and its replacement can both see state == "loading".
 	for frame in 2:
@@ -286,7 +296,7 @@ func launch(selection: String = mode, roam: bool = exploring) -> void:
 	if not await _warm_up(request):
 		return
 	discover()
-	change("play")
+	change("pause" if _away else "play")
 	if request.boss_rush:
 		notify("Deep Warden first!", 3.2)
 	elif not exploring:
@@ -526,8 +536,7 @@ func event(key: String, message: String, actor):
 		elif key == "forge":
 			shake = maxf(shake, 0.22)
 			if state == "play" and actor == sim.player and actor.armor_tier > 0:
-				var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
-				audio.say(armor_clips[clampi(int(actor.armor_tier), 0, 4)])
+				audio.say(ARMOR_CLIPS[clampi(int(actor.armor_tier), 0, 4)])
 		elif key == "sword_get" and actor == sim.player:
 			audio.say("sword")
 		elif key == "pickaxe_get" and actor == sim.player:
@@ -709,7 +718,7 @@ func event(key: String, message: String, actor):
 		audio.fx("reward")
 	elif key in ["grab","score","checkpoint"]:
 		audio.say(key)
-	elif key=="pad":
+	elif key in ["pad", "turbo", "aegis"]:
 		if is_other:
 			audio.play_3d("dash", actor.pos, -2.5, 1.0, 38.0, 5.5)
 		else:
@@ -718,20 +727,20 @@ func event(key: String, message: String, actor):
 		audio.fx("zap")
 		if party:
 			party.zap_burst(actor)
-	if message != "" and not (headline > 0.0 and key in ["pad", "notice", "checkpoint"]):
+	if message != "" and not (headline > 0.0 and key in ["pad", "turbo", "aegis", "notice", "checkpoint"]):
 		notify(message, 2.5 if key == "armor_block" else 2.2)
 	if actor and party:
 		if key == "shock":
 			party.shockwave_ring(actor.pos, 18.0, Kit.GOLD)
-		elif key == "pad" and ((mode == "flag" and message.contains("Turbo")) or (mode == "run" and message.contains("Blast Shield"))):
+		elif (key == "turbo" and mode == "flag") or (key == "aegis" and mode == "run"):
 			party.shockwave_ring(actor.pos, 10.0 if mode == "flag" else 20.0, Kit.CYAN)
 		if key == "forge":
 			party.clad_burst(actor)
 		elif key == "slash":
 			party.slash_arc(actor)
-		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
+		elif key in ["star","tag","blast","score","grab","checkpoint","pad","turbo","aegis","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
-	if key in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"]:
+	if key in ENCOUNTER_KINDS:
 		encounter_banner = message
 		if key == "boss" and sim.boss_rush and sim.defeated_bosses.has("warden"):
 			encounter_banner = "Deep Warden is beaten! Now " + message
@@ -771,24 +780,22 @@ func finish() -> void:
 		return
 	frozen_round = true
 	var result := _scenario.score(sim)
-	reward = result.coins
 	if not _scenario.free_roam:
 		prefs.xp += result.xp
 		prefs.rounds += 1
 		prefs.tokens += result.tokens
-		round_tokens += result.tokens
 		if not result.record_key.is_empty():
 			record = prefs.records.get(result.record_key, INF) > sim.elapsed
 			if record:
 				prefs.records[result.record_key] = sim.elapsed
 		audio.say("halls_exit" if sim.halls else "victory")
-	prefs.coins += reward
+	prefs.coins += result.coins
+	# Puzzle, boss and race prizes were banked as they were won. Show what the
+	# whole round earned without adding them a second time.
+	reward = prefs.coins - _starting_bank.x
+	round_tokens = prefs.tokens - _starting_bank.y
 	if sim.halls:
-		# Puzzle credits were already saved at the door. Show the total
-		# earned on this trip without adding the credits a second time.
 		sim.halls.exit_coins = result.coins - sim.coins
-		reward = prefs.coins - _starting_bank.x
-		round_tokens = prefs.tokens - _starting_bank.y
 	journal.write()
 	change("finish")
 
@@ -800,10 +807,10 @@ func _use_halls(strike := false) -> void:
 	var interact := halls.near_door >= 0 or halls.finds.nearby != "" or (halls.near_picture and not halls.walking)
 	if strike and (halls.battle.click_to_fight() or not interact):
 		halls.battle.swing(halls, sim)
-	elif halls.seeking():
-		notify("Hold Q to reach the " + halls.finds.NAMES[halls.finds.target].to_lower(), 1.8)
 	elif halls.finds.nearby != "" and halls.near_door < 0:
 		Villagers.visit(self)
+	elif halls.seeking():
+		notify("Hold Q to reach the " + halls.finds.NAMES[halls.finds.target].to_lower(), 1.8)
 	elif halls.near_picture and not halls.walking:
 		halls.reveal_item()
 		audio.fx("star", -11.0)
@@ -836,6 +843,8 @@ func classroom() -> void:
 
 func back() -> void:
 	match state:
+		"lobby":
+			request_quit()
 		"trade", "riddle":
 			change("play")
 		"craft":
@@ -861,10 +870,7 @@ func back() -> void:
 			change(return_page)
 		"classroom","question","success":
 			audio.stop()
-			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
-			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
-			_reset_quiz_context()
-			change("encounter" if in_encounter else ("stall" if in_stall else return_page))
+			change(_leave_quiz(return_page))
 		"topics":
 			audio.stop()
 			change("classroom" if topics_from_classroom else "question")
@@ -883,6 +889,17 @@ func back() -> void:
 			change("lobby")
 		"store":
 			change(store_return)
+
+## Drop the puzzle's goal and name the screen to show next. An unfinished
+## challenge or an open stall comes first.
+func _leave_quiz(fallback: String) -> String:
+	var kind: String = quiz_context.kind
+	_reset_quiz_context()
+	if sim and kind in ENCOUNTER_KINDS and not sim.active_encounter.is_empty():
+		return "encounter"
+	if sim and kind in STALL_KINDS and not sim.active_stall.is_empty():
+		return "stall"
+	return fallback
 
 func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
 	quiz_context = {
@@ -905,16 +922,17 @@ func submit(slot: int):
 	freed_mate_name = ""
 	forged_armor_name = ""
 	if quiz_context.kind == "door":
-		# Keep the journal's pending diagram and hint for the next visit.
-		# A turn never announces a miss or displays a retry screen.
-		var solved := journal.answer(slot, false)
-		if solved and not journal.task.missed.is_empty():
+		# Both answers get the same cheerful line. The pending door keeps
+		# its choices and any help the player opened.
+		var solved := journal.answer(slot, false, true)
+		if solved and journal.task.get("door_retry", false):
 			sim.halls.solved_topic = journal.question.topic
 		journal.task.preview = -1
 		_reset_quiz_context()
 		sim.halls.enter_door(solved)
 		audio.fx("blink", -13.0, 0.76)
 		change("play")
+		notify("The door swings open!", 1.6)
 		return
 	var word := journal.target_word()
 	var award_boost: bool = quiz_context.kind == "boost"
@@ -959,7 +977,12 @@ func submit(slot: int):
 		if on_wrong.is_valid():
 			on_wrong.call(journal.question, journal.task.missed.size())
 
-func _on_encounter_correct(_q, word := "") -> void:
+## Screens that wait for the player have room for the reason after the reward.
+func _explained(message: String, q) -> String:
+	var why := str(q.get("why", "")) if q is Dictionary else ""
+	return message if why.is_empty() else message + " " + why
+
+func _on_encounter_correct(q, word := "") -> void:
 	if not sim:
 		change("lobby")
 		return
@@ -982,7 +1005,6 @@ func _on_encounter_correct(_q, word := "") -> void:
 			notify("Rallied with all your gear! Push on!", 2.8)
 		elif res.boss_defeated != "":
 			prefs.tokens += 2
-			round_tokens += 2
 			journal.write()
 			var duration := 3.0 if res.boss_defeated == "warden" else 3.5
 			notify("%s defeated! +%d coins, +2 tokens!" % [encounter_name, res.bonus_coins], duration)
@@ -995,7 +1017,7 @@ func _on_encounter_correct(_q, word := "") -> void:
 	else:
 		audio.cheer(word)
 		var extra := (" %s revived!" % res.revived_name) if res.revived_name != "" else ""
-		encounter_banner = "Direct hit! %d left.%s" % [int(sim.active_encounter.hp), extra]
+		encounter_banner = _explained("Direct hit! %d left.%s" % [int(sim.active_encounter.hp), extra], q)
 		change("encounter")
 
 func _on_encounter_wrong(_q, miss_count: int) -> void:
@@ -1008,22 +1030,22 @@ func _on_encounter_wrong(_q, miss_count: int) -> void:
 			encounter_banner = "One hit frees %s!" % jailed[0]
 		ui.queue_redraw()
 
-func _on_blacksmith_quiz_correct(_q, word: String, item_kind: String) -> void:
+func _on_blacksmith_quiz_correct(q, word: String, item_kind: String) -> void:
 	if not sim:
 		change("lobby")
 		return
 	var res: Dictionary = sim.buy_blacksmith(item_kind, true)
 	audio.cheer(word)
-	encounter_banner = str(res.get("msg", "Forged %s for free!" % item_kind.capitalize())) if bool(res.get("ok", false)) else str(res.get("msg", "Already at max tier!"))
+	encounter_banner = _explained(str(res.get("msg", "Forged %s for free!" % item_kind.capitalize())) if bool(res.get("ok", false)) else str(res.get("msg", "Already at max tier!")), q)
 	change("stall")
 
-func _on_trader_quiz_correct(_q, word := "") -> void:
+func _on_trader_quiz_correct(q, word := "") -> void:
 	if not sim:
 		change("lobby")
 		return
 	var res: Dictionary = sim.buy_trader("arrows", true)
 	audio.cheer(word)
-	encounter_banner = str(res.get("msg", "Free arrows!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!"))
+	encounter_banner = _explained(str(res.get("msg", "Free arrows!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!")), q)
 	change("stall")
 
 func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
@@ -1045,7 +1067,7 @@ func action(id: String):
 	var ui_sound := "click"
 	if id in ["close", "dismiss", "cancel_name", "close_stall", "home", "quit"]:
 		ui_sound = "back"
-	elif id in ["music", "voice", "muted", "easy", "turn", "quality", "fullscreen", "sensitivity", "expedition", "view", "year3", "year4", "tab_sets", "tab_outfits", "tab_hats", "tab_capes", "spin_left", "spin_right", "reset_preview"] or id.begins_with("skin") or id.begins_with("scarf") or id.begins_with("preview_skin") or id.begins_with("member") or id.begins_with("pick_item"):
+	elif id in ["music", "voice", "muted", "easy", "turn", "quality", "calm_motion", "fullscreen", "sensitivity", "expedition", "view", "year3", "year4", "tab_sets", "tab_outfits", "tab_hats", "tab_capes", "spin_left", "spin_right", "reset_preview"] or id.begins_with("skin") or id.begins_with("scarf") or id.begins_with("preview_skin") or id.begins_with("member") or id.begins_with("pick_item"):
 		ui_sound = "toggle"
 	if id != "muted":
 		audio.play_ui(ui_sound)
@@ -1115,6 +1137,8 @@ func action(id: String):
 			change("lobby")
 		"close","resume","dismiss":
 			back()
+		"ask_quit":
+			request_quit()
 		"quit_app":
 			audio.stop()
 			journal.write()
@@ -1196,7 +1220,7 @@ func action(id: String):
 			exploring = not exploring
 		"view":
 			toggle_view()
-		"music","voice","muted","easy","turn","quality","fullscreen":
+		"music","voice","muted","easy","turn","quality","calm_motion","fullscreen":
 			prefs[id] = not prefs[id]
 			apply_preferences()
 			if id == "muted" and not prefs.muted:
@@ -1247,18 +1271,17 @@ func action(id: String):
 					var res: Dictionary = sim.buy_blacksmith("armor", false)
 					if bool(res.get("ok", false)):
 						encounter_banner = str(res.get("msg", "Forged armor!"))
-						var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
-						audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+						audio.say(ARMOR_CLIPS[clampi(int(sim.player.armor_tier), 0, 4)])
 					else:
 						audio.fx("retry")
 						encounter_banner = str(res.get("msg", "Need more Run Gold!"))
 				elif prefs.coins >= sim.FORGE_COST:
 					prefs.coins -= sim.FORGE_COST
+					_starting_bank.x -= sim.FORGE_COST # Spending is not a smaller prize.
 					sim.upgrade_armor()
 					journal.write()
 					encounter_banner = ""
-					var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
-					audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+					audio.say(ARMOR_CLIPS[clampi(int(sim.player.armor_tier), 0, 4)])
 				else:
 					audio.fx("retry")
 					encounter_banner = "Need %d more Bank coins to forge!" % (int(sim.FORGE_COST) - int(prefs.coins))
@@ -1295,10 +1318,7 @@ func action(id: String):
 			audio.read(journal.speech(journal.clue()))
 		"subjects":
 			audio.stop()
-			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
-			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
-			_reset_quiz_context()
-			change("encounter" if in_enc else ("stall" if in_stall else "classroom"))
+			change(_leave_quiz("classroom"))
 		_:
 			if id.begins_with("hear_answer"):
 				var heard := int(id[-1])
@@ -1483,9 +1503,9 @@ func _input(e):
 				ui.queue_redraw()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
 				action("save_name")
-			elif e.unicode >= 32 and e.unicode < 127 and name_input.length() < 18:
+			elif e.unicode >= 32 and name_input.length() < 18 and (ui.TITLE.has_char(e.unicode) or ThemeDB.fallback_font.has_char(e.unicode)):
 				var ch := String.chr(e.unicode)
-				if ch.is_valid_identifier() or ch in [" ", "-", "'"] or (e.unicode >= 48 and e.unicode <= 57):
+				if ch.is_valid_unicode_identifier() or ch in [" ", "-", "'"] or (e.unicode >= 48 and e.unicode <= 57):
 					name_input += ch
 					ui.queue_redraw()
 		elif key == KEY_ESCAPE:
@@ -1654,7 +1674,8 @@ func _process(dt):
 	elif state=="store" and store_preview:
 		store_preview.step(minf(dt, 0.05))
 		ui.queue_redraw()
-	if state in ["play", "lobby", "loading"] or announce_left > 0.0 or danger_flash > 0.0 or drag_slot >= 0:
+	# News is only drawn in play. Its timer waits behind a menu.
+	if state in ["play", "lobby", "loading"] or danger_flash > 0.0 or drag_slot >= 0:
 		ui.queue_redraw()
 
 func advance(dt: float):
@@ -1751,6 +1772,7 @@ func advance(dt: float):
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
 	_show_breaks()
 	follow(dt)
+	party.calm = prefs.calm_motion
 	party.update(dt, camera, first_view(), audio)
 	if bosses:
 		bosses.update(dt, sim)
@@ -1843,7 +1865,7 @@ func follow(dt: float):
 		camera.look_at(look_target)
 		camera.position += camera.global_basis.y * _boss_framing * 7.8
 		camera.fov = lerpf(camera.fov, 43.0 if iso_zoom else 41.0, 1.0 - exp(-10.0 * dt))
-		if shake > 0.0:
+		if shake > 0.0 and not prefs.calm_motion:
 			var s2_i: float = shake * shake
 			camera.h_offset = sin(timer * 58.0) * s2_i * 0.28
 			camera.v_offset = cos(timer * 49.0) * s2_i * 0.22
@@ -1893,7 +1915,7 @@ func follow(dt: float):
 	else:
 		_lookout = 0.0
 	camera.fov = lerpf(camera.fov,fov,1-exp(-11*dt))
-	if shake > 0.0:
+	if shake > 0.0 and not prefs.calm_motion:
 		var s2: float = shake * shake
 		camera.h_offset = sin(timer * 58.0) * s2 * 0.28
 		camera.v_offset = cos(timer * 49.0) * s2 * 0.22

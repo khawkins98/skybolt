@@ -795,9 +795,17 @@ func _collect_chests() -> void:
 			continue
 		chest["opened"] = true
 		var gold := int(chest.get("gold", 0))
-		run_gold += gold
 		var loot := str(chest.get("loot", "gold"))
 		var extra := ""
+		# Free roam has no shops or monsters. Pay coins, and keep picks for mining.
+		if explore:
+			coins += 5
+			if loot == "pickaxe" and player.pickaxe_tier < 4:
+				player.pickaxe_tier += 1
+				extra = " + %s Pickaxe!" % str(Kit.ARMOR_TIERS[player.pickaxe_tier].short)
+			cue.emit("chest_open", "Treasure chest! +5 coins" + extra, player)
+			continue
+		run_gold += gold
 		match loot:
 			"arrows":
 				if player.arrows < QUIVER:
@@ -874,10 +882,10 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 			actor.rush = maxf(actor.rush, 4.5)
 			if mode == "flag":
 				var bumped := FlagCombat.shockwave(self, actor.pos, 9.0, actor.side, actor)
-				cue.emit("pad", ("Turbo Cell! Speed burst" + (" + bumped %d!" % bumped if bumped > 0 else "!")) if is_p else ("%s grabbed Turbo Cell!" % actor.name), actor)
+				cue.emit("turbo", ("Turbo Cell! Speed burst" + (" + bumped %d!" % bumped if bumped > 0 else "!")) if is_p else ("%s grabbed Turbo Cell!" % actor.name), actor)
 			else:
 				var blasted := blast_zombies(actor.pos, 14.0)
-				cue.emit("pad", ("Turbo Cell! Speed burst" + (" + blasted %d!" % blasted if blasted > 0 else "!")) if is_p else ("%s grabbed Turbo Cell!" % actor.name), actor)
+				cue.emit("turbo", ("Turbo Cell! Speed burst" + (" + blasted %d!" % blasted if blasted > 0 else "!")) if is_p else ("%s grabbed Turbo Cell!" % actor.name), actor)
 		"cloak":
 			actor.cloak = maxf(actor.cloak, 8.0)
 			if is_p:
@@ -893,7 +901,7 @@ func _collect_item_for(actor: Runner, item: Dictionary) -> void:
 		"aegis":
 			actor.safe = maxf(actor.safe, 6.0)
 			var blasted := blast_zombies(actor.pos, 22.0)
-			cue.emit("pad", ("Blast Shield! Blasted %d zombies!" % blasted if blasted > 0 else "Blast Shield! Protected!") if is_p else ("%s grabbed Blast Shield!" % actor.name), actor)
+			cue.emit("aegis", ("Blast Shield! Blasted %d zombies!" % blasted if blasted > 0 else "Blast Shield! Protected!") if is_p else ("%s grabbed Blast Shield!" % actor.name), actor)
 		"magnet":
 			actor.magnet = maxf(actor.magnet, 10.0)
 			if is_p and mode in ["run", "adventure"]:
@@ -997,7 +1005,13 @@ func _try_smash_blocks(actor: Runner, reach: float, forward := Vector2.ZERO, tar
 	var pz := actor.pos.z
 	for bin in range(start_bin, end_bin + 1):
 		for b in track.around(float(bin) * Track.BIN_SIZE):
-			if not b.has("id"):
+			# This runs every step, and a row spans the whole valley.
+			# Leave the lookups until a block is close enough to reach.
+			var bx := float(b.get("x", 0.0))
+			var hw := float(b.get("w", 0.0)) * 0.5
+			# The pick and debris land on the near face of a wide wall.
+			var dx := clampf(px, bx - hw, bx + hw) - px
+			if dx * dx > reach * reach or not b.has("id"):
 				continue
 			var bid := int(b.id)
 			if (target_id >= 0 and bid != target_id) or checked.has(bid) or smashed_blocks.has(bid):
@@ -1007,13 +1021,9 @@ func _try_smash_blocks(actor: Runner, reach: float, forward := Vector2.ZERO, tar
 			var bh := float(b.get("h", 0.0))
 			if not Workshop.breakable(b, mode):
 				continue
-			var bx := float(b.get("x", 0.0))
 			var by := float(b.get("y", 0.0))
 			var bz := float(b.get("z", 0.0))
-			var hw := float(b.get("w", 0.0)) * 0.5
 			var hd := float(b.get("d", 0.0)) * 0.5
-			# The pick and debris land on the near face of a wide wall.
-			var dx := clampf(px, bx - hw, bx + hw) - px
 			var dz := clampf(pz, bz - hd, bz + hd) - pz
 			if dx * dx + dz * dz <= reach * reach:
 				var offset := Vector2(dx, dz)

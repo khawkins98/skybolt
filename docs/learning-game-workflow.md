@@ -42,7 +42,7 @@ We added a subject selector and trails to hidden prizes. Two fresh players tried
 
 A sixth player collected two sun coins and visited all three subjects. Their screenshots showed the robot hiding a coin and the trail switching subjects after pickup. Check these side trips in both camera views. The prize now floats above the helmet in third person and the trail remembers the original door.
 
-For a regression test, miss one answer, take a detour and return through another door for the same subject. Check that the hint, answer order and full reward survive the trip. The Skybolt source includes this test in `godot/tests/halls_test.gd`. Keep the route change quiet. A player should be able to recognise a puzzle they worked out at the end without seeing a list of misses.
+For a regression test, miss one answer, take a detour and return through another door for the same subject. Check that the answer order, any help the player opened and the full reward survive the trip. The retry keeps all choices available. The Skybolt source includes this test in `godot/tests/halls_test.gd`. Keep the route change quiet. A player should be able to recognise a puzzle they worked out at the end without seeing a list of misses.
 
 ### Turning Halls exploration playthroughs
 

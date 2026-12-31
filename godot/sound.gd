@@ -296,13 +296,14 @@ func stop():
 	_queue.clear()
 	reading = ""
 	speaker.stop()
-	if reader != "":
+	if reader != "" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		DisplayServer.tts_stop()
 
 # Keep just the active puzzle's two optional recordings in memory.
 # A changed prompt must never play the old wording, even with a stable ID.
 func prepare_question(question: Dictionary) -> void:
 	stop()
+	_find_reader()
 	prompt_clip = null
 	blend_clip = null
 	if prompt_texts.get(question.id) == question.prompt:
@@ -412,14 +413,19 @@ func read(text: String) -> bool:
 
 func _speak(text: String) -> bool:
 	reading = text
-	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
-		return false
-	if reader == "":
-		reader = pick_voice(DisplayServer.tts_get_voices())
-	if reader == "":
+	_find_reader()
+	if reader == "" or not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return false
 	DisplayServer.tts_speak(text,reader,96,1.0,0.91)
 	return true
+
+func _find_reader() -> void:
+	if reader == "" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		reader = pick_voice(DisplayServer.tts_get_voices())
+
+## Without an English voice, hide the speakers that would stay silent.
+func can_read() -> bool:
+	return reader != ""
 
 ## The clearest English voice installed. Macs list joke voices such as Bubbles
 ## and Zarvox alongside the real ones, so never settle for the first.

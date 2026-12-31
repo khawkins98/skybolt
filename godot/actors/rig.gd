@@ -76,6 +76,8 @@ var _dragon_wings: Array[Node3D] = []
 var _dragon_face: MeshInstance3D
 var _creeper_base_scale := Vector3.ONE
 var _creeper_lit := false
+## Calm motion swaps the flicker of a creeper about to pop for a steady glow.
+var calm := false
 ## Bodies for the other dimensions' monsters, by look. Zombie Run only.
 var _forms: Dictionary[String, Creature] = {}
 var _guard: MeshInstance3D
@@ -508,7 +510,7 @@ func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> voi
 	if z and runner.creeper and runner.creeper_fuse > 0.0:
 		var pulse_f := 1.0 - clampf(float(runner.creeper_fuse) / 0.90, 0.0, 1.0)
 		scale = _creeper_base_scale * (1.0 + 0.34 * pulse_f)
-		var flash_on := int(t * 20.0) % 2 == 0
+		var flash_on := calm or int(t * 20.0) % 2 == 0
 		_creeper_lit = true
 		armour.set_shader_parameter("charge", Color(1.45, 1.45, 1.45) if flash_on else Color("2a6620"))
 	elif _creeper_lit:

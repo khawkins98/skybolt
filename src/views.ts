@@ -101,6 +101,18 @@ export function persist() {
     /* Session progress still works with storage disabled. */
   }
 }
+// Another tab may have saved since this one loaded, so change only the boosts.
+export function keepBoosts(held: typeof save.queue) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (!stored) return
+    const queue = { ...emptyBoosts(), ...stored.queue }
+    for (const buff of buffs) queue[buff] = Math.max(queue[buff], held[buff])
+    localStorage.setItem(key, JSON.stringify({ ...stored, queue }))
+  } catch {
+    /* Session progress still works with storage disabled. */
+  }
+}
 export const sfx = audio(save)
 export const subject: Record<Buff, Subject> = { speed: 'Maths', shield: 'English', jump: 'Science' }
 export const power: Record<Buff, string> = { speed: 'Speed', shield: 'Shield', jump: 'Super jump' }
@@ -132,12 +144,14 @@ export function modal(title: string, html: string, exit: () => void = hide, kind
   $('panel').innerHTML =
     '<button class="close" id="close" aria-label="Close">' +
     icon('close') +
-    '</button><h2 id="heading">' +
+    '</button><h2 id="heading" tabindex="-1">' +
     title +
     '</h2>' +
     html
   $('panel').scrollTop = 0
-  $('close').focus({ preventScroll: true })
+  // Space also jumps. A focused button would let a held jump close a panel that
+  // opens during play, such as the results or the classroom.
+  $('heading').focus({ preventScroll: true })
   on('close', () => dismiss())
 }
 export const button = (id: string, title: string, name?: Icon, main = false) =>
