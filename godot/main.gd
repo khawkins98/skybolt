@@ -391,6 +391,10 @@ func _build_stage(request: Scenario) -> void:
 ## Compile this match's shaders while "Building world" is on screen. The map
 ## and mirror draw to their own surfaces, so they need the same warm-up.
 func _warm_up(request: Scenario) -> bool:
+	# WebGL compiles the shaders it needs as they appear. Rehearsing every
+	# material at once can block the browser's main thread during loading.
+	if OS.has_feature("web"):
+		return true
 	var cameras: Array[Camera3D] = [camera]
 	var inset := map_view if map_view else rear_view
 	if inset:

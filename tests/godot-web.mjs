@@ -14,7 +14,7 @@ const server = process.argv[2]
     })
 const url = process.argv[2] ?? `http://127.0.0.1:${server.httpServer.address().port}/skybolt/`
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
-const page = await browser.newPage({ viewport: { width: 720, height: 405 } })
+const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
 const errors = []
 page.on('pageerror', (err) => errors.push(err.message))
 page.on('console', (message) => {
@@ -27,7 +27,7 @@ page.on('response', (response) => {
   }
 })
 
-const scale = 1 / 2 // The canvas UI uses 1440 × 810 design coordinates.
+const scale = 1 / 3 // The canvas UI uses 1440 × 810 design coordinates.
 const at = (x, y) => [Math.round(x * scale), Math.round(y * scale)]
 const click = (x, y) => page.mouse.click(...at(x, y))
 async function pixel(x, y) {
@@ -57,6 +57,10 @@ const lobby = () =>
     const [r, g, b] = await pixel(691, 420)
     return b > 140 && r > 65 && r < 130 && g < 110
   })
+
+function pointerLocked() {
+  return page.evaluate(() => document.pointerLockElement === document.querySelector('#canvas'))
+}
 
 async function paused(name) {
   await until(`${name} to pause after loading`, async () => {
@@ -113,17 +117,23 @@ try {
   ]) {
     console.log(`Starting ${mode} in the Web export.`)
     await click(x, y)
-    await paused(mode)
-    await click(720, 223)
-    if (mode !== 'Adventure Mode') {
-      await click(720, 405)
-      await page.waitForFunction(() => document.pointerLockElement === document.querySelector('#canvas'))
+    if (mode === 'Adventure Mode') {
+      // Adventure uses absolute mouse aim, so use its pause menu to confirm launch.
+      await paused(mode)
+      await click(720, 223)
+    } else {
+      await until(`${mode} to capture the mouse after a click`, async () => {
+        if (await pointerLocked()) return true
+        await click(720, 405)
+        return false
+      })
     }
     await page.keyboard.down('w')
     await page.waitForTimeout(500)
     await page.keyboard.up('w')
     await paused(mode)
     await click(720, 632) // Leave match.
+    await page.waitForTimeout(250)
     await click(583, 511) // Confirm.
     await lobby()
     console.log(`Played ${mode} in the Web export.`)
