@@ -507,6 +507,7 @@ func shadow() -> void:
 	if predicting:
 		tri(117,146,277,106,277,186,SAND)
 		label("?",472,146,50,43,WHITE)
+		label("?",215,146,50,43,INK)
 	else:
 		tri(117,146,542,36,542,256,SAND)
 	torch(116,146,true)
@@ -538,14 +539,14 @@ func magnets() -> void:
 		magnet(310,62 if changed else 87,true)
 		box(83,165,52,53,WOOD,8)
 		line(109,166,109,198,SAND)
-		dot(485,192,27,ORANGE)
-		for d in [-1,1]: dot(485+d*8,192,5,WHITE)
+		dot(485,192,27,GREY)
+		for d in [-1,1]: line(485+d*4,192-d*17,485+d*17,192-d*5,WHITE,3)
 		var y := 100 if changed else 173
 		line(310,y,310,y+49,GREY,9)
 		line(292,y,328,y,INK,9)
 		label("Wooden peg",110,249,165)
 		label("Iron nail",310,249,163)
-		label("Plastic button",485,249,178)
+		label("Kitchen foil",485,249,178)
 		tip("Compare all three materials.")
 	else:
 		var apart := 121 if not changed else (177 if item==2 else 87)

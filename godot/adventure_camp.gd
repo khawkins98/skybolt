@@ -84,8 +84,11 @@ func buy_trader(m: Match, kind: String, free_from_puzzle := false) -> Dictionary
 		return {"ok": false, "reason": "unknown", "kind": kind, "msg": "Unknown item!"}
 	if kind == "arrows" and arrow_refill() == 0:
 		return {"ok": false, "reason": "full", "msg": "Your quiver is already full!"}
-	if kind == "heart" and player.hp >= player.max_hp:
-		return {"ok": false, "reason": "full", "msg": "Hearts are already full!"}
+	# Villages refill hearts for free, so this card mends armor instead.
+	if kind == "heart" and player.armor_tier == 0:
+		return {"ok": false, "reason": "locked", "msg": "Visit the Blacksmith for some armor first!"}
+	if kind == "heart" and player.armor_plates >= player.armor_tier:
+		return {"ok": false, "reason": "full", "msg": "Your armor is already as good as new!"}
 	if kind == "shield" and shield_full(m):
 		return {"ok": false, "reason": "full", "msg": "Your shield is already fully charged!"}
 	var price := trader_price(kind)
@@ -102,9 +105,9 @@ func buy_trader(m: Match, kind: String, free_from_puzzle := false) -> Dictionary
 			label = "Arrows (+%d)" % amount
 			msg = "Got %d arrow%s! (%d/%d)" % [amount, "" if amount == 1 else "s", player.arrows, Match.QUIVER]
 		"heart":
-			player.hp = player.max_hp
-			label = "Full Hearts"
-			msg = "Hearts restored to %d/%d!" % [player.hp, player.max_hp]
+			player.armor_plates = player.armor_tier
+			label = "Mended Armor"
+			msg = "Armor mended! It blocks %d hit%s." % [player.armor_plates, "" if player.armor_plates == 1 else "s"]
 		"shield":
 			m.boosts.shield = SHIELD_SECONDS
 			label = "Shield Bubble (%ds)" % SHIELD_SECONDS

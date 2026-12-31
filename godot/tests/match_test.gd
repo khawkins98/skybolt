@@ -234,7 +234,7 @@ func _scenario(mode: String) -> void:
 	var sim := request.start(course, true)
 	check(sim.mode == mode and sim.spec.id == mode and not sim.boss_rush and not sim.explore, mode + " starts with its own rules")
 	sim.coins = 7
-	sim.tags = 1
+	sim.tags = 9 # Hits have already paid. The finish must not pay them again.
 	sim.player.score = 1
 	var payout := request.score(sim)
 	match mode:
@@ -243,19 +243,19 @@ func _scenario(mode: String) -> void:
 			check(not solo.free_roam and sim.squad == 1 and sim.runners.size() == 1, "The maze is always solo")
 			check(payout.tokens == 2 and payout.record_key == "", "The maze has no time record")
 		"flag":
-			check(payout.coins == 24 and payout.tokens == 2 and payout.record_key == "", "Flag scoring has no time record")
+			check(payout.coins == 22 and payout.tokens == 2 and payout.record_key == "", "Flag scoring has no time record")
 		"run":
-			check(payout.coins == 34 and payout.tokens == 2 and payout.record_key == "1248", "Race keeps its clean-run bonus and save key")
+			check(payout.coins == 32 and payout.tokens == 2 and payout.record_key == "1248", "Race keeps its clean-run bonus and save key")
 			var rush := Scenario.new(Scenario.BOSS_BATTLE, true)
 			var boss := rush.start(course, true)
 			var boss_result := rush.score(boss)
 			check(boss.boss_rush and not boss.explore and boss.runners.size() == sim.runners.size(), "Boss Battle overrides Free roam on the same course")
 			check(boss_result.coins == 10 and boss_result.tokens == 2 and boss_result.record_key == "", "A shortcut earns no race bonus or record")
 		"adventure":
-			check(payout.coins == 34 and payout.tokens == 3 and payout.record_key == "adv_1248", "Adventure keeps its own payout and record")
+			check(payout.coins == 32 and payout.tokens == 3 and payout.record_key == "adv_1248", "Adventure keeps its own payout and record")
 	if not payout.record_key.is_empty():
 		sim.caught = 1
-		check(request.score(sim).coins == 24, "A catch removes the clean-run bonus in " + mode)
+		check(request.score(sim).coins == 22, "A catch removes the clean-run bonus in " + mode)
 
 func _explore(mode: String) -> void:
 	var request := Scenario.new(mode, true)
@@ -342,7 +342,7 @@ func _flags() -> void:
 	FlagRound.give_flag(m, 1, rival)
 	rival.cooldown = 1.0
 	m.tick(STEP,IDLE,false,false)
-	check(not rival.carry and m.tags==1 and rival.stun>0 and m.player.held_flag == 1,"Tagging snatched the flag back")
+	check(not rival.carry and m.tags==1 and m.coins==2 and rival.stun>0 and m.player.held_flag == 1,"Tagging snatched the flag back")
 	FlagRound.return_flag_home(m, 1)
 	m.teleport(0,-180)
 	rival.reset_to(m.player.pos)
@@ -423,6 +423,33 @@ func _flags() -> void:
 	rm.player.hp = rm.player.max_hp
 	FlagCombat.tackle(rm, ruby, rm.player)
 	check(rm.player.safe - rm.player.stun >= 1.5, "Rookie has time to move after a dash tackle")
+	# From the third hit since their last capture, a Rookie gets a longer run.
+	for kind in ["tag", "zap", "tackle"]:
+		for carrying in [false, true]:
+			var breaks: Array[float] = []
+			rm.player.resets = 0
+			for hit in 4:
+				if hit == 3:
+					# A capture starts the count again.
+					FlagRound.return_flag_home(rm, -1)
+					FlagRound.give_flag(rm, -1, rm.player)
+					rm.player.stun = 0.0
+					rm.player.reset_to(rm.track.ground(0.0, rm.track.flag_z))
+					FlagRound._check_bases(rm)
+					rm.blue = 0
+				FlagRound.return_flag_home(rm, -1)
+				rm.player.reset_to(rm.track.ground(0.0, 60.0))
+				ruby.reset_to(rm.track.ground(0.0, 58.5))
+				rm.player.hp = Match.LIVES
+				rm.player.safe = 0.0
+				if carrying:
+					FlagRound.give_flag(rm, -1, rm.player)
+				match kind:
+					"tag": FlagCombat._tag(rm, ruby, rm.player)
+					"zap": FlagCombat.bolt_hit(rm, ruby, rm.player, Vector2.DOWN)
+					"tackle": FlagCombat.tackle(rm, ruby, rm.player)
+				breaks.append(rm.player.safe)
+			check(breaks == [3.0, 3.0, 6.0, 3.0], "Rookie %s protection grows on the third hit and resets on a capture, carrying=%s: %s" % [kind, carrying, breaks])
 	# 5. Live Rookie chase: Ace catches or zaps a straight-running un-dashing carrier within 5 s.
 	var cm := Match.new(Track.new("flag", 1248), true)
 	for i in range(1, 4):
@@ -1123,6 +1150,32 @@ func _chest_rewards(track: Track) -> void:
 		m._collect_chests()
 		check(m.run_gold == gold + int(chest.gold) + 5, "A full %s chest pays extra Gold exactly once" % chest.loot)
 
+func _free_roam_chests(track: Track) -> void:
+	var m := Scenario.new("adventure", true).start(track, true)
+	var messages: Array[String] = []
+	m.cue.connect(func(_key, msg, _actor): messages.append(msg))
+	var gold := m.run_gold
+	for chest in m.chests:
+		m.player.reset_to(chest.pos)
+		m._collect_chests()
+		m._collect_chests()
+	check(m.coins == 5 * m.chests.size() and m.run_gold == gold, "Free roam chests each pay five coins once, never Run Gold")
+	check(messages.all(func(msg): return msg.contains("+5 coins") and not msg.contains("Gold for")), "Free roam chests name the coins they pay")
+	check(m.player.pickaxe_tier == 4 and m.player.sword_tier == 1 and m.player.armor_tier == 0, "Free roam chests keep only the picks, for mining")
+
+func _mend_armor(track: Track) -> void:
+	var m := Match.new(track)
+	var p := m.player
+	m.run_gold = 20
+	check(not m.buy_trader("heart").ok and m.run_gold == 20, "Nothing to mend without armor")
+	p.armor_tier = 4
+	p.armor_plates = 4
+	check(not m.buy_trader("heart").ok and m.run_gold == 20, "Full armor spends no gold")
+	p.armor_plates = 0
+	check(m.buy_trader("heart").ok and p.armor_plates == 4 and p.armor_tier == 4 and m.run_gold == 5, "The trader mends every plate for 15 Run Gold")
+	p.armor_plates = 1
+	check(not m.buy_trader("heart").ok and p.armor_plates == 1 and m.run_gold == 5, "A short purse is never charged")
+
 func _arrow_refills(track: Track) -> void:
 	var m := Match.new(track)
 	var messages: Array[String] = []
@@ -1150,6 +1203,8 @@ func _adventure() -> void:
 	var t := Track.new("adventure", 1248)
 	_adventure_combat(t)
 	_chest_rewards(t)
+	_free_roam_chests(t)
+	_mend_armor(t)
 	_arrow_refills(t)
 	var m := Match.new(t, true)
 	m.cue.connect(_on_cue)
@@ -1183,9 +1238,6 @@ func _adventure() -> void:
 	var pk_res := m.buy_blacksmith("pickaxe", true)
 	check(bool(pk_res.ok) and m.player.pickaxe_tier == 2, "Blacksmith free puzzle upgrades pickaxe")
 	# Trader & Scout riddle.
-	m.player.hp = 1
-	var h_res := m.buy_trader("heart", true)
-	check(bool(h_res.ok) and m.player.hp == 3, "Trader free heart restores full HP")
 	var o_res := m.buy_trader("arrows", true)
 	check(bool(o_res.ok) and m.player.arrows == Match.FULL_START + 10, "Trader tops up the quiver")
 	var r1 := m.complete_scout_riddle(0)

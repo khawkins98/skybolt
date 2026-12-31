@@ -8,6 +8,7 @@ const Race = preload("res://race.gd")
 
 var _course: SkyboltCourse
 var _last_giant_era := 0
+var _furthest_era := 0
 
 func _init(track: Track, rules: SkyboltRules, has_bosses: bool) -> void:
 	var trigger := Vector4(Track.WARDEN_FRONT, Track.WARDEN_BACK, Track.DRAGON_FRONT, Track.BOSS_HALF_WIDTH)
@@ -111,7 +112,9 @@ func _update_stage(m: Match) -> void:
 		var g := m.giant_zombie()
 		if g:
 			g.giant_era = era
-		if era > 0 and not m.explore:
+		# Walking back over the border is not a new arrival.
+		if era > _furthest_era and not m.explore:
+			_furthest_era = era
 			m.player.hp = m.player.max_hp
 			var threat := "guards the road" if m.mode == "adventure" else "is chasing you"
 			var shift_msg := "Entering %s! %s %s!" % ["the Nether" if era == 1 else "the End", m.giant_name(era), threat]

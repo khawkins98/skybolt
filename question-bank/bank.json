@@ -1119,7 +1119,7 @@
           ],
           "correct": 0,
           "hint": "Split eight bars into two equal sets.",
-          "example": "The orange line marks half. How many of the 8 small bars fit to its left?",
+          "example": "I draw a line halfway along a row of 8 bars. How many bars fit on the left of the line?",
           "why": "Four eighths is one half. Four bars glow and four are dark."
         },
         {
@@ -1379,7 +1379,7 @@
           "prompt": "The next gate opens at 16:30. What time is that in the afternoon?",
           "choices": [
             "6:30 pm",
-            "4:30 am",
+            "5:30 pm",
             "4:30 pm"
           ],
           "correct": 2,
@@ -1451,7 +1451,7 @@
           ],
           "correct": 1,
           "hint": "Look just after the word “to”.",
-          "example": "I read “Pip hid the map under a drum.” The question asks where, so I look for a place. I find “under a drum”.",
+          "example": "I read “Rex passed the map to Jet.” The question asks who got it, so I look for a name after “to”. I find “Jet”.",
           "why": "Blaze gave the shield to Nova. Dawn tells us when."
         },
         {
@@ -1465,7 +1465,7 @@
           ],
           "correct": 0,
           "hint": "Which sentence mentions blue?",
-          "example": "I read “Pip hid the map under a drum.” The question asks where, so I look for a place. I find “under a drum”.",
+          "example": "I read “The shop shuts at six. The inn shuts at ten.” I want the inn, so I use its sentence. I find “at ten”.",
           "why": "“The blue one” means the blue gate. It opens at dusk."
         }
       ]
@@ -1755,8 +1755,8 @@
           ],
           "correct": 0,
           "hint": "Ask why the runner wore boots.",
-          "example": "I want to tell my team why I stopped. “I stopped because the bridge shook.” The reason comes after “because”.",
-          "why": "The mud explains the choice of boots. Because introduces the reason."
+          "example": "I want to say when I stopped. “I stopped when the bell rang.” I choose the joining word that fits my meaning.",
+          "why": "The conjunction “because” introduces the reason. The mud explains the boots."
         },
         {
           "id": "e3-links-2",
@@ -1769,7 +1769,7 @@
           ],
           "correct": 1,
           "hint": "Which word marks the time when waiting should end?",
-          "example": "I want to tell my team why I stopped. “I stopped because the bridge shook.” The reason comes after “because”.",
+          "example": "I want to say when I stopped. “I stopped when the bell rang.” I choose the joining word that fits my meaning.",
           "why": "Until tells us to keep waiting right up to the bell."
         },
         {
@@ -1783,7 +1783,7 @@
           ],
           "correct": 2,
           "hint": "Which word says the result depends on something happening?",
-          "example": "I want to tell my team why I stopped. “I stopped because the bridge shook.” The reason comes after “because”.",
+          "example": "I want to say when I stopped. “I stopped when the bell rang.” I choose the joining word that fits my meaning.",
           "why": "If gives the condition for the gate to open."
         }
       ]
@@ -1927,7 +1927,7 @@
             "Nervous"
           ],
           "correct": 2,
-          "hint": "Listen to the worry in Nova’s question.",
+          "hint": "This is Nova’s first jump. What does “What if I miss?” tell you?",
           "example": "I read “Ari rubbed his eyes and yawned.” I use both actions as clues. Ari probably feels tired.",
           "why": "The worried question and lip biting suggest nerves."
         },
@@ -2099,11 +2099,11 @@
           "choices": [
             "admitted",
             "admited",
-            "admittedd"
+            "addmitted"
           ],
           "correct": 0,
           "hint": "The last syllable in admit is stressed. Double the final t before “ed”.",
-          "example": "In “hopping” I hear a short vowel before a single final p in “hop”. I double the p before adding “ing”.",
+          "example": "I say be-GIN. The last beat is stronger, so I double the n before “ing” to make “beginning”.",
           "why": "Admit ends in a stressed short vowel and one t. Double the t to make admitted.",
           "target": "admitted"
         }
@@ -2129,7 +2129,7 @@
           ],
           "correct": 0,
           "hint": "Start with the singular owner, runner. Then add an apostrophe and s.",
-          "example": "I find the owner in “the pilots’ maps”. The owners are pilots. The plural ends in s, so I put the apostrophe after it.",
+          "example": "I find the owner in “the pilot’s map”. There is one pilot, so I add an apostrophe and s.",
           "why": "Runner is one owner. Runner’s shows the cap belongs to that runner."
         },
         {
@@ -2157,7 +2157,7 @@
           ],
           "correct": 1,
           "hint": "Children is already plural. Does the word end in s?",
-          "example": "I find the owner in “the pilots’ maps”. The owners are pilots. The plural ends in s, so I put the apostrophe after it.",
+          "example": "I find the owners in “the men’s maps”. Men is already plural and does not end in s. I add an apostrophe and s.",
           "why": "Children is plural and ends in n. Add an apostrophe and s for children’s."
         }
       ]
@@ -2183,7 +2183,7 @@
           "correct": 2,
           "hint": "Ask when we race. Put the comma after the whole answer.",
           "example": "I start with a time clue. “At dawn, we ran.” I put a comma after the opening phrase, before the main action.",
-          "why": "After lunch tells us when we race. The comma follows lunch."
+          "why": "“After lunch” is a fronted adverbial. The comma comes straight after it."
         },
         {
           "id": "e4-comma-2",
@@ -2249,7 +2249,7 @@
           ],
           "correct": 0,
           "hint": "A comma can separate “Pip said” from the quoted words.",
-          "example": "I write “Go!” called Blaze. The shout belongs to the speaker, so the exclamation mark goes inside the speech marks.",
+          "example": "I write Blaze called, “Go!” The speaker comes first, so the comma goes before the opening speech marks.",
           "why": "Put the comma after said and before the opening speech marks."
         },
         {
@@ -2262,8 +2262,8 @@
             "“I can help,” said Jet."
           ],
           "correct": 2,
-          "hint": "Jet’s statement comes first. The comma goes just before the closing speech marks.",
-          "example": "I write “Go!” called Blaze. The shout belongs to the speaker, so the exclamation mark goes inside the speech marks.",
+          "hint": "Jet’s words come first. The comma belongs with the words Jet says.",
+          "example": "I write “The gate is open,” called Blaze. The speech comes first, so its comma goes inside the speech marks.",
           "why": "The comma goes inside the marks and leads into “said Jet”."
         }
       ]
@@ -2287,7 +2287,7 @@
             "take"
           ],
           "correct": 0,
-          "hint": "Try the three forms after “have”. Think of “I took” and “I have taken”.",
+          "hint": "Compare “I ate” with “I have eaten”. Which form goes after “have”?",
           "example": "I say “I have flown” for an experience up to now. For a finished time I say “I flew yesterday”.",
           "why": "Have taken is the present perfect form of take."
         },
@@ -2500,7 +2500,7 @@
           ],
           "correct": 0,
           "hint": "Which part reaches down into the soil?",
-          "example": "I trace water through a plant. It enters through the roots, travels up the stem and reaches the leaves.",
+          "example": "I water the soil around a droopy bean plant and it perks up. Which part of the bean was touching the wet soil?",
           "why": "Roots absorb water and minerals from the soil."
         },
         {
@@ -2514,7 +2514,7 @@
           ],
           "correct": 1,
           "hint": "Find the part linking the water to the flower head.",
-          "example": "I trace water through a plant. It enters through the roots, travels up the stem and reaches the leaves.",
+          "example": "Water gets from the ground to the top leaf of a bean plant. I trace the path up with my finger. Which part am I following?",
           "why": "Water moves along tiny tubes inside the stem."
         },
         {
@@ -2528,7 +2528,7 @@
           ],
           "correct": 2,
           "hint": "Look for green surfaces spread out to catch sunlight.",
-          "example": "I trace water through a plant. It enters through the roots, travels up the stem and reaches the leaves.",
+          "example": "I keep grass in the dark. Its green blades turn pale because they cannot make food. Which oak part is green and catches light?",
           "why": "Green leaves use light to make food for the plant."
         }
       ]
@@ -2553,7 +2553,7 @@
           ],
           "correct": 1,
           "hint": "The powder sticks to the bee’s hairs. Nectar is a liquid.",
-          "example": "I ask what moves. Pollen moving to a flower can help it form seeds. Seeds moving away from a plant is seed dispersal.",
+          "example": "I touch a lily and yellow dust sticks to my finger. An insect visiting the lily gets the same dust on its body.",
           "why": "A bee can carry pollen to another flower, helping pollination."
         },
         {
@@ -2576,12 +2576,12 @@
           "prompt": "A seed has a fluffy parachute. What is likely to carry it away from the plant?",
           "choices": [
             "Wind",
-            "An underground root",
-            "A bird eating a juicy fruit"
+            "A stream of water",
+            "An animal that eats it"
           ],
           "correct": 0,
           "hint": "Imagine the parachute opening as the seed falls.",
-          "example": "I ask what moves. Pollen moving to a flower can help it form seeds. Seeds moving away from a plant is seed dispersal.",
+          "example": "A sycamore seed has a wing and spins as it falls. The longer it stays up, the further moving air can push it.",
           "why": "The fluffy hairs slow its fall, giving wind time to carry it."
         }
       ]
@@ -2634,7 +2634,7 @@
           ],
           "correct": 1,
           "hint": "Which body parts tighten and shorten to make a pull?",
-          "example": "I match shape to job. A hard bony case protects soft parts inside. Muscles pull on bones to move us.",
+          "example": "I bend my elbow and feel my upper arm. Something under the skin gets shorter and fatter as it pulls the bone.",
           "why": "Muscles shorten and pull on bones to move a joint."
         }
       ]
@@ -2740,7 +2740,7 @@
           ],
           "correct": 2,
           "hint": "Compare how much water each rock took in.",
-          "example": "For a path I need rock that wears slowly. I rub two samples the same way. The one losing fewer grains resists wear better here.",
+          "example": "In the same time, chalk soaks up 5 ml and slate soaks up 1 ml. 1 is less than 5, so slate takes in less water.",
           "why": "2 ml is less than 6 ml. Rock A absorbed less in this test."
         }
       ]
@@ -2788,12 +2788,12 @@
           "prompt": "We find tiny rock pieces mixed with rotting leaves in a flower bed. What are these both part of?",
           "choices": [
             "Soil",
-            "A single crystal",
-            "Fresh rainwater"
+            "A fossil",
+            "Solid rock"
           ],
           "correct": 0,
           "hint": "Look for a mix of rock and material from living things.",
-          "example": "A buried shell leaves a shape in mud that becomes rock. I look for signs of past life when I search for fossils.",
+          "example": "I shake garden earth in a jar of water. Grit sinks and bits of old leaf float. The earth was a mixture.",
           "why": "Soil contains tiny rock particles and decayed material from living things."
         }
       ]
@@ -2828,11 +2828,11 @@
           "choices": [
             "The flag makes its own light",
             "The eyes send out light",
-            "Light reflects from the flag to the eyes"
+            "The flag reflects light"
           ],
           "correct": 2,
           "hint": "Trace the torchlight to the flag. Where must some light go next?",
-          "example": "I trace the path from a lamp to my map and then to my eyes. The lamp makes light. The map reflects some of it.",
+          "example": "I read a book by lamplight. I trace lamp to page, then page to eyes. The page makes no light. What does it do to the lamplight?",
           "why": "Some light bounces off the flag and enters the scout’s eyes."
         },
         {
@@ -2867,7 +2867,7 @@
           "choices": [
             "Thick card",
             "Clear glass",
-            "Clear plastic wrap"
+            "Thin tissue paper"
           ],
           "correct": 0,
           "hint": "Choose an opaque material. You cannot see through it.",
@@ -2899,7 +2899,7 @@
           ],
           "correct": 1,
           "hint": "The light spreads out from the lamp. Imagine blocking it early in its path.",
-          "example": "I put a book between a lamp and a wall. It blocks light, leaving a darker patch on the wall behind it.",
+          "example": "I draw straight lines from a lamp past the edges of my hand to the wall. I move my hand and draw them again. Are they wider apart?",
           "why": "Near the lamp, the toy blocks more of the spreading light. The shadow grows."
         }
       ]
@@ -2919,13 +2919,13 @@
           "prompt": "Which item would an ordinary magnet pick up?",
           "choices": [
             "A wooden peg",
-            "A plastic button",
+            "A ball of kitchen foil",
             "An iron nail"
           ],
           "correct": 2,
-          "hint": "Look for a metal that magnets attract.",
-          "example": "I check the facing ends of two magnets. North facing south gives a pull. Matching poles give a push.",
-          "why": "Iron is magnetic. Wood and ordinary plastic are not."
+          "hint": "Not every metal sticks to a magnet. Think about what paper clips are made of.",
+          "example": "I test a steel paper clip and a brass key. Both are metal, but only the clip sticks. Steel is mostly iron.",
+          "why": "Iron is magnetic. Kitchen foil is metal too, but it is aluminium, which magnets do not attract."
         },
         {
           "id": "s3-magnets-2",
@@ -2938,7 +2938,7 @@
           ],
           "correct": 0,
           "hint": "Are the poles alike or different?",
-          "example": "I check the facing ends of two magnets. North facing south gives a pull. Matching poles give a push.",
+          "example": "I check the facing ends. North and south are different, so they pull together. What do two matching ends do?",
           "why": "Like poles repel. Two north poles push apart."
         },
         {
@@ -2952,7 +2952,7 @@
           ],
           "correct": 1,
           "hint": "Think of unlike poles. A magnetic force can act through a gap.",
-          "example": "I check the facing ends of two magnets. North facing south gives a pull. Matching poles give a push.",
+          "example": "I check the facing ends. South and south match, so they push apart. What happens when the ends are different?",
           "why": "Opposite poles attract even before they touch."
         }
       ]
@@ -2985,8 +2985,8 @@
           "level": 1,
           "prompt": "We want to know on which track a car rolls furthest. What should the crew measure?",
           "choices": [
-            "The colour of the car",
-            "The width of its wheels",
+            "The time until it stops",
+            "The weight of the car",
             "The distance until it stops"
           ],
           "correct": 2,
@@ -3044,7 +3044,7 @@
           ],
           "correct": 0,
           "hint": "Pick a feature only one of these two animals has.",
-          "example": "I ask “Does it have feathers?” A duck goes down the yes path. A frog goes down the no path. A good key separates them.",
+          "example": "I want to split a duck from a frog. “Can it swim?” is yes for both, so it fails. “Does it have a beak?” is yes for only one.",
           "why": "An eagle has feathers. A bat has fur. Both have wings and can fly."
         },
         {
@@ -3163,7 +3163,7 @@
             "Oesophagus"
           ],
           "correct": 2,
-          "hint": "The windpipe carries air. The small intestine comes after the stomach.",
+          "hint": "You breathe through a different tube. Which name means the food pipe?",
           "example": "I follow a bite of food. Front teeth cut it, back teeth grind it and swallowing moves it down a tube towards the stomach.",
           "why": "The oesophagus is the food pipe. Its muscles move food towards the stomach."
         }
@@ -3241,7 +3241,7 @@
             "Solid"
           ],
           "correct": 2,
-          "hint": "A solid keeps its shape unless something changes it.",
+          "hint": "Liquids flow to fit a cup and gases spread out. Does the ice do either?",
           "example": "I move water from a cup to a bowl. It flows to fit the bottom. A liquid changes shape but keeps its volume.",
           "why": "Ice is solid water. It keeps its shape until it melts or is broken."
         },
@@ -3270,7 +3270,7 @@
           ],
           "correct": 0,
           "hint": "Follow the change from solid to liquid.",
-          "example": "I move water from a cup to a bowl. It flows to fit the bottom. A liquid changes shape but keeps its volume.",
+          "example": "Chocolate in a warm hand turns from solid to runny. I ask what it was before and what it is now. Then I name the change.",
           "why": "When ice gains enough heat it melts into liquid water."
         }
       ]
@@ -3295,7 +3295,7 @@
           ],
           "correct": 0,
           "hint": "The water leaves the flag as a gas.",
-          "example": "I track water as it changes state. Liquid turning to vapour is evaporation. Vapour turning into drops is condensation.",
+          "example": "A puddle on a plastic sheet shrinks on a dry day. The water has gone into the air as a gas. What is that change called?",
           "why": "Evaporation turns liquid water into invisible water vapour in the air."
         },
         {
@@ -3309,7 +3309,7 @@
           ],
           "correct": 2,
           "hint": "This time the change goes from gas to liquid.",
-          "example": "I track water as it changes state. Liquid turning to vapour is evaporation. Vapour turning into drops is condensation.",
+          "example": "I breathe on a cold window. Water vapour in my breath cools and tiny drops appear. What is a change from gas to liquid called?",
           "why": "Water vapour condenses into droplets. Lots of tiny droplets can form a cloud."
         },
         {
@@ -3323,7 +3323,7 @@
           ],
           "correct": 1,
           "hint": "How does warmth affect the rate of evaporation?",
-          "example": "I track water as it changes state. Liquid turning to vapour is evaporation. Vapour turning into drops is condensation.",
+          "example": "Two puddles start the same size. One is in the sun and one is in the shade. The sunny one vanishes first.",
           "why": "With other conditions the same, water evaporates faster in a warmer place."
         }
       ]
@@ -3342,9 +3342,9 @@
           "level": 1,
           "prompt": "A drum makes a sound when struck. What happens to its skin?",
           "choices": [
-            "It gives out light",
+            "It stays perfectly still",
             "It vibrates",
-            "It becomes a magnet"
+            "It moves down once and stops"
           ],
           "correct": 1,
           "hint": "Imagine the drum skin moving quickly up and down.",
@@ -3357,8 +3357,8 @@
           "prompt": "A bell rings across an open field. What carries the sound to a runner’s ears?",
           "choices": [
             "Vibrations in air",
-            "Light from the bell",
-            "The bell’s shadow"
+            "Wind blowing from the bell",
+            "Tiny pieces of the bell"
           ],
           "correct": 0,
           "hint": "What is all around the runner and the bell, even on a still day?",
@@ -3370,8 +3370,8 @@
           "level": 3,
           "prompt": "A perfect vacuum has no air or other material. Why can sound not cross it?",
           "choices": [
-            "Sounds are too low",
-            "There is no light",
+            "The vacuum soaks up the vibrations",
+            "Sound is too slow to cross the gap",
             "There is nothing to carry vibrations"
           ],
           "correct": 2,
@@ -3397,11 +3397,11 @@
           "choices": [
             "A louder sound",
             "A quieter sound",
-            "No sound"
+            "A higher note"
           ],
           "correct": 0,
           "hint": "Strength of vibration affects volume.",
-          "example": "I listen for two changes. Faster vibrations give a higher pitch. Stronger vibrations give a louder sound.",
+          "example": "I tap a table gently, then thump it. The thump shakes the table more. Which one would people in the next room hear?",
           "why": "Stronger vibrations usually make a louder sound."
         },
         {
@@ -3415,7 +3415,7 @@
           ],
           "correct": 1,
           "hint": "Pitch means how high or low a note sounds. Think about the speed of vibration.",
-          "example": "I listen for two changes. Faster vibrations give a higher pitch. Stronger vibrations give a louder sound.",
+          "example": "I twang a ruler on a desk. A short end wobbles quickly and sounds high. A long end wobbles slowly and sounds low.",
           "why": "More vibrations each second give a higher pitch."
         },
         {
@@ -3429,7 +3429,7 @@
           ],
           "correct": 2,
           "hint": "Think about someone calling from further and further away.",
-          "example": "I listen for two changes. Faster vibrations give a higher pitch. Stronger vibrations give a louder sound.",
+          "example": "A friend claps beside me, then across the playground. The clap is the same. I compare how loud each one sounds.",
           "why": "As the sound spreads out, less of it reaches our ears."
         }
       ]
@@ -3448,8 +3448,8 @@
           "level": 1,
           "prompt": "A model signal has a cell, wires and a lamp in one loop. Which part can open or close the loop?",
           "choices": [
-            "A label",
-            "A mirror",
+            "A buzzer",
+            "A battery",
             "A switch"
           ],
           "correct": 2,

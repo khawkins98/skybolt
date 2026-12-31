@@ -3,6 +3,7 @@ extends SceneTree
 const Match = preload("../match.gd")
 const Track = preload("../track.gd")
 const Journal = preload("../journal.gd")
+const HallHUD = preload("../halls/hud.gd")
 
 var checks := 0
 var errors := 0
@@ -40,6 +41,7 @@ func _exercise() -> void:
 	app._process(0.1)
 	_key(KEY_E)
 	_check(h.near_door == 0 and h.seeking() and app.state == "play", "Early E skips passing doors on a chest trail")
+	_check(not _prompts().has("E"), "No E prompt for a door on a chest trail")
 	m.player.reset_to(h.plan.spawn)
 	_walk("chest")
 	_key(KEY_E)
@@ -86,10 +88,17 @@ func _exercise() -> void:
 	app._process(0.1)
 	_key(KEY_T)
 	_walk("chest")
+	_key(KEY_T)
+	_check(bag.target == "trader" and bag.nearby == "chest" and h.seeking(), "Pass the chest on the way to the trader")
+	_check(_prompts().has("Open chest"), "The prompt offers the chest beside you")
 	_key(KEY_E)
 	_check(bag.armour == 2 and bag.potions == 1 and bag.gems == 2, "Second chest gives armour and a potion")
 	_key(KEY_R)
 	_check(bag.potions == 0 and h.haste > 0.0, "R uses one speed potion")
+	var rush: float = h.haste
+	bag.potions = 1
+	_key(KEY_R)
+	_check(bag.potions == 0 and h.haste >= rush + 11.9, "A second potion adds its full time")
 	_key(KEY_T)
 	_walk("trader")
 	_key(KEY_E)
@@ -124,6 +133,31 @@ func _exercise() -> void:
 	await process_frame
 	print("Skybolt hallway discoveries: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+## Collects the words the prompt would draw.
+class Page:
+	const BODY = null
+	const CYAN := Color.CYAN
+	const POWER_COLORS := {"speed": Color.WHITE, "shield": Color.WHITE, "jump": Color.WHITE}
+	var g
+	var journal
+	var words: Array[String] = []
+
+	func slab(_rect, _color, _radius = 0, _edge = null, _width = 0) -> void:
+		pass
+
+	func keycap(label, _x, _y, _w) -> void:
+		words.append(label)
+
+	func txt(text, _x, _y, _w, _h, _size, _color, _font = null) -> void:
+		words.append(text)
+
+func _prompts() -> Array[String]:
+	var page := Page.new()
+	page.g = app
+	page.journal = app.journal
+	HallHUD._prompt(page, app.sim.halls, false)
+	return page.words
 
 func _key(code: Key, pressed := true) -> void:
 	var event := InputEventKey.new()

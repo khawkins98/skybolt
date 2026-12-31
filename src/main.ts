@@ -1,7 +1,7 @@
 import './panels.css'
 import { $, on, save, sfx, button, refresh, persist, icon, modal, hide, dismiss } from './views'
 import { Game } from './engine'
-import { classroom } from './classroom'
+import { classroom, safe } from './classroom'
 import { questions } from './questions'
 import { type Mode } from './match'
 
@@ -82,6 +82,7 @@ function settings(exit: () => void) {
       }
       persist()
       refresh()
+      sfx.unlock()
       sfx.sync()
       if (key === 'voice' && save.voice) sfx.say('welcome')
       settings(exit)
@@ -124,7 +125,7 @@ function history() {
             ' ' +
             q.subject +
             '</span><span>' +
-            q.topic +
+            safe(q.topic) +
             '</span><b>' +
             result +
             '</b></div>'
@@ -323,5 +324,14 @@ window.addEventListener('resize', () => game?.resize())
 window.addEventListener('blur', pause)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
+})
+// A round holds its boosts in the match. Store them if the page closes, but leave
+// the live queue alone because the browser can bring this same round back.
+window.addEventListener('pagehide', () => {
+  if (!game) return
+  const queue = save.queue
+  save.queue = { ...game.match.boosts }
+  persist()
+  save.queue = queue
 })
 refresh()

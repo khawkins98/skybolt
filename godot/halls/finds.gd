@@ -174,7 +174,7 @@ func drink(m) -> void:
 	if potions <= 0 or m.halls.plan.finale or m.halls.opening >= 0:
 		return
 	potions -= 1
-	m.player.rush = maxf(m.player.rush, 12.0)
+	m.player.rush += 12.0
 	m.player.slow_timer = 0.0
 	m.cue.emit("pad", "Fast feet!", m.player)
 
@@ -189,7 +189,8 @@ func offer(index: int, coins: int) -> String:
 		if gems < 2:
 			return "Need 2 gems"
 	if coins < PRICES[index]:
-		return "Need %d more coins" % (PRICES[index] - coins)
+		var short: int = PRICES[index] - coins
+		return "Need %d more coin%s" % [short, "" if short == 1 else "s"]
 	return ""
 
 func trade(m, index: int) -> bool:

@@ -350,7 +350,7 @@ func _rival(m, a: Runner, dt: float) -> void:
 	elif foe == null or foe.zombie:
 		goal_x = _seek_item(m, a, goal_x)
 	for z: Runner in m.runners:
-		if not z.zombie or z.flung > 0.0 or m.shield(a):
+		if not z.zombie or z.flung > 0.0 or absf(a.pos.z - z.pos.z) >= 9.5 or m.shield(a):
 			continue
 		var near := a.flat().distance_to(z.flat())
 		if near < 9.5:
@@ -398,6 +398,8 @@ func _rival_foe(m, a: Runner) -> Runner:
 	var best := 10.0
 	var foe: Runner = null
 	for z: Runner in m.runners:
+		if absf(a.pos.z - z.pos.z) >= 10.0:
+			continue
 		if not _can_target(m, a, z) or z.giant or z.knocked_out or z.flung > 0.0 or z.pos.y < -40.0 or absf(z.pos.y - a.pos.y) > 1.9:
 			continue
 		var gap := a.flat().distance_to(z.flat())

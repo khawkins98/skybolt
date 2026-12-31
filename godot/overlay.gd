@@ -1,6 +1,7 @@
 extends "res://interface.gd"
 const Villagers = preload("halls/villagers.gd")
 const HUD = preload("hud.gd")
+const HudLayers = preload("hud_layers.gd")
 const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
 const LEAVE_HALLS := "Puzzle rewards stay. Leaving resets the maze and its coins."
@@ -14,11 +15,17 @@ const MODELS = {
 	"English":preload("lessons/english.gd")
 }
 
+var hud := HudLayers.new()
+
+func _init() -> void:
+	add_child(hud)
+
 func _draw():
 	if not g:
 		return
 	targets.clear()
 	margin = (size-Vector2(1440,810))*0.5
+	hud.visible = g.state == "play"
 	draw_set_transform(margin)
 	if g.state=="lobby":
 		lobby()
@@ -80,7 +87,12 @@ func _draw():
 	if g.calm > 0.0 and g.state in ["encounter", "stall", "classroom"]:
 		# The screen brightens once it is ready for a click.
 		draw_rect(Rect2(-margin, size), Color(0.02, 0.08, 0.22, 0.62 * minf(1.0, g.calm / 0.35)))
-	if g.danger_flash > 0.0 and g.state != "question":
+	if g.danger_flash > 0.0 and g.state != "question" and data.calm_motion:
+		# A steady frame still says "ouch" without a flash.
+		var edge := Color(1.0, 0.36, 0.42, 0.7)
+		for r: Rect2 in [Rect2(0, 0, size.x, 10), Rect2(0, size.y - 10, size.x, 10), Rect2(0, 10, 10, size.y - 20), Rect2(size.x - 10, 10, 10, size.y - 20)]:
+			draw_rect(Rect2(r.position - margin, r.size), edge)
+	elif g.danger_flash > 0.0 and g.state != "question":
 		var a: float = clampf(g.danger_flash, 0.0, 1.0)
 		draw_rect(Rect2(-margin, size), Color(0.92, 0.06, 0.14, a * 0.24))
 		var edge := Color(1.0, 0.10, 0.18, a * 0.56)
@@ -126,10 +138,10 @@ func pause_panel():
 
 func options():
 	panel("Settings",735,722)
-	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"Graphics","music":"Music","voice":"Voice","muted":"Mute all","fullscreen":"Full screen"}
+	var names = {"easy":"Rookie mode","turn":"Auto-turn on capture","view":"Camera","sensitivity":"Mouse sensitivity","quality":"Graphics","calm_motion":"Calm motion","music":"Music","voice":"Voice","muted":"Mute all","fullscreen":"Full screen"}
 	var i := 0
 	for k in names:
-		var y = 159+i*58
+		var y = 157+i*52
 		var text: String
 		if k=="view":
 			text = "First person" if data.first else "Third person"
@@ -248,6 +260,15 @@ func classroom():
 	else:
 		btn("close","Back",546,628,348,58,"dark")
 
+## An explanation can need a second line between the cards and the buttons.
+func _stall_banner() -> void:
+	if g.encounter_banner == "":
+		return
+	var wraps: bool = BODY.get_string_size(g.encounter_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x > 900.0
+	var r := Rect2(256, 591, 928, 52) if wraps else Rect2(256, 598, 928, 38)
+	slab(r, Color("0a3f4a"), 12, CYAN, 2)
+	paragraph(g.encounter_banner, 270, r.position.y, 900, r.size.y, 19, GOLD)
+
 func stall_panel() -> void:
 	if not g.sim or g.sim.active_stall.is_empty():
 		return
@@ -290,9 +311,7 @@ func stall_panel() -> void:
 			else:
 				slab(Rect2(cx + 28, cy + 224, 240, 62), Color("3c1d59"), 16, Color("ff6b2b"), 3)
 				txt("MAX TIER", cx + 28, cy + 224, 240, 62, 26, GOLD)
-		if g.encounter_banner != "":
-			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
-			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
+		_stall_banner()
 		btn("craft", "Craft", 389, 648, 320, 56, "teal", 24)
 		btn("close_stall", "Back", 731, 648, 320, 56, "dark", 24)
 	elif kind == "trader":
@@ -325,20 +344,23 @@ func stall_panel() -> void:
 		else:
 			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
 			txt("QUIVER FULL", cx0 + 28, cy + 224, 240, 62, 22, GREEN)
-		# Card 2: Full Hearts
+		# Card 2: Mend armor
 		var cx1 := 572.0
-		slab(Rect2(cx1, cy, 296, 342), Color("15346e"), 22, Color("ff6b81"), 3)
-		txt("Full Hearts", cx1 + 14, cy + 16, 268, 38, 28, WHITE)
-		txt("%d / %d hearts" % [cur_hp, max_hp], cx1 + 14, cy + 56, 268, 30, 20, Color("ff9eb0"), BODY)
-		for hi in max_hp:
-			HUD._draw_heart(self, cx1 + 114.0 + float(hi) * 34.0, cy + 116.0, 12.0, hi < cur_hp, 1.0)
-		paragraph("Refill every heart before the next stage.", cx1 + 18, cy + 138, 260, 52, 18, PALE)
-		if cur_hp < max_hp:
-			var p_heart: int = int(g.sim.camp.trader_price("heart"))
-			btn("buy_tr_heart", "Full Hearts • %d Gold" % p_heart, cx1 + 18, cy + 216, 260, 62, "gold" if gold >= p_heart else "dark", 20)
+		var plates: int = p.armor_plates
+		var armor: int = p.armor_tier
+		var amber := Color("ff9f43")
+		slab(Rect2(cx1, cy, 296, 342), Color("15346e"), 22, amber, 3)
+		txt("Mend armor", cx1 + 14, cy + 16, 268, 38, 28, WHITE)
+		txt("%d / %d plates" % [plates, armor] if armor > 0 else "No armor yet", cx1 + 14, cy + 56, 268, 30, 20, amber, BODY)
+		for pip in armor:
+			slab(Rect2(cx1 + 153.0 - armor * 22.0 + pip * 44.0, cy + 96, 34, 14), amber if pip < plates else Color("ffffff24"), 7)
+		paragraph("Each plate blocks one hit.", cx1 + 18, cy + 138, 260, 52, 18, PALE)
+		if plates < armor:
+			var p_mend: int = int(g.sim.camp.trader_price("heart"))
+			btn("buy_tr_heart", "Mend armor • %d Gold" % p_mend, cx1 + 18, cy + 216, 260, 62, "gold" if gold >= p_mend else "dark", 20)
 		else:
 			slab(Rect2(cx1 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
-			txt("HEARTS FULL", cx1 + 28, cy + 224, 240, 62, 22, GREEN)
+			txt("ARMOR FULL" if armor > 0 else "Forge armor first", cx1 + 28, cy + 224, 240, 62, 22, GREEN)
 		# Card 3: Shield 35s
 		var cx2 := 888.0
 		var sh_s := ceili(float(g.sim.boosts.get("shield", 0.0)))
@@ -352,9 +374,7 @@ func stall_panel() -> void:
 		else:
 			var p_shield: int = int(g.sim.camp.trader_price("shield"))
 			btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
-		if g.encounter_banner != "":
-			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
-			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)
+		_stall_banner()
 		btn("close_stall", "Back", 546, 648, 348, 56, "dark", 24)
 	else:
 		var camp: int = int(stall.get("camp", maxi(0, g.track.camp_index(p.pos.z))))
@@ -483,7 +503,7 @@ func quiz():
 	var tiles: bool = j.is_tiles()
 	var audible: bool = not data.muted and data.voice
 	var enc: Dictionary = {}
-	if g.quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and g.sim:
+	if g.quiz_context.kind in g.ENCOUNTER_KINDS and g.sim:
 		enc = g.sim.active_encounter
 	panel("Year %d %s" % [q.year,q.subject] if enc.is_empty() else quiz_prize(),1340,762)
 	if enc.is_empty():
@@ -541,11 +561,13 @@ func _answers(audible: bool) -> void:
 		var id := "answer"+str(i)
 		var r := Rect2(752,322+i*92,594,78)
 		var missed: bool = i in journal.task.missed
-		var can_hear: bool = audible and journal.can_read_answer(i)
+		var can_hear: bool = audible and g.audio.can_read() and journal.can_read_answer(i)
 		var ear := Rect2(r.end.x-66,r.position.y+8,58,62)
 		# Listed first, so a click on the speaker reads instead of answering.
 		var listening: bool = can_hear and interact("hear_"+id,ear)
 		var hot: bool = not missed and interact(id,r) and not listening
+		if hot:
+			slab(r.grow(4),WHITE,20)
 		slab(r,Color("708cb2") if missed else Color("fff094") if hot else Color("edf7ff"),16,NAVY,3)
 		slab(Rect2(768,r.position.y+16,47,45),OCEAN if missed else BLUE,10)
 		txt(i+1,768,r.position.y+15,47,45,24)
@@ -636,7 +658,7 @@ func _help(audible: bool) -> void:
 	# Keep printed and spoken help tied to the same step.
 	clue = journal.task.show + ": " + clue
 	var r := Rect2(346,622,1000,112)
-	if audible:
+	if audible and g.audio.can_read():
 		_spoken("hear_clue",clue,r,28,Color("fff3a7"),NAVY)
 	else:
 		slab(r,NAVY,18)

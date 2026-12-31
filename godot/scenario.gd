@@ -51,4 +51,4 @@ func _stage_boss(sim: Match, gate: int, approach: float, clearance: float) -> vo
 
 ## Persistence belongs to the controller, including applying the result only once.
 func score(sim: Match) -> Dictionary:
-	return rules.score(sim.track.variant, sim.coins, sim.tags, sim.player.score, sim.caught)
+	return rules.score(sim.track.variant, sim.coins, sim.player.score, sim.caught)

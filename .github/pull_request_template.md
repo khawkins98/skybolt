@@ -8,6 +8,8 @@ Check only the commands and reviews that actually ran on this diff:
 
 - [ ] `npm run bank:check`
 - [ ] `npm test`
+- [ ] `npm run build` and `npm run test:browser` (browser changes)
+- [ ] `npm run test:rust`, `cargo fmt --check` and `cargo clippy` (Rust changes)
 - [ ] `npm run test:native` (or `npm run test:native -- --full`)
 - [ ] Visual or display check (note platform and renderer)
 

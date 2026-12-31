@@ -23,10 +23,12 @@ static func find(sim: Match, target: Vector2, side_trip: bool) -> PackedVector2A
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.jumping_enabled = true
 	grid.update()
-	for b in track.blocks:
-		if b.kind == "cracked_wall" or b.z < north - 12 or b.z > south + 12 or sim.smashed_blocks.has(b.id):
-			continue
-		_mark(grid, b.x, b.z, b.w * 0.5 + MARGIN, b.d * 0.5 + MARGIN)
+	# A block can sit in several rows. Marking it again changes nothing.
+	for row in range(floori((north - 12) / Track.BIN_SIZE), floori((south + 12) / Track.BIN_SIZE) + 1):
+		for b in track.around(row * Track.BIN_SIZE):
+			if b.kind == "cracked_wall" or b.z < north - 12 or b.z > south + 12 or sim.smashed_blocks.has(b.id):
+				continue
+			_mark(grid, b.x, b.z, b.w * 0.5 + MARGIN, b.d * 0.5 + MARGIN)
 	# Traders open on approach. Books are safe to cross.
 	for npc in track.npcs:
 		_mark(grid, npc.pos.x, npc.pos.z, 4.6, 4.6)

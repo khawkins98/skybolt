@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { questions } from '../src/questions.ts'
+import { nextQuestion } from '../src/practice.ts'
 const source = 'godot/assets/questions'
 const manifest = source + '/manifest.json'
 const recorded = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}
@@ -87,6 +88,17 @@ async function checkNarration(q) {
   await test.close()
 }
 
+// The built game should offer each year and subject in this order when every answer is right.
+const sequence = [3, 4].flatMap((year) =>
+  ['Maths', 'English', 'Science'].flatMap((subject) => {
+    const pool = questions.filter((q) => q.year === year && q.subject === subject)
+    const log = []
+    for (const _ of pool) log.push({ id: nextQuestion(pool, log).id, help: 'solo' })
+    return log.map(({ id }) => pool.find((q) => q.id === id))
+  }),
+)
+assert.equal(new Set(sequence).size, questions.length)
+
 mkdirSync('test-results', { recursive: true })
 try {
   const examples = [available.find((q) => !q.target), available.find((q) => q.target)]
@@ -144,7 +156,7 @@ try {
       }
     }
     return issues
-  }, questions)
+  }, sequence)
   assert.deepEqual(results, [])
   await page.reload()
   assert.equal(await page.textContent('#total'), '900')
