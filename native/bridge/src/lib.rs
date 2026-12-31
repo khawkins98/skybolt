@@ -1,4 +1,7 @@
 //! Keep Godot value conversion at the edge of the simulation.
+#[cfg(target_os = "emscripten")]
+extern crate godot_web as godot;
+
 use godot::prelude::*;
 
 mod crowd;

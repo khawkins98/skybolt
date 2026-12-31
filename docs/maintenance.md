@@ -1,6 +1,6 @@
 # Maintaining Skybolt
 
-Use the repository root for these commands. The Godot 4.8 desktop game uses a required Rust extension. The separate browser edition still uses TypeScript. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests. See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit, PR, and documentation conventions.
+Use the repository root for these commands. The Godot 4.8 game uses the same Rust simulation on desktop and Web. The earlier Three.js edition uses TypeScript. An ordinary launch opens the player's local profile. Use the script suites or a disposable OS account for tests. See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit, PR, and documentation conventions.
 
 ## Start from a clean checkout
 
@@ -176,4 +176,19 @@ Each archive includes the [play guide](desktop.md) as `Play guide.txt`. Keep the
 
 Run `python3 tools/test-package.py` on each target system with its ZIP in `build/`, or pass a ZIP path. The [smoke test](../tools/test-package.py) extracts the archive into a temporary directory and launches the shipped executable headlessly with a disposable profile. Windows and Linux advance all five games, including Boss Battle and Turning Halls. macOS checks the unmodified app bundle through lobby startup. Report which platforms you tested and use the [frame benchmark](#check-frame-pacing) for rendering performance.
 
-For the separate WebGL build follow [browser development](browser.md#develop).
+## Build and deploy the Godot browser game
+
+On Linux, use the Godot 4.8 stable editor and install its matching export templates, including `web_dlink_nothreads_release.zip`. Install Emscripten 6.0.12 with [emsdk](https://github.com/emscripten-core/emsdk) and source its `emsdk_env.sh` before building. Keep the stable Rust toolchain for the editor library. Install the pinned nightly toolchain for WebAssembly:
+
+```sh
+rustup toolchain install nightly-2026-12-29 --profile minimal --component rust-src --target wasm32-unknown-emscripten
+tools/build-web.sh
+npx playwright install chromium
+node tests/godot-web.mjs
+```
+
+The [build script](../tools/build-web.sh) writes `build/web/`. Serve that directory over HTTP on localhost or HTTPS on a public host. Keep the HTML, JavaScript, game pack and Wasm files together. The single-threaded export works on GitHub Pages without custom cross-origin isolation headers. The [browser smoke test](../tests/godot-web.mjs) launches all five modes through the exported UI and checks that settings survive a reload.
+
+In **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](../.github/workflows/pages.yml) builds and tests each update to `main` before deployment. You can also run it from the Actions tab. It hosts the Godot game at the site root and keeps the Three.js build at `classic/`.
+
+When upgrading Godot, update the editor, export templates and Web toolchain together. The Web target pins a godot-rust revision with the [32-bit Variant alignment fix](https://github.com/godot-rust/gdext/pull/1732). Revisit that pin when a published binding includes the fix. For the earlier game, follow [Three.js browser development](browser.md#develop).

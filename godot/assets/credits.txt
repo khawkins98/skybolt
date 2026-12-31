@@ -2610,6 +2610,13 @@ https://crates.io/crates/godot-cell/0.5.6
 https://crates.io/crates/godot-ffi/0.5.6
 https://crates.io/crates/gdextension-api/0.5.2
 
+Skybolt Web simulation
+----------------------
+The WebAssembly extension uses these unmodified upstream sources under
+the Mozilla Public License 2.0:
+https://github.com/godot-rust/gdext/tree/4f6fd50f4a864d420615c94c21a2367e23c65627
+https://github.com/godot-rust/godot4-prebuilt/tree/8da3be42
+
 MIT License for glam 0.32.1 and libc 0.2.192
 glam contributors, https://crates.io/crates/glam/0.32.1
 libc, https://crates.io/crates/libc/0.2.192

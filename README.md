@@ -31,8 +31,8 @@ The [maintenance guide](docs/maintenance.md) maps the code and data, explains sa
 
 For another game, start with the **Question-bank.zip** [export](docs/maintenance.md#export-the-question-library). Unzip it, enter the **Question-bank** folder and run `node practice.mjs`. The [bank guide](question-bank/README.md) explains how to select a skill, add a year and use the pictures and audio independently. The [teaching handbook](docs/teaching-methods.md) covers progression and visual examples. The [learning game workflow](docs/learning-game-workflow.md) connects design, implementation and simulated playtests.
 
-## Earlier browser edition
+## Browser edition
 
 [Play Skybolt in your browser](https://khawkins98.github.io/skybolt/).
 
-The [browser guide](docs/browser.md) covers the separate Three.js game, controls, offline build and tests. It has smaller arenas, 180 shared questions and its own save.
+The Godot browser build includes all five modes and saves progress in your browser. The [browser guide](docs/browser.md) covers requirements and links to the earlier Three.js edition.

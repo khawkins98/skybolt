@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Owns one desktop save. The game, audio and active match share data and
+## Owns one local save. The game, audio and active match share data and
 ## data.boosts by reference, so restore the fields once before handing them out.
 const VERSION := 2
 const HISTORY_LIMIT := 900
@@ -29,6 +29,8 @@ var _path: String
 
 func _init(path: String) -> void:
 	_path = path
+	if OS.has_feature("web"):
+		data.quality = false
 	writable = _read()
 	if not writable:
 		push_warning("Unreadable or unsupported Skybolt profile. Playing without saving. Original file preserved.")

@@ -1,10 +1,18 @@
-# Earlier browser edition
+# Play Skybolt in a browser
 
-This earlier Three.js edition has its own arenas, boost durations and local save. For the larger Godot game, see the [desktop guide](desktop.md).
+## Godot edition
 
-## Play
+[Open the current game](https://khawkins98.github.io/skybolt/) in a desktop browser with WebGL 2 and hardware acceleration. Use a keyboard and mouse. Follow the [game controls](desktop.md#controls) for Capture the Flag, Zombie Run, Adventure Mode, Turning Halls and Boss Battle. When the game asks, click inside it to look around with the mouse. The browser starts in **Performance** mode. Change **Graphics** in Settings to use higher detail.
 
-Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleration. You can copy that one file to a PC or Mac. The source archive and native packages omit this file. Use the [build steps](#develop) to generate it in `dist/`.
+The browser stores your progress on this device. Use the same browser and site to continue. Clearing site data clears browser progress. Recorded prompts play in the game. Reading clues aloud also depends on the voices available in your browser.
+
+See [Build and deploy the Godot browser game](maintenance.md#build-and-deploy-the-godot-browser-game) for the export and checks.
+
+## Earlier Three.js edition
+
+The earlier edition has its own arenas, boost durations and local save.
+
+[Play the earlier game](https://khawkins98.github.io/skybolt/classic/) or [download its portable HTML file](https://khawkins98.github.io/skybolt/classic/Skybolt.html). Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleration. You can copy that one file to a PC or Mac. The source archive and native packages omit this file. Use the [build steps](#develop) to generate it in `dist/`.
 
 1. Choose **Capture the Flag** or **Zombie Run** and press **Play**. The round waits for your first move.
 2. Hold **W** to run forward. Press **Space** to clear the yellow arrows on the middle route. You can also take a side bridge.
@@ -63,12 +71,6 @@ npm run test:browser
 ```
 
 Browser checks use headless Chromium and require its operating system dependencies. They write screenshots to `test-results/`. They check the portable file offline, walk the menus and sample both games, then replay complete rounds with fixed time steps and selected rendered frames. The unit tests use the real arena collision geometry. Builds generate `dist/index.html` with its assets, as well as a self-contained `dist/Skybolt.html`.
-
-## Host on GitHub Pages
-
-In the repository’s **Settings → Pages**, choose **GitHub Actions** as the source. Run [Browser edition Pages](../.github/workflows/pages.yml) on `main` from the Actions tab. Open the URL shown in the deployment. Run the workflow again when you want to publish a new browser build.
-
-The site serves the Three.js edition from `dist/`. The hosted game keeps its own progress in browser storage for the site’s origin.
 
 ## Code map
 

@@ -246,8 +246,12 @@ func change(page: String) -> void:
 		stage.process_mode = Node.PROCESS_MODE_INHERIT if state=="play" else Node.PROCESS_MODE_DISABLED
 	if DisplayServer.get_name() != "headless":
 		var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (state == "play" and not is_iso) else Input.MOUSE_MODE_VISIBLE
+		var capture := state == "play" and not is_iso and not OS.has_feature("web")
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 	audio.sync(page not in ["play","lobby"] or (sim != null and mode == "halls"))
+
+func needs_mouse_capture() -> bool:
+	return OS.has_feature("web") and state == "play" and not Mode.of(mode).get("isometric", false) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 
 func _dispose():
 	_scenario = null
@@ -1590,7 +1594,7 @@ func _input(e):
 		if state=="play":
 			if Mode.of(mode).get("isometric", false):
 				iso_mouse_pos = e.position
-			elif mouse_settle <= 0.0 and not sim.giant_moment():
+			elif mouse_settle <= 0.0 and not sim.giant_moment() and not needs_mouse_capture():
 				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
 				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
 				yaw += dx * 0.00105 * prefs.sensitivity
@@ -1625,6 +1629,11 @@ func _input(e):
 			return
 		last_click_page = state
 		if state == "play":
+			# The browser requires a click inside the game to capture the mouse.
+			if e.button_index == MOUSE_BUTTON_LEFT and needs_mouse_capture():
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				mouse_settle = 0.15
+				return
 			if e.button_index == MOUSE_BUTTON_RIGHT:
 				if mode == "adventure":
 					iso_mouse_pos = e.position
