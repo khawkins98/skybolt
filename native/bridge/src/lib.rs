@@ -1,0 +1,13 @@
+//! Keep Godot value conversion at the edge of the simulation.
+use godot::prelude::*;
+
+mod crowd;
+mod rules;
+mod spatial;
+mod terrain;
+
+struct Skybolt;
+
+// SAFETY: godot-rust owns registration and teardown. No additional entry points.
+#[gdextension]
+unsafe impl ExtensionLibrary for Skybolt {}

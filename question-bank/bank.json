@@ -164,7 +164,7 @@
           ],
           "correct": 1,
           "hint": "Count one row at a time. Add 4 for every new row.",
-          "example": "Three rows of two give 2 + 2 + 2. That makes 6 altogether.",
+          "example": "I count 4, 8, 12, 16. One row of 4 left. What comes next?",
           "why": "5 × 4 means 5 groups of 4. 4 + 4 + 4 + 4 + 4 = 20."
         },
         {
@@ -178,7 +178,7 @@
           ],
           "correct": 0,
           "hint": "Count one row at a time. Add 5 for every new row.",
-          "example": "Three rows of two give 2 + 2 + 2. That makes 6 altogether.",
+          "example": "I count 5, 10, 15. One row of 5 left. What comes next?",
           "why": "4 × 5 means 4 groups of 5. 5 + 5 + 5 + 5 = 20."
         },
         {
@@ -192,7 +192,7 @@
           ],
           "correct": 2,
           "hint": "Count one row at a time. Add 6 for every new row.",
-          "example": "Three rows of two give 2 + 2 + 2. That makes 6 altogether.",
+          "example": "I count 6, 12, 18, 24. One row of 6 left. What comes next?",
           "why": "5 × 6 means 5 groups of 6. 6 + 6 + 6 + 6 + 6 = 30."
         }
       ]
@@ -217,7 +217,7 @@
           ],
           "correct": 1,
           "hint": "Give both players one at a time until there are none left.",
-          "example": "I share 8 cells in pairs. Each player gets 4. I check that 4 + 4 makes 8.",
+          "example": "I give each player 5 cells. That uses 10 of the 12. Share the last pair.",
           "why": "12 ÷ 2 = 6. The two equal shares add back to 12."
         },
         {
@@ -231,7 +231,7 @@
           ],
           "correct": 2,
           "hint": "Give both players one at a time until there are none left.",
-          "example": "I share 8 cells in pairs. Each player gets 4. I check that 4 + 4 makes 8.",
+          "example": "I give each player 8 cells. That uses 16 of the 18. Share the last pair.",
           "why": "18 ÷ 2 = 9. The two equal shares add back to 18."
         },
         {
@@ -245,7 +245,7 @@
           ],
           "correct": 0,
           "hint": "Give both players one at a time until there are none left.",
-          "example": "I share 8 cells in pairs. Each player gets 4. I check that 4 + 4 makes 8.",
+          "example": "Each player gets a row of 5 cells, then another 5. How many cells does one player have?",
           "why": "20 ÷ 2 = 10. The two equal shares add back to 20."
         }
       ]
@@ -270,7 +270,7 @@
           ],
           "correct": 1,
           "hint": "Keep the colour still. Group the pieces on each side of the middle line.",
-          "example": "I shade one of two equal parts. I split each part in three. The same length now covers three sixths.",
+          "example": "I join the two blue quarters. The two empty quarters make an equal part. How many halves are blue?",
           "why": "Group every 2 pieces. One group is shaded out of two equal groups. 2/4 = 1/2."
         },
         {
@@ -284,7 +284,7 @@
           ],
           "correct": 0,
           "hint": "Look for pairs of sixths. How many whole pairs are shaded?",
-          "example": "In a bar of 4 pieces, I join pairs to make 2 halves. The shaded length stays the same.",
+          "example": "I join each pair of sixths. Now I have three equal parts. How many pairs are blue?",
           "why": "A pair of sixths makes one third. One of the three pairs is shaded. 2/6 = 1/3."
         },
         {
@@ -298,7 +298,7 @@
           ],
           "correct": 2,
           "hint": "Group the eighths in pairs. Count how many of the four pairs are shaded.",
-          "example": "I split each third into two pieces. One third becomes two sixths.",
+          "example": "I join pairs of eighths to make four equal parts. Count the pairs in the six blue pieces.",
           "why": "Two eighths fit into one quarter. Three pairs of eighths are shaded. 6/8 = 3/4."
         }
       ]
@@ -324,7 +324,7 @@
           ],
           "correct": 1,
           "hint": "Per cent means out of 100. Count full rows of ten.",
-          "example": "One row of ten on a hundred square is 10 out of 100. I can write that as 10%.",
+          "example": "Each row of ten squares is 10%. I count 10%, 20%, 30%, 40%. Add the last shaded row.",
           "why": "50 out of 100 means 50%. Half the grid is shaded."
         },
         {
@@ -338,7 +338,7 @@
           ],
           "correct": 2,
           "hint": "How many equal groups of 25 would cover the grid?",
-          "example": "One row of ten on a hundred square is 10 out of 100. I can write that as 10%.",
+          "example": "Four groups of 25 fill the grid. One group is shaded. What fraction is shaded?",
           "why": "Four lots of 25 fill the grid. One lot covers 1/4, which is 25%."
         },
         {
@@ -352,7 +352,7 @@
           ],
           "correct": 0,
           "hint": "One quarter covers 25 squares. Count three equal parts.",
-          "example": "One row of ten on a hundred square is 10 out of 100. I can write that as 10%.",
+          "example": "I count 25 squares in one quarter and 50 in two. Add another 25 to reach three quarters.",
           "why": "25 + 25 + 25 = 75. So 3/4 = 75/100 = 75%."
         }
       ]
@@ -377,7 +377,7 @@
           ],
           "correct": 1,
           "hint": "Draw two circles. Put three dots in each.",
-          "example": "I see 3 bags with 2 bolts each. I draw 3 pairs and count 2, 4, 6. So 3 × 2 = 6.",
+          "example": "I give the first runner 3 cells. The second runner needs 3 more. Add the two rows.",
           "why": "Two groups of 3 give 3 + 3 = 6 cells."
         },
         {
@@ -391,7 +391,7 @@
           ],
           "correct": 0,
           "hint": "Count on in threes, once for each runner.",
-          "example": "I see 3 bags with 2 bolts each. I draw 3 pairs and count 2, 4, 6. So 3 × 2 = 6.",
+          "example": "I give 3 cells to each runner. Two runners use 6 cells. Add 3 more for the third runner.",
           "why": "Three groups of 3 give 3 + 3 + 3 = 9 cells."
         },
         {
@@ -405,7 +405,7 @@
           ],
           "correct": 2,
           "hint": "Draw 12 dots. Ring groups of three and count the rings.",
-          "example": "I see 3 bags with 2 bolts each. I draw 3 pairs and count 2, 4, 6. So 3 × 2 = 6.",
+          "example": "Three packs hold 9 cells. The last 3 cells fill one more pack. How many packs in all?",
           "why": "Four packs use 4 × 3 = 12 cells."
         }
       ]
@@ -430,7 +430,7 @@
           ],
           "correct": 0,
           "hint": "Read from the right. Ones, tens, hundreds.",
-          "example": "I split 261 into 200 + 60 + 1. The middle digit tells me how many tens.",
+          "example": "I split 347 into 3 hundreds, 4 tens and 7 ones. Count the 4 tens in steps of ten.",
           "why": "The 4 stands for 4 tens, worth 40."
         },
         {
@@ -444,7 +444,7 @@
           ],
           "correct": 2,
           "hint": "Which digit is in the hundreds place?",
-          "example": "I split 261 into 200 + 60 + 1. The middle digit tells me how many tens.",
+          "example": "I split 582 into 5 hundreds, 8 tens and 2 ones. Count those 5 hundreds.",
           "why": "582 is 500 + 80 + 2. The 5 means 500."
         },
         {
@@ -458,7 +458,7 @@
           ],
           "correct": 1,
           "hint": "Keep a place for the empty tens column.",
-          "example": "I split 261 into 200 + 60 + 1. The middle digit tells me how many tens.",
+          "example": "I put 6 in the hundreds column and 9 in the ones column. Which digit holds the empty tens place?",
           "why": "600 + 0 + 9 = 609. The zero holds the tens place."
         }
       ]
@@ -483,7 +483,7 @@
           ],
           "correct": 1,
           "hint": "Start at 28. Take four more steps.",
-          "example": "I spot a jump from 12 to 16. Another jump of 4 lands at 20. I check that 20 − 4 = 16.",
+          "example": "I jump from 20 to 24 and then 28. Each jump adds 4. Take one more jump.",
           "why": "28 + 2 reaches 30. Two more steps reach 32."
         },
         {
@@ -497,7 +497,7 @@
           ],
           "correct": 0,
           "hint": "Count on 8 from 24. Check by counting back 8 from 40.",
-          "example": "I spot a jump from 12 to 16. Another jump of 4 lands at 20. I check that 20 − 4 = 16.",
+          "example": "I jump 8 from 16 to 24. I need two more jumps to reach 40. Where do I land after the first?",
           "why": "24 + 8 = 32. Another 8 makes 40."
         },
         {
@@ -511,7 +511,7 @@
           ],
           "correct": 2,
           "hint": "Two 50s make 100. Find the halfway point from 300 down to 200.",
-          "example": "I spot a jump from 12 to 16. Another jump of 4 lands at 20. I check that 20 − 4 = 16.",
+          "example": "I take 50 from 400 to get 350, then 50 more to get 300. Take away another 50.",
           "why": "300 − 50 = 250. Another 50 down would reach 200."
         }
       ]
@@ -536,7 +536,7 @@
           ],
           "correct": 1,
           "hint": "30 means three tens. Keep the ones as they are.",
-          "example": "To add 25 to 143, I add 20 for 163, then 5 for 168. I can take 25 away to check.",
+          "example": "I start at 124. Adding 10 gets me to 134, then 144. Add the last ten.",
           "why": "124 + 10 + 10 + 10 = 154."
         },
         {
@@ -550,7 +550,7 @@
           ],
           "correct": 0,
           "hint": "Spending makes the total smaller. Count back four tens.",
-          "example": "To add 25 to 143, I add 20 for 163, then 5 for 168. I can take 25 away to check.",
+          "example": "I count back from 185 by tens. I land on 175, 165, 155. Go back one more ten.",
           "why": "185 − 40 = 145. Add 40 back to check."
         },
         {
@@ -564,7 +564,7 @@
           ],
           "correct": 2,
           "hint": "How many to reach 170? Then how many to reach 200?",
-          "example": "To add 25 to 143, I add 20 for 163, then 5 for 168. I can take 25 away to check.",
+          "example": "I add 2 to reach 170, then 30 to reach 200. Add the two jumps.",
           "why": "Two sparks take us to 170, then 30 more to 200. We need 32."
         }
       ]
@@ -589,7 +589,7 @@
           ],
           "correct": 2,
           "hint": "Count five groups of four or four groups of five.",
-          "example": "I know 3 × 4 = 12. Eight is double four, so 3 × 8 is double 12, which is 24.",
+          "example": "I count 4 wheels per cart. Four carts have 16 wheels. Add 4 for the fifth cart.",
           "why": "5 × 4 gives 4 + 4 + 4 + 4 + 4 = 20 wheels."
         },
         {
@@ -603,7 +603,7 @@
           ],
           "correct": 0,
           "hint": "Five lots of 4 give 20. Double that for lots of 8.",
-          "example": "I know 3 × 4 = 12. Eight is double four, so 3 × 8 is double 12, which is 24.",
+          "example": "I count lights in eights. The first four pads hold 8, 16, 24, 32 lights in total. Add one more pad.",
           "why": "5 × 8 = 20 + 20 = 40 lights."
         },
         {
@@ -617,7 +617,7 @@
           ],
           "correct": 1,
           "hint": "Count on in eights from 5 × 8 = 40.",
-          "example": "I know 3 × 4 = 12. Eight is double four, so 3 × 8 is double 12, which is 24.",
+          "example": "Five pads use 40 lights. The last 8 lights fill one more pad. How many pads in all?",
           "why": "Six groups of eight make 48, so 48 ÷ 8 = 6."
         }
       ]
@@ -642,7 +642,7 @@
           ],
           "correct": 0,
           "hint": "Split 14 into two equal groups.",
-          "example": "For one third of 9, I share 9 dots equally between 3 boxes. Each box gets 3 dots.",
+          "example": "I split 14 runners into two equal teams. Count the runners in one box.",
           "why": "7 + 7 = 14, so one half is 7."
         },
         {
@@ -656,7 +656,7 @@
           ],
           "correct": 2,
           "hint": "One quarter means one of four equal groups. Try halving twice.",
-          "example": "For one third of 9, I share 9 dots equally between 3 boxes. Each box gets 3 dots.",
+          "example": "I halve 16 to get 8. Halve 8 again to find a quarter.",
           "why": "16 ÷ 4 = 4. Four equal groups of 4 make 16."
         },
         {
@@ -670,7 +670,7 @@
           ],
           "correct": 1,
           "hint": "Find one quarter by sharing between four groups. Then take three groups.",
-          "example": "For one third of 9, I share 9 dots equally between 3 boxes. Each box gets 3 dots.",
+          "example": "I share 16 lamps into four groups of 4. Three groups glow. Add 4 + 4 + 4.",
           "why": "Each quarter has 4 lamps. Three quarters give 4 + 4 + 4 = 12."
         }
       ]
@@ -695,7 +695,7 @@
           ],
           "correct": 2,
           "hint": "Share the 60 minutes in an hour into four equal parts.",
-          "example": "From 2:55 pm to 3:10 pm, I count 5 minutes to 3 o’clock and 10 more. That makes 15 minutes.",
+          "example": "At 10 o’clock the long hand points to 12. Count on three 5-minute jumps for a quarter hour.",
           "why": "60 ÷ 4 = 15. A quarter past ten is 10:15 am."
         },
         {
@@ -709,7 +709,7 @@
           ],
           "correct": 0,
           "hint": "Count from 20 to 40 and then to 45.",
-          "example": "From 2:55 pm to 3:10 pm, I count 5 minutes to 3 o’clock and 10 more. That makes 15 minutes.",
+          "example": "I count 20 minutes from 4:20 to 4:40, then 5 more to 4:45. Add the minutes.",
           "why": "20 minutes and another 5 minutes make 25 minutes."
         },
         {
@@ -723,7 +723,7 @@
           ],
           "correct": 1,
           "hint": "Count up to 10 o’clock, then count the minutes after 10.",
-          "example": "From 2:55 pm to 3:10 pm, I count 5 minutes to 3 o’clock and 10 more. That makes 15 minutes.",
+          "example": "I count 10 minutes from 9:50 to 10 o’clock, then 15 more to 10:15. Add the two parts.",
           "why": "10 minutes to 10 o’clock plus 15 more gives 25 minutes."
         }
       ]
@@ -748,7 +748,7 @@
           ],
           "correct": 1,
           "hint": "Count in tens from 30p until you reach 50p.",
-          "example": "I pay £1 for a 65p badge. I count 5p up to 70p and 30p more to 100p. My change is 35p.",
+          "example": "I add 10p to 30p and reach 40p. Another 10p makes 50p. How much did I add?",
           "why": "30p + 20p = 50p. We get 20p back."
         },
         {
@@ -762,7 +762,7 @@
           ],
           "correct": 2,
           "hint": "£1 is 100p. Count from 72p to 80p and then to 100p.",
-          "example": "I pay £1 for a 65p badge. I count 5p up to 70p and 30p more to 100p. My change is 35p.",
+          "example": "I add 8p to 72p to reach 80p. Another 20p takes me to £1. Add the two jumps.",
           "why": "8p + 20p = 28p. Check that 72p + 28p = 100p."
         },
         {
@@ -776,7 +776,7 @@
           ],
           "correct": 0,
           "hint": "Add the two prices first. Then find the gap to 100p.",
-          "example": "I pay £1 for a 65p badge. I count 5p up to 70p and 30p more to 100p. My change is 35p.",
+          "example": "I spend 45p + 20p, which is 65p. I need 5p to reach 70p and another 30p to reach £1. Add the jumps.",
           "why": "They cost 65p together. 65p + 35p = 100p."
         }
       ]
@@ -801,7 +801,7 @@
           ],
           "correct": 2,
           "hint": "A full turn has four right angles. Split it into four equal parts.",
-          "example": "I follow a clock hand from 12 to 3. It turns one corner of a square. That is one right angle.",
+          "example": "I follow a clock hand from 12 to 3. That is a quarter turn. Count the square corners in that turn.",
           "why": "One quarter of a full turn is one right angle."
         },
         {
@@ -815,7 +815,7 @@
           ],
           "correct": 0,
           "hint": "Trace the turn from 12 to 3, then from 3 to 6 on a clock.",
-          "example": "I follow a clock hand from 12 to 3. It turns one corner of a square. That is one right angle.",
+          "example": "I turn from 12 to 3 on a clock, then from 3 to 6. Each move is a right angle. Count the moves.",
           "why": "A half turn has two quarter turns, so it has two right angles."
         },
         {
@@ -829,8 +829,8 @@
           ],
           "correct": 1,
           "hint": "Count how many right angles are missing from four.",
-          "example": "I follow a clock hand from 12 to 3. It turns one corner of a square. That is one right angle.",
-          "why": "Three turns of a right angle plus one more make four. One quarter is left."
+          "example": "I split a circle into four quarters. I cross out the three quarters the gate turned. What fraction is left?",
+          "why": "Four right angles make a full turn. One right angle is left, so the gate needs one quarter turn."
         }
       ]
     },
@@ -854,7 +854,7 @@
           ],
           "correct": 2,
           "hint": "Count in twos, once for each dot.",
-          "example": "On my chart each star means 2 laps. I count 2, 4, 6 for three stars and check by halving 6.",
+          "example": "I count 2 runners per dot. After three dots I have 2, 4, 6 runners. Add the fourth dot.",
           "why": "Four lots of 2 give 8 runners."
         },
         {
@@ -868,7 +868,7 @@
           ],
           "correct": 0,
           "hint": "Count how many jumps of 5 you need to reach 15.",
-          "example": "On my chart each star means 2 laps. I count 2, 4, 6 for three stars and check by halving 6.",
+          "example": "I count 5 flags for one square and 10 for two. How many squares do I need for 15?",
           "why": "5 + 5 + 5 = 15, so draw three squares."
         },
         {
@@ -882,7 +882,7 @@
           ],
           "correct": 1,
           "hint": "Find the extra dots first. Then use the value of each dot.",
-          "example": "On my chart each star means 2 laps. I count 2, 4, 6 for three stars and check by halving 6.",
+          "example": "I match 4 red dots to 4 of the 6 blue dots. The 2 extra blue dots each mean 5 laps.",
           "why": "Blue has 2 extra dots. 2 × 5 = 10 extra laps."
         }
       ]
@@ -907,7 +907,7 @@
           ],
           "correct": 1,
           "hint": "Count the places from the right. Ones, tens, hundreds, thousands.",
-          "example": "I split 2,359 into 2,000 + 300 + 50 + 9. There are four places, starting with thousands.",
+          "example": "I split 4,218 into 4 thousands, 2 hundreds, 1 ten and 8 ones. What is 4 times a thousand?",
           "why": "The 4 is four thousands, worth 4,000."
         },
         {
@@ -921,7 +921,7 @@
           ],
           "correct": 0,
           "hint": "Only the thousands digit needs to change.",
-          "example": "I split 2,359 into 2,000 + 300 + 50 + 9. There are four places, starting with thousands.",
+          "example": "I add one thousand to the 3 thousands. I keep the last three digits, 057, in place.",
           "why": "3,057 + 1,000 = 4,057. The 57 stays the same."
         },
         {
@@ -935,7 +935,7 @@
           ],
           "correct": 2,
           "hint": "Compare thousands first, then hundreds. If they match, try tens.",
-          "example": "I split 2,359 into 2,000 + 300 + 50 + 9. There are four places, starting with thousands.",
+          "example": "I see 6 thousands in every score. Two scores have 5 hundreds. Compare the tens in those two.",
           "why": "The top two scores start with 65. Eight tens beats zero tens."
         }
       ]
@@ -960,7 +960,7 @@
           ],
           "correct": 1,
           "hint": "Which is closer to 48, the ten below or the ten above?",
-          "example": "I round 63 to the nearest ten. It sits between 60 and 70, below the halfway mark of 65. I choose 60.",
+          "example": "I count 8 steps from 40 to 48 and 2 from 48 to 50. Which ten is closer to 48?",
           "why": "48 is only two away from 50 and eight away from 40."
         },
         {
@@ -974,7 +974,7 @@
           ],
           "correct": 2,
           "hint": "Find the hundreds on either side. When exactly halfway, round up.",
-          "example": "I round 63 to the nearest ten. It sits between 60 and 70, below the halfway mark of 65. I choose 60.",
+          "example": "I count 50 from 300 to 350 and another 50 to 400. At the halfway point I choose the higher hundred.",
           "why": "350 is halfway between 300 and 400, so it rounds up to 400."
         },
         {
@@ -988,7 +988,7 @@
           ],
           "correct": 0,
           "hint": "Use 2,500 as the halfway mark.",
-          "example": "I round 63 to the nearest ten. It sits between 60 and 70, below the halfway mark of 65. I choose 60.",
+          "example": "I mark 2,500 halfway between 2,000 and 3,000. Which side of that mark is 2,436 on?",
           "why": "2,436 is below 2,500, so the nearer thousand is 2,000."
         }
       ]
@@ -1013,7 +1013,7 @@
           ],
           "correct": 2,
           "hint": "Start with 5 × 7. Add one more group of 7.",
-          "example": "I need 7 lots of 6. Five lots make 30 and two more make 12. That gives 42. I check with 42 ÷ 6 = 7.",
+          "example": "I count 7 stars for each of the first five teams. That makes 35. Add 7 for the sixth team.",
           "why": "35 + 7 = 42, so 6 × 7 = 42."
         },
         {
@@ -1027,7 +1027,7 @@
           ],
           "correct": 0,
           "hint": "Start with ten rows of seven and take one row away.",
-          "example": "I need 7 lots of 6. Five lots make 30 and two more make 12. That gives 42. I check with 42 ÷ 6 = 7.",
+          "example": "I picture ten rows of 7 lights. That makes 70. Remove 7 lights to leave nine rows.",
           "why": "10 × 7 = 70, then 70 − 7 = 63."
         },
         {
@@ -1041,7 +1041,7 @@
           ],
           "correct": 1,
           "hint": "Try each number with 10 groups and 2 more groups.",
-          "example": "I need 7 lots of 6. Five lots make 30 and two more make 12. That gives 42. I check with 42 ÷ 6 = 7.",
+          "example": "I try a row length. Ten rows and two more rows must make 96. Count the dots across one row to check.",
           "why": "10 × 8 = 80 and 2 × 8 = 16. Together they make 96."
         }
       ]
@@ -1066,7 +1066,7 @@
           ],
           "correct": 0,
           "hint": "Add 300, then 20. Take away 320 to check.",
-          "example": "I can check a sum by undoing it. For 340 + 120 = 460, I take 120 from 460 and get 340 back.",
+          "example": "I add 300 to 1,250 to reach 1,550. Add the last 20.",
           "why": "1,250 + 300 + 20 = 1,570. Subtracting 320 gives 1,250."
         },
         {
@@ -1080,7 +1080,7 @@
           ],
           "correct": 1,
           "hint": "Take away six hundreds, then five tens. Add 650 back to check.",
-          "example": "I can check a sum by undoing it. For 340 + 120 = 460, I take 120 from 460 and get 340 back.",
+          "example": "I take 600 from 2,000 to leave 1,400. Take away the last 50.",
           "why": "2,000 − 600 = 1,400. Take 50 more to get 1,350."
         },
         {
@@ -1094,7 +1094,7 @@
           ],
           "correct": 2,
           "hint": "Add 400 first. Then add 60 and 5. Try taking 465 back off.",
-          "example": "I can check a sum by undoing it. For 340 + 120 = 460, I take 120 from 460 and get 340 back.",
+          "example": "I add 400 to 1,375 to get 1,775. Another 60 makes 1,835. Add the last 5.",
           "why": "1,375 + 400 = 1,775. Another 65 makes 1,840."
         }
       ]
@@ -1119,7 +1119,7 @@
           ],
           "correct": 0,
           "hint": "Split eight bars into two equal sets.",
-          "example": "I cut each half of a bar in two. One half now fills two of four pieces. One half equals two quarters.",
+          "example": "The orange line marks half. How many of the 8 small bars fit to its left?",
           "why": "Four eighths is one half. Four bars glow and four are dark."
         },
         {
@@ -1133,7 +1133,7 @@
           ],
           "correct": 2,
           "hint": "How many eighths fit in each quarter? Now take three quarters.",
-          "example": "I cut each half of a bar in two. One half now fills two of four pieces. One half equals two quarters.",
+          "example": "I share 8 bars into four equal groups of 2. Three groups glow. Count 2 + 2 + 2.",
           "why": "Two bars make a quarter. Three quarters use 3 × 2 = 6 bars."
         },
         {
@@ -1147,7 +1147,7 @@
           ],
           "correct": 1,
           "hint": "Count in tenths first. What part of ten is the total?",
-          "example": "I cut each half of a bar in two. One half now fills two of four pieces. One half equals two quarters.",
+          "example": "I add 2 tenths and 3 tenths. Now 5 of the 10 parts are full. What fraction is that?",
           "why": "Two tenths plus three tenths is five tenths, the same as one half."
         }
       ]
@@ -1172,7 +1172,7 @@
           ],
           "correct": 1,
           "hint": "Think of six tenths as a number of hundredths.",
-          "example": "I picture a pound as 100 pennies. £0.40 and £0.4 both mean 40p. The zero holds the hundredths place.",
+          "example": "I shade 6 tenths. Each tenth covers 10 hundredths. How many hundredths are shaded?",
           "why": "Six tenths is sixty hundredths, so 0.6 = 0.60."
         },
         {
@@ -1186,7 +1186,7 @@
           ],
           "correct": 2,
           "hint": "Write each distance in hundredths of a metre and compare.",
-          "example": "I picture a pound as 100 pennies. £0.40 and £0.4 both mean 40p. The zero holds the hundredths place.",
+          "example": "I write 0.8 m as 80 cm. The other distances are 75 cm and 8 cm. Which reaches furthest?",
           "why": "0.8 m is 80 cm. That beats 75 cm and 8 cm."
         },
         {
@@ -1200,7 +1200,7 @@
           ],
           "correct": 0,
           "hint": "Change £3 to pence, then halve twice.",
-          "example": "I picture a pound as 100 pennies. £0.40 and £0.4 both mean 40p. The zero holds the hundredths place.",
+          "example": "Each team gets 25p from each pound. Add 25p three times. Which amount in pounds matches?",
           "why": "300p shared four ways gives 75p. That is £0.75."
         }
       ]
@@ -1225,7 +1225,7 @@
           ],
           "correct": 1,
           "hint": "Each metre is 100 centimetres. Add the extra 30 cm last.",
-          "example": "I want a smaller unit, so I need more of it. One metre is 100 cm. A 3 m rope is 300 cm long.",
+          "example": "I swap 2 metres for 200 centimetres. Add the extra 30 centimetres.",
           "why": "200 cm + 30 cm = 230 cm."
         },
         {
@@ -1239,7 +1239,7 @@
           ],
           "correct": 0,
           "hint": "A kilometre holds a thousand metres.",
-          "example": "I want a smaller unit, so I need more of it. One metre is 100 cm. A 3 m rope is 300 cm long.",
+          "example": "I count 1,000 metres for the first kilometre and 2,000 for two. Add another 1,000 for the third.",
           "why": "Three groups of 1,000 metres give 3,000 metres."
         },
         {
@@ -1253,7 +1253,7 @@
           ],
           "correct": 2,
           "hint": "Swap the kilometre for metres before taking it away.",
-          "example": "I want a smaller unit, so I need more of it. One metre is 100 cm. A 3 m rope is 300 cm long.",
+          "example": "I replace 1 kilometre with 1,000 metres. Take those 1,000 metres from 1,650.",
           "why": "1,650 m − 1,000 m = 650 m."
         }
       ]
@@ -1278,7 +1278,7 @@
           ],
           "correct": 2,
           "hint": "Count the tiles inside by multiplying rows by tiles per row.",
-          "example": "I draw a rectangle 3 squares by 2. Inside it are 6 squares. Around the edge I count 3 + 2 + 3 + 2 = 10 steps.",
+          "example": "I count 3 tiles per row. Three rows make 9 tiles. Add the last row.",
           "why": "4 × 3 = 12 tiles cover the pad."
         },
         {
@@ -1292,7 +1292,7 @@
           ],
           "correct": 0,
           "hint": "Trace the perimeter. Include both short sides and both long sides.",
-          "example": "I draw a rectangle 3 squares by 2. Inside it are 6 squares. Around the edge I count 3 + 2 + 3 + 2 = 10 steps.",
+          "example": "I add 4 m and 3 m to get 7 m along two sides. The other two sides match. Double 7 m.",
           "why": "4 + 3 + 4 + 3 = 14 metres round the pad."
         },
         {
@@ -1306,7 +1306,7 @@
           ],
           "correct": 1,
           "hint": "Share the distance round the arena between its four equal sides.",
-          "example": "I draw a rectangle 3 squares by 2. Inside it are 6 squares. Around the edge I count 3 + 2 + 3 + 2 = 10 steps.",
+          "example": "Two sides of the square measure half of 28 metres. That is 14 metres. Halve again for one side.",
           "why": "28 ÷ 4 = 7. Four sides of 7 metres give a perimeter of 28 metres."
         }
       ]
@@ -1331,7 +1331,7 @@
           ],
           "correct": 1,
           "hint": "The first number tells you how far across to go.",
-          "example": "From the corner marked zero, I reach (2, 5) by going 2 right, then 5 up. I read across before going up.",
+          "example": "I start at zero and move 3 spaces right. That gives the first number. Count 4 spaces up for the second.",
           "why": "3 right gives the first number and 4 up gives the second."
         },
         {
@@ -1345,7 +1345,7 @@
           ],
           "correct": 0,
           "hint": "Moving right changes only the first number.",
-          "example": "From the corner marked zero, I reach (2, 5) by going 2 right, then 5 up. I read across before going up.",
+          "example": "I start at (2, 3). Moving right keeps the height at 3. Add 4 to the first number.",
           "why": "2 + 4 = 6. The height stays 3, so we reach (6, 3)."
         },
         {
@@ -1359,7 +1359,7 @@
           ],
           "correct": 2,
           "hint": "Compare the first numbers for left or right, then the second for up or down.",
-          "example": "From the corner marked zero, I reach (2, 5) by going 2 right, then 5 up. I read across before going up.",
+          "example": "I move from 5 to 3, two spaces left. Now compare 6 and 7 to find the vertical move.",
           "why": "5 drops to 3, so go 2 left. 6 rises to 7, so go 1 up."
         }
       ]
@@ -1384,7 +1384,7 @@
           ],
           "correct": 2,
           "hint": "For an afternoon hour after 12, take away 12.",
-          "example": "I read 14:25 as 2:25 pm because 14 − 12 = 2. The minutes stay the same.",
+          "example": "I subtract 12 from the hour 16 to get 4 in the afternoon. Keep the 30 minutes.",
           "why": "16 − 12 = 4. It is half past four in the afternoon."
         },
         {
@@ -1398,7 +1398,7 @@
           ],
           "correct": 1,
           "hint": "For 5 o’clock in the afternoon, add 12 to the hour.",
-          "example": "I read 14:25 as 2:25 pm because 14 − 12 = 2. The minutes stay the same.",
+          "example": "I add 12 to 5 to get hour 17. Keep the 45 minutes.",
           "why": "5 + 12 = 17. Keep the 45 minutes for 17:45."
         },
         {
@@ -1412,7 +1412,7 @@
           ],
           "correct": 0,
           "hint": "Count to 14:00 first. Then count a whole hour and the extra minutes.",
-          "example": "I read 14:25 as 2:25 pm because 14 − 12 = 2. The minutes stay the same.",
+          "example": "I count 15 minutes to 14:00, then 60 more to 15:00. Add the last 10 minutes.",
           "why": "15 minutes + 60 minutes + 10 minutes = 85 minutes."
         }
       ]

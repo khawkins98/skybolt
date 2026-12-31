@@ -24,9 +24,11 @@ void fragment(){
 	float d = distance(CAMERA_POSITION_WORLD, world_p);
 	float near = clamp(1.0 - d * 0.022, 0., 1.);
 	float speck = grain(floor(grid * 9.0));
+	float block = grain(floor(grid * 3.5));
 	float tile = grain(floor(grid * 1.4));
-	vec3 shade = mix(vec3(0.78, 0.81, 0.94), vec3(1.), top);
-	vec3 base = COLOR.rgb * shade * (0.945 + tile * 0.083 + near * (speck - 0.42) * 0.085);
+	float face_lift = (n.y > 0.75) ? 1.04 : ((n.x > 0.65) ? 0.96 : 0.91);
+	vec3 shade = mix(vec3(0.76, 0.80, 0.93), vec3(1.0), top) * face_lift;
+	vec3 base = COLOR.rgb * shade * (0.935 + tile * 0.068 + (block - 0.5) * 0.045 + near * (speck - 0.42) * 0.085);
 	ALBEDO = base;
-	ROUGHNESS = 0.96;
+	ROUGHNESS = 0.94;
 }

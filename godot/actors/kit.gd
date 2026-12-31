@@ -509,6 +509,9 @@ static func item_mesh(kind: String) -> ArrayMesh:
 			g.box(Vector3(0, -0.12, 0), Vector3(.48, .26, .38), Color("3f314f"), .03, .20, .18)
 			g.box(Vector3(0, 0.10, 0), Vector3(.98, .26, .48), Color("ff6b2b"), .04, .16, .58)
 			g.box(Vector3(0, 0.48, 0), Vector3(.28, .28, .28), GOLD, .04, .14, .82, Vector3(PI * .25, PI * .25, 0))
+		"quiver":
+			_add_quiver(g, Vector3(0.0, -0.10, 0.0), 1.15)
+			g.disc(Vector3(0.0, -0.04, 0.0), 0.56, 0.055, Color("42ffd6"), Vector3(PI * 0.5 + 0.35, 0.0, 0.28), 0.18, 0.68, 18)
 		_:
 			g.box(Vector3.ZERO, Vector3(.62, .62, .62), Color("79ff9e"), .10, .25, .38, Vector3(PI * .25, PI * .25, 0))
 			g.disc(Vector3.ZERO, .58, .09, GOLD, Vector3(PI * .5, 0, 0), .24, .35, 16)
@@ -537,7 +540,44 @@ static func held_tool_mesh(kind: String, tier: int) -> ArrayMesh:
 		g.box(Vector3(0, 0.90, -0.28), Vector3(.20, .20, .68), blade, .03, .16, .20, fwd)
 		g.box(Vector3(0, 0.86, -0.66), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(-0.62, 0, 0))
 		g.box(Vector3(0, 0.88, 0.08), Vector3(.16, .16, .28), edge, .02, .12, .72, Vector3(0.22, 0, 0))
+	elif kind == "bow":
+		# Grip at origin, belly towards -Z and the string on the archer's side.
+		g.box(Vector3.ZERO, Vector3(.13, .32, .15), NAVY, .02, .40)
+		g.box(Vector3(0, 0, 0.34), Vector3(.025, 1.56, .025), ICE, .004, .30, .55)
+		for s: float in [-1.0, 1.0]:
+			g.box(Vector3(0, 0.17 * s, 0), Vector3(.17, .07, .19), guard, .02, .22, .40)
+			g.box(Vector3(0, 0.36 * s, 0.05), Vector3(.12, .42, .12), Color("9a5f34"), .03, .46, 0, Vector3(0.28 * s, 0, 0))
+			g.box(Vector3(0, 0.63 * s, 0.18), Vector3(.10, .34, .10), Color("b9783f"), .03, .46, 0, Vector3(0.56 * s, 0, 0))
+			g.box(Vector3(0, 0.79 * s, 0.31), Vector3(.13, .14, .13), edge, .02, .12, .72, Vector3(0.75 * s, 0, 0))
 	return g.bake()
+
+
+## One arrow in flight, pointing along -Z. Chunky enough to follow from the
+## raised camera.
+static func arrow_mesh() -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	_add_arrow(g, Vector3.ZERO, Vector3.ZERO, 1.0)
+	return g.bake()
+
+
+static func _add_arrow(g: ShapeBuilder, centre: Vector3, turn: Vector3, s: float) -> void:
+	var basis := Basis.from_euler(turn)
+	g.box(centre, Vector3(.08, .08, 1.16) * s, Color("d9a35c"), .015, .48, .12, turn)
+	g.box(centre + basis * Vector3(0, 0, -.64) * s, Vector3(.20, .20, .24) * s, CYAN, .02, .12, .80, turn)
+	g.box(centre + basis * Vector3(0, 0, -.80) * s, Vector3(.11, .11, .14) * s, ICE, .02, .10, .85, turn)
+	g.box(centre + basis * Vector3(0, 0, .46) * s, Vector3(.30, .035, .30) * s, RED, .01, .42, .25, turn)
+	g.box(centre + basis * Vector3(0, 0, .46) * s, Vector3(.035, .30, .30) * s, ICE, .01, .42, .25, turn)
+
+
+static func _add_quiver(g: ShapeBuilder, centre: Vector3, s: float) -> void:
+	var up := Vector3(PI * 0.5, 0.0, 0.0)
+	for i in 4:
+		var at := Vector3([-.10, .11, -.04, .06][i], .40 + .05 * (i % 2), [-.06, .02, .11, -.11][i])
+		_add_arrow(g, centre + at * s, Vector3(-PI * 0.5 + .07 * (i - 1.5), 0.0, .06 * (i % 3 - 1)), .62 * s)
+	g.disc(centre, 0.25 * s, 0.78 * s, Color("7a4a2a"), up, 0.10, 0.0, 12)
+	g.disc(centre + Vector3(0, 0.34, 0) * s, 0.29 * s, 0.10 * s, GOLD, up, 0.18, 0.30, 12)
+	g.disc(centre + Vector3(0, -0.36, 0) * s, 0.27 * s, 0.10 * s, GOLD, up, 0.18, 0.20, 12)
+	g.box(centre + Vector3(0, 0.02, -0.25) * s, Vector3(.20, .20, .06) * s, CYAN, .02, .14, .70, Vector3(0, 0, PI * .25))
 
 
 static func armor_overlay_mesh(tier: int) -> ArrayMesh:
@@ -1074,4 +1114,160 @@ static func dragon_wing_mesh(side: int) -> ArrayMesh:
 	g.box(Vector3(s * 4.4, -0.05, 2.0), Vector3(8.6, 0.24, 3.8), obsidian, 0.05, 0.42, 0.18)
 	g.box(Vector3(s * 7.8, -0.02, 1.7), Vector3(3.2, 0.28, 2.9), Color("7b2cd1"), 0.05, 0.30, 0.45)
 	g.box(Vector3(s * 4.4, 0.02, 3.95), Vector3(8.2, 0.30, 0.46), neon, 0.04, 0.2, 0.85)
+	return g.bake()
+
+
+static func npc_mesh(kind: String) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	var face_skin := Color("f2c6a0")
+	var eye_col := Color("57faff")
+	match kind:
+		"blacksmith":
+			var iron := Color("2b344a")
+			var leather := Color("4a2c1c")
+			var apron_lt := Color("69402a")
+			var ember := Color("ff8822")
+			# Iron-toed boots and sturdy charcoal legs.
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.20, 0.13, -0.04), Vector3(0.30, 0.26, 0.42), iron, 0.04, 0.28)
+				g.box(Vector3(s * 0.20, 0.38, 0.0), Vector3(0.26, 0.28, 0.30), Color("3c3430"), 0.04, 0.48)
+			# Stout torso, dark leather apron, brass buckle and pocket.
+			g.box(Vector3(0.0, 0.86, 0.0), Vector3(0.82, 0.68, 0.54), Color("3e3740"), 0.06, 0.42)
+			g.box(Vector3(0.0, 0.78, -0.28), Vector3(0.62, 0.72, 0.08), leather, 0.03, 0.55)
+			g.box(Vector3(0.0, 0.56, -0.33), Vector3(0.30, 0.18, 0.04), apron_lt, 0.02, 0.55)
+			g.box(Vector3(0.0, 0.90, -0.31), Vector3(0.66, 0.09, 0.06), GOLD, 0.02, 0.22, 0.22)
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.22, 1.08, -0.27), Vector3(0.11, 0.28, 0.07), leather, 0.02, 0.52)
+			# Warm forge gloves and shoulder hammer.
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.54, 0.92, -0.02), Vector3(0.26, 0.46, 0.28), Color("594741"), 0.04, 0.46)
+				g.box(Vector3(s * 0.54, 0.64, -0.06), Vector3(0.30, 0.24, 0.30), leather, 0.04, 0.48)
+				g.box(Vector3(s * 0.54, 0.74, -0.06), Vector3(0.32, 0.08, 0.32), ember, 0.02, 0.18, 0.68)
+			g.box(Vector3(0.56, 1.24, -0.02), Vector3(0.10, 0.95, 0.10), Color("7a4d2c"), 0.02, 0.50, 0.0, Vector3(-0.35, 0.0, -0.18))
+			g.box(Vector3(0.64, 1.66, -0.18), Vector3(0.28, 0.30, 0.52), Color("58647d"), 0.04, 0.22, 0.12, Vector3(-0.35, 0.0, -0.18))
+			g.box(Vector3(0.64, 1.66, -0.44), Vector3(0.20, 0.22, 0.06), ember, 0.02, 0.16, 0.72, Vector3(-0.35, 0.0, -0.18))
+			# Head, stout beard, friendly eyes and brass forehead goggles.
+			g.box(Vector3(0.0, 1.48, 0.0), Vector3(0.76, 0.62, 0.66), face_skin, 0.07, 0.48)
+			g.box(Vector3(0.0, 1.24, -0.28), Vector3(0.64, 0.28, 0.24), Color("5e3622"), 0.05, 0.58)
+			g.box(Vector3(0.0, 1.38, -0.34), Vector3(0.14, 0.12, 0.10), face_skin.darkened(0.06), 0.03, 0.48)
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.19, 1.50, -0.34), Vector3(0.12, 0.12, 0.04), NAVY, 0.02, 0.25)
+				g.box(Vector3(s * 0.19, 1.51, -0.36), Vector3(0.07, 0.07, 0.03), eye_col, 0.01, 0.15, 0.75)
+			g.box(Vector3(0.0, 1.72, 0.0), Vector3(0.82, 0.12, 0.70), leather, 0.03, 0.50)
+			for s in [-1.0, 1.0]:
+				g.disc(Vector3(s * 0.20, 1.73, -0.35), 0.14, 0.09, GOLD, Vector3.ZERO, 0.18, 0.28, 14)
+				g.disc(Vector3(s * 0.20, 1.73, -0.40), 0.09, 0.04, CYAN, Vector3.ZERO, 0.12, 0.78, 14)
+		"trader":
+			var robe := Color("5c2499")
+			var robe_dk := Color("3b1663")
+			var cloak := Color("7831c7")
+			# Layered violet and gold merchant robe.
+			g.box(Vector3(0.0, 0.22, 0.0), Vector3(0.82, 0.44, 0.62), robe_dk, 0.05, 0.48)
+			g.box(Vector3(0.0, 0.06, 0.0), Vector3(0.86, 0.10, 0.66), GOLD, 0.02, 0.20, 0.34)
+			g.box(Vector3(0.0, 0.76, 0.0), Vector3(0.72, 0.74, 0.52), robe, 0.06, 0.44)
+			g.box(Vector3(0.0, 0.76, -0.27), Vector3(0.20, 0.72, 0.06), GOLD, 0.02, 0.20, 0.38)
+			g.box(Vector3(0.0, 0.56, 0.0), Vector3(0.76, 0.10, 0.56), GOLD, 0.02, 0.22, 0.28)
+			g.box(Vector3(0.0, 1.12, 0.10), Vector3(0.88, 0.22, 0.58), cloak, 0.05, 0.48)
+			# Sleeves and a full quiver held forward in the right hand.
+			for s in [-1.0, 1.0]:
+				var arm_rot := Vector3(-0.55 if s == 1.0 else -0.15, 0.0, s * 0.14)
+				g.box(Vector3(s * 0.50, 0.86, -0.10 if s == 1.0 else 0.0), Vector3(0.26, 0.52, 0.28), cloak, 0.05, 0.46, 0.0, arm_rot)
+				g.box(Vector3(s * 0.52, 0.68, -0.26 if s == 1.0 else -0.04), Vector3(0.20, 0.16, 0.20), face_skin, 0.04, 0.48)
+			_add_quiver(g, Vector3(0.56, 0.92, -0.46), 0.80)
+			# Head, friendly eyes and wide merchant hat.
+			g.box(Vector3(0.0, 1.48, 0.0), Vector3(0.70, 0.62, 0.62), face_skin, 0.07, 0.48)
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.17, 1.50, -0.32), Vector3(0.11, 0.12, 0.04), NAVY, 0.02, 0.25)
+				g.box(Vector3(s * 0.17, 1.51, -0.34), Vector3(0.07, 0.07, 0.03), Color("d866ff"), 0.01, 0.14, 0.78)
+			g.disc(Vector3(0.0, 1.76, 0.0), 0.66, 0.09, robe_dk, Vector3(PI * 0.5, 0.0, 0.0), 0.46, 0.0, 20)
+			g.disc(Vector3(0.0, 1.84, 0.0), 0.40, 0.12, GOLD, Vector3(PI * 0.5, 0.0, 0.0), 0.20, 0.34, 18)
+			g.disc(Vector3(0.0, 2.04, 0.04), 0.34, 0.34, robe, Vector3(PI * 0.5 - 0.14, 0.0, 0.0), 0.44, 0.0, 16)
+			g.box(Vector3(0.0, 1.88, -0.40), Vector3(0.18, 0.16, 0.06), Color("42ffd6"), 0.02, 0.16, 0.80)
+		_:
+			# Scout (default/fallback): emerald ranger with feathered hood, gold scarf & map scroll.
+			var emerald := Color("158f55")
+			var emerald_lt := Color("1cb86b")
+			var hood := Color("0f7545")
+			var leather := Color("6e4326")
+			var parchment := Color("f7e6be")
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.18, 0.16, -0.04), Vector3(0.24, 0.32, 0.38), leather, 0.04, 0.52)
+				g.box(Vector3(s * 0.18, 0.42, 0.0), Vector3(0.22, 0.28, 0.26), Color("36423d"), 0.04, 0.52)
+			g.box(Vector3(0.0, 0.84, 0.0), Vector3(0.68, 0.66, 0.46), emerald, 0.06, 0.46)
+			g.box(Vector3(0.0, 0.64, 0.0), Vector3(0.72, 0.10, 0.50), leather, 0.02, 0.52)
+			g.box(Vector3(0.0, 0.64, -0.26), Vector3(0.16, 0.12, 0.05), GOLD, 0.02, 0.22, 0.30)
+			# Bright gold scarf and trailing tail.
+			g.box(Vector3(0.0, 1.14, 0.0), Vector3(0.78, 0.16, 0.58), GOLD, 0.05, 0.38, 0.20)
+			g.box(Vector3(-0.18, 0.90, 0.30), Vector3(0.20, 0.44, 0.08), LEMON, 0.03, 0.38, 0.26, Vector3(0.22, 0.0, 0.12))
+			# Arms and rolled parchment treasure map scroll in right hand.
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.46, 0.86, -0.06 if s == 1.0 else 0.0), Vector3(0.22, 0.50, 0.24), emerald_lt, 0.04, 0.46)
+				g.box(Vector3(s * 0.46, 0.60, -0.10 if s == 1.0 else 0.0), Vector3(0.18, 0.16, 0.18), face_skin, 0.04, 0.48)
+			g.disc(Vector3(0.50, 0.72, -0.28), 0.10, 0.58, parchment, Vector3(0.0, PI * 0.5, 0.0), 0.52, 0.10, 12)
+			for es in [-1.0, 1.0]:
+				g.disc(Vector3(0.50 + es * 0.30, 0.72, -0.28), 0.06, 0.07, leather, Vector3(0.0, PI * 0.5, 0.0), 0.50, 0.0, 10)
+			g.box(Vector3(0.50, 0.72, -0.39), Vector3(0.12, 0.12, 0.05), CYAN, 0.02, 0.16, 0.80, Vector3(0.0, 0.0, PI * 0.25))
+			# Head, friendly eyes and feathered ranger hood/hat.
+			g.box(Vector3(0.0, 1.48, 0.0), Vector3(0.68, 0.60, 0.60), face_skin, 0.07, 0.48)
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * 0.16, 1.50, -0.31), Vector3(0.11, 0.12, 0.04), NAVY, 0.02, 0.25)
+				g.box(Vector3(s * 0.16, 1.51, -0.33), Vector3(0.07, 0.07, 0.03), eye_col, 0.01, 0.15, 0.78)
+			g.box(Vector3(0.0, 1.76, 0.04), Vector3(0.78, 0.22, 0.70), hood, 0.06, 0.48)
+			g.box(Vector3(0.0, 1.66, -0.34), Vector3(0.70, 0.10, 0.22), emerald_lt, 0.03, 0.48)
+			g.box(Vector3(0.0, 1.88, 0.18), Vector3(0.52, 0.18, 0.50), emerald, 0.05, 0.48)
+			g.box(Vector3(0.38, 1.98, 0.02), Vector3(0.12, 0.48, 0.18), GOLD, 0.03, 0.26, 0.42, Vector3(-0.32, 0.0, -0.35))
+			g.box(Vector3(0.46, 2.16, 0.12), Vector3(0.10, 0.26, 0.14), RED, 0.02, 0.30, 0.28, Vector3(-0.46, 0.0, -0.45))
+	return g.bake()
+
+
+static func chest_mesh(opened: bool) -> ArrayMesh:
+	var g := ShapeBuilder.new()
+	var oak := Color("8f562b")
+	var oak_lt := Color("b3713c")
+	var iron := Color("2b344a")
+	var inside := Color("2e1a0f")
+	# Base chest body (y = 0.0..0.60, front clasp faces -Z).
+	g.box(Vector3(0.0, 0.30, 0.0), Vector3(1.32, 0.60, 0.94), oak, 0.04, 0.52)
+	g.box(Vector3(0.0, 0.30, 0.0), Vector3(1.24, 0.44, 0.97), oak_lt, 0.03, 0.50)
+	for sx in [-1.0, 1.0]:
+		g.box(Vector3(sx * 0.62, 0.30, 0.0), Vector3(0.12, 0.62, 0.98), iron, 0.02, 0.28)
+		g.box(Vector3(sx * 0.34, 0.30, 0.0), Vector3(0.10, 0.62, 1.00), GOLD, 0.02, 0.22, 0.24)
+	g.box(Vector3(0.0, 0.07, 0.0), Vector3(1.36, 0.12, 0.98), iron, 0.02, 0.28)
+	g.box(Vector3(0.0, 0.54, 0.0), Vector3(1.36, 0.10, 0.98), GOLD, 0.02, 0.22, 0.26)
+	# Front keyhole lockplate.
+	g.box(Vector3(0.0, 0.56, -0.50), Vector3(0.26, 0.28, 0.08), GOLD, 0.02, 0.18, 0.48)
+	g.box(Vector3(0.0, 0.54, -0.55), Vector3(0.08, 0.12, 0.03), iron, 0.01, 0.30)
+	# Lid geometry built in hinge-local coords around back hinge (0, 0.60, 0.44).
+	var hinge := Vector3(0.0, 0.60, 0.44)
+	var lid_rot := Vector3(1.65, 0.0, 0.0) if opened else Vector3.ZERO
+	var lid_basis := Basis.from_euler(lid_rot)
+	var lid_pieces := [
+		[Vector3(0.0, 0.16, -0.44), Vector3(1.34, 0.32, 0.96), oak, 0.05, 0.50, 0.0],
+		[Vector3(0.0, 0.31, -0.44), Vector3(1.18, 0.12, 0.80), oak_lt, 0.04, 0.48, 0.0],
+		[Vector3(-0.62, 0.17, -0.44), Vector3(0.12, 0.34, 1.00), iron, 0.02, 0.28, 0.0],
+		[Vector3(0.62, 0.17, -0.44), Vector3(0.12, 0.34, 1.00), iron, 0.02, 0.28, 0.0],
+		[Vector3(-0.34, 0.18, -0.44), Vector3(0.10, 0.36, 1.02), GOLD, 0.02, 0.22, 0.26],
+		[Vector3(0.34, 0.18, -0.44), Vector3(0.10, 0.36, 1.02), GOLD, 0.02, 0.22, 0.26],
+		[Vector3(0.0, 0.07, -0.94), Vector3(0.24, 0.18, 0.07), GOLD, 0.02, 0.18, 0.50],
+	]
+	for p in lid_pieces:
+		g.box(hinge + lid_basis * p[0], p[1], p[2], p[3], p[4], p[5], lid_rot)
+	if opened:
+		# Recessed interior overflowing with golden coins and glowing gemstones.
+		g.box(Vector3(0.0, 0.59, 0.0), Vector3(1.12, 0.06, 0.74), inside, 0.01, 0.75)
+		var coin_spots := [
+			Vector3(-0.34, 0.66, -0.10), Vector3(-0.12, 0.70, 0.05), Vector3(0.14, 0.68, -0.12),
+			Vector3(0.34, 0.65, 0.08), Vector3(0.0, 0.73, -0.02), Vector3(-0.22, 0.64, -0.24),
+			Vector3(0.22, 0.64, 0.20),
+		]
+		for ci in coin_spots.size():
+			g.disc(coin_spots[ci], 0.16, 0.07, GOLD if ci % 2 == 0 else LEMON, Vector3(PI * 0.5 + 0.18 * (ci % 3 - 1), 0.2 * ci, 0.0), 0.18, 0.55, 12)
+		var gems := [
+			[Vector3(-0.28, 0.74, 0.14), CYAN],
+			[Vector3(0.24, 0.76, -0.06), Color("d84cff")],
+			[Vector3(0.02, 0.79, 0.12), RED],
+			[Vector3(-0.08, 0.75, -0.20), Color("2ee88a")],
+		]
+		for gm in gems:
+			g.box(gm[0], Vector3(0.20, 0.20, 0.20), gm[1], 0.03, 0.12, 0.85, Vector3(PI * 0.25, PI * 0.25, 0.2))
 	return g.bake()

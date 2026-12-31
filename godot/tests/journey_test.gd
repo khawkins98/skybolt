@@ -2,6 +2,8 @@ extends SceneTree
 
 ## Exercise the same handlers as the live menu, with a scratch profile.
 const Journal = preload("res://journal.gd")
+const Match = preload("res://match.gd")
+const Mode = preload("res://mode.gd")
 var errors := 0
 var checks := 0
 var app
@@ -22,6 +24,21 @@ func key(code: Key, down := true):
 	ev.pressed = down
 	app._input(ev)
 
+func _double_click(id: String) -> InputEventMouseButton:
+	await process_frame
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets[id].get_center() + app.ui.margin
+	for second in [false, true]:
+		click.pressed = true
+		click.double_click = second
+		app._input(click)
+		click.pressed = false
+		app._input(click)
+		await process_frame
+	return click
+
 func exercise():
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
@@ -30,15 +47,40 @@ func exercise():
 	app.action("muted")
 	await process_frame
 	await process_frame
+	var lobby_track = app.track
+	app.action("play_missing")
+	check(app.state == "lobby" and app.track == lobby_track and app.sim == null, "Unknown scenarios leave the current selection alone")
 	key(KEY_DOWN)
-	check(app.ui.selected=="play_run","One Down from Capture the Flag reaches Zombie Run")
+	check(app.ui.selected=="play_adventure","Down from Capture the Flag reaches Adventure")
+	key(KEY_RIGHT)
+	check(app.ui.selected=="store","Right from Adventure reaches Outfit Store")
+	key(KEY_UP)
+	check(app.ui.selected=="play_run","Up from Outfit Store reaches Zombie Run")
+	key(KEY_LEFT)
+	check(app.ui.selected=="play_flag","Left from Zombie Run reaches Capture the Flag")
+	key(KEY_RIGHT)
+	check(app.ui.selected=="play_run","Right from Capture the Flag reaches Zombie Run")
 	key(KEY_DOWN)
-	check(app.ui.selected=="store","Second Down reaches Outfit Store")
+	check(app.ui.selected=="store","Down from Zombie Run reaches Outfit Store")
+	key(KEY_LEFT)
+	check(app.ui.selected=="play_adventure","Left from Outfit Store reaches Adventure")
+	key(KEY_DOWN)
+	check(app.ui.selected=="controls","Down from Adventure reaches the footer")
 	key(KEY_UP)
-	check(app.ui.selected=="play_run","Up returns to Zombie Run")
+	check(app.ui.selected=="play_adventure","Up from Controls returns to Adventure")
 	key(KEY_UP)
-	check(app.ui.selected=="play_flag","Up returns to Capture the Flag")
+	check(app.ui.selected=="play_flag","Up from Adventure returns to Capture the Flag")
+	key(KEY_TAB)
+	check(app.ui.selected=="play_run","Tab preserves clockwise card order")
+	app.ui.keyboard(KEY_TAB, true)
+	check(app.ui.selected=="play_flag","Shift Tab restores the preceding card")
 	app.action("worlds")
+	app.action("directions_1")
+	check(app.map_hint_zone == 1 and app.state == "worlds", "Selecting a preview district gives directions")
+	app.action("expedition")
+	app.action("warp0")
+	check(app.map_hint_zone == -1 and app.state == "worlds", "Free roam clears the hint and cannot teleport from a preview")
+	app.action("expedition")
 	for digit in [KEY_1,KEY_2,KEY_4,KEY_8,KEY_ENTER]:
 		key(digit)
 	check(app.track.variant == 1248 and app.prefs.route == 1248,"World number")
@@ -54,6 +96,13 @@ func exercise():
 		app._process(0.1)
 	check(app.sim.player.pos.z < app.track.respawn_z - 15.0,"Physical W advances the player")
 	check(app.map_view != null and app.map_camera != null,"Overview 3D camera active in CTF")
+	_check_inset(app.map_view, 15)
+	key(KEY_F3)
+	check(app.show_fps and app.state == "play", "Frame counter never pauses play")
+	key(KEY_F3, false)
+	key(KEY_F3)
+	key(KEY_F3, false)
+	check(not app.show_fps, "Frame counter hides on the second press")
 	key(KEY_F)
 	app._process(0.02)
 	check(app.sim.bolts.size() >= 1,"F fires a Bolt Blaster shot in CTF")
@@ -90,14 +139,11 @@ func exercise():
 	check(j.task.show=="Hint","Repeated hint stays visible")
 	app.action("Example")
 	check(j.task.show=="Example","Worked example")
-	app.action("Listen")
-	check(app.state=="read" and app.reading_parts.size()==4,"Muted reading has a question, example and two remaining choices")
-	key(KEY_RIGHT)
-	check(app.reading_parts[app.reading_index].text==j.question.example,"Reading keeps the example available")
-	for card in app.reading_parts:
-		check(card.label != "Choice %d" % (wrong+1),"Retired answers excluded from reading")
+	check(j.clue()==j.question.example and app.audio.reading=="","A muted example is shown without speech")
+	check(not j.can_read_answer(wrong) and j.can_read_answer(slot),"Retired answers excluded from reading")
+	app.action("topics")
 	key(KEY_ESCAPE)
-	check(app.state=="question" and j.task.show=="Example" and j.task.missed==[wrong],"Reading returns to the same attempt")
+	check(app.state=="question" and j.task.show=="Example" and j.task.missed==[wrong],"The topic list returns to the same attempt")
 	key(KEY_1+wrong)
 	check(j.task.missed.size()==1,"Repeated miss ignored")
 	key(KEY_ESCAPE)
@@ -107,6 +153,10 @@ func exercise():
 	key(KEY_1+slot)
 	check(app.state=="success" and app.prefs.coins==bank+5,"Banked immediately")
 	check(j.data.history.back().support=="Retry","Support recorded")
+	app.action("topics")
+	check(app.state == "topics" and app.topics_from_classroom, "Topics on a reward opens the same subject")
+	key(KEY_ESCAPE)
+	check(app.state == "classroom" and app.prefs.coins == bank + 5, "A completed attempt cannot be answered twice")
 	app._process(80.0)
 	check(app.sim.elapsed==stamp and app.sim.runners[1].pos==friend and app.sim.player.pos==start,"Classroom freezes team and clock")
 	check(app.sim.boosts.speed==45,"Full reward while reading")
@@ -157,12 +207,16 @@ func exercise():
 	await process_frame
 	app.ui.click(Vector2(1146,126)+app.ui.margin)
 	check(app.state=="pause","Classroom X retains its own click target")
+	# The shield must not restart a hit or discharge the original stun.
+	app.sim.player.stun = 0.7
+	app.notify("Zapped by Blaze!")
 	key(KEY_E)
 	app.action("shield")
 	app.action("answer"+str(j.task.order.find(int(j.question.correct))))
 	if j.is_tiles():
 		app.action("check_word")
 	check(app.state=="success","Answering from pause succeeds")
+	check(app.announce_left == 0.0 and is_equal_approx(app.sim.player.stun, 0.7), "Shield replaces the stale hit warning without changing stun time")
 	key(KEY_ESCAPE)
 	app._process(30)
 	check(app.state=="pause" and app.sim.elapsed==frozen and app.sim.boosts.shield==35,"Rewards and runners wait for Resume")
@@ -172,33 +226,40 @@ func exercise():
 	var reload = Journal.new()
 	check(reload.data.coins==bank+5 and reload.data.year==4 and reload.data.route==1248,"Local profile reload")
 	check(is_equal_approx(reload.data.boosts.speed,time_left),"Boost persists")
-	app.action("run")
+	app.preview("run")
 	app.action("expedition")
 	await app.launch()
 	check(app.sim.runners.size()==1 and not app.rear_view,"Solo run without pack")
+	_check_book()
 	app.sim.teleport(0,-220)
 	app._process(0.1)
 	check(app.active_zone==1 and app.travel_seen.size()==2,"Discovery persisted")
 	key(KEY_M)
+	app.action("directions_8")
+	check(app.state == "map" and app.map_hint_zone == 8 and app.active_zone == 1, "Get directions without travelling")
 	app.action("warp8")
 	check(app.state=="map" and app.active_zone==1,"Cannot warp to unknown districts")
 	app.action("warp0")
-	check(app.state=="play" and app.active_zone==0 and app.sim.player.pos==app.sim.player.spawn,"Warp back to start")
+	check(app.state=="play" and app.active_zone==0 and app.sim.player.pos==app.sim.player.spawn and app.map_hint_zone == -1,"Warp back to start and clear directions")
 	app.sim.coins = 6
 	key(KEY_ESCAPE)
 	app.action("collect")
 	app.finish()
 	check(app.state=="finish" and app.prefs.coins==bank+11,"End banks run coins once")
+	await _play_again()
+	check(app.exploring and app.sim.explore and app.sim.runners.size() == 1 and app.sim.coins == 0, "Free roam replay starts a fresh solo trip")
 	app.action("home")
 	app.action("expedition")
 	await app.launch()
 	check(app.rear_view!=null and app.sim.runners[4].zombie,"Chase and pack monitor enabled")
+	_check_inset(app.rear_view, 30)
 	key(KEY_W)
 	app._process(0.1)
 	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	check(app.state=="pause","Focus loss pauses")
 	app.action("home")
 	check(j.bank.size()==198,"Complete bank loaded")
+	await _check_browse()
 	var ids = {}
 	for year in [3,4]:
 		j.data.year = year
@@ -214,7 +275,11 @@ func exercise():
 					j.help("Example")
 					j.help("Hint")
 					check(j.task.support=="Example","Record strongest support")
-					check(j.narration().contains(j.question.hint.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")),"Narrated hint")
+					for words in [j.question.hint, j.question.example] + j.question.choices:
+						var said: String = j.speech(words)
+						check(not said.strip_edges().is_empty(),"%s has something to say" % j.question.id)
+						for symbol in "/×÷−+=→_":
+							check(not said.contains(symbol),"%s spells out %s" % [j.question.id, symbol])
 					check(j.answer(j.task.order.find(int(j.question.correct))),"Correct shuffled answer")
 					j.begin(subject)
 	check(ids.size()==198,"All puzzle IDs reachable")
@@ -234,13 +299,13 @@ func exercise():
 	app.back()
 	# Outfit Store: live 3D try-on preview, Reset, individual purchase, and Full Set bundle purchase.
 	var pre_store_tokens: int = app.prefs.tokens
-	app.prefs.coins = maxi(app.prefs.coins, 120)
+	app.prefs.coins = maxi(app.prefs.coins, 220)
 	app.action("store")
 	check(app.state == "store","Store button opens Outfit Store")
 	check(app.store_preview != null and app.store_preview.rig != null,"Store creates live 3D preview rig")
 	var coins_before_trade: int = app.prefs.coins
-	app.action("trade_token")
-	check(app.prefs.coins == coins_before_trade - 100 and app.prefs.tokens == pre_store_tokens + 1,"Trading 100 coins grants +1 token")
+	await _double_click("trade_token")
+	check(app.prefs.coins == coins_before_trade - 100 and app.prefs.tokens == pre_store_tokens + 1,"A double-click buys one token for 100 coins")
 	app.prefs.tokens = 12
 	var tokens_start: int = app.prefs.tokens
 	app.action("member0")
@@ -277,6 +342,9 @@ func exercise():
 	check(app.sim != null and app.sim.boss_rush and app.mode == "run","Boss Battle launches near Deep Warden")
 	check(app.sim.player.armor_tier == 3 and app.sim.player.armor_plates == 3,"Boss Battle starts in Diamond Armor")
 	app.started = true
+	check(app.sim.player.pos.z > -2965.0,"Boss Battle leaves room to see Deep Warden first")
+	app.event("stage_shift", "Ender Dragon is chasing you!", app.sim.player)
+	check(app.announcement.contains("Deep Warden") and not app.announcement.contains("Dragon"), "Boss Battle introduces only the current boss")
 	app.sim.teleport(0, -2992.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("boss", "") == "warden","Deep Warden triggers encounter UI")
@@ -284,9 +352,24 @@ func exercise():
 	var w_slot: int = j.task.order.find(int(j.question.correct))
 	var w_wrong: int = (w_slot + 1) % 3
 	app.action("answer" + str(w_wrong))
-	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash > 0.0,"Boss wrong answer jails teammate, flashes red and shows hint")
+	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash == 0.0,"Boss miss offers a hint without a damage flash")
+	var waiting: String = app.sim.jailed_names()[0]
+	var retry_id: String = j.question.id
+	var speed_before: float = app.sim.boosts.speed
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	check(app.state == "pause" and app.ui.targets.has("year3") and app.ui.targets.has("year4") and not app.ui.targets.has("classroom"), "A paused challenge offers year choices without a second reward path")
+	key(KEY_E)
+	check(app.state == "encounter" and app.sim.jailed_names() == [waiting], "E returns to the paused Warden with the rescue pending")
+	app.action("enc_speed")
+	check(j.question.id == retry_id and j.task.missed == [w_wrong] and app.quiz_context.kind == "boss", "The same puzzle keeps its miss and boss goal")
+	app.action("answer" + str((w_slot + 2) % 3))
+	check(app.sim.jailed_names() == [waiting] and j.task.show == "Example" and app.danger_flash == 0.0, "Second miss offers an example with no extra penalty")
 	app.action("answer" + str(w_slot))
 	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
+	check(app.sim.boosts.speed == speed_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
 	for hit_num in 2:
 		app.action("enc_shield")
 		var c_slot: int = j.task.order.find(int(j.question.correct))
@@ -295,31 +378,66 @@ func exercise():
 			app.action("check_word")
 	check(app.state == "play" and app.sim.defeated_bosses.has("warden"),"Defeating Warden resumes play toward Dragon")
 	check(app.prefs.coins >= pre_boss_coins + 40,"Boss defeat banks puzzle and Warden bonus coins")
+	check(app.sim.player.pos.z > -3560.0 and app.announcement.contains("Deep Warden defeated"),"The Warden win is announced on the way to the Dragon")
+	app._process(0.05)
+	app.event("pad", "Pip found a Sky Key! +5 coins!", app.sim.runners[1])
+	check(app.announcement.contains("Deep Warden defeated"),"Routine news waits until the Warden win has been read")
+	for frame in 40:
+		app._process(0.05)
+	app.event("pad", "Pip found a Sky Key! +5 coins!", app.sim.runners[1])
+	check(app.state != "play" or app.announcement.contains("Sky Key"),"Routine news returns afterwards")
+	app.sim.teleport(0, -3590.0)
+	app._process(0.05)
+	check(app.state == "encounter" and app.encounter_banner.contains("Deep Warden is beaten"),"The Dragon screen confirms the Warden win")
+	var race_records: Dictionary = app.prefs.records.duplicate()
+	var dragon_coins: int = app.prefs.coins
+	for hit_num in 4:
+		app.action("enc_speed")
+		app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	check(app.state == "finish" and app.sim.defeated_bosses.has("dragon"), "Four correct answers defeat the Dragon and end Boss Battle")
+	check(app.sim.race.finish_place == 0 and app.prefs.coins == dragon_coins + 4 * 5 + 40 + app.reward, "Boss Battle awards four puzzles and the 40-coin Dragon bonus without a race prize")
+	check(app.prefs.records == race_records and not app.record,"Boss Battle never sets a race record")
+	await _play_again()
+	check(app.sim.boss_rush and not app.exploring and app.sim.defeated_bosses.is_empty(), "Boss replay resets the fight without starting a full race")
+	check(app.sim.checkpoint == 14 and app.sim.player.armor_tier == 3 and app.sim.player.pos.z == -2954.0, "Boss replay restores the original starting kit and position")
 	# Zombie Run barrier gate pauses play into encounter and unlocks after 1 puzzle.
 	app.action("home")
-	app.action("run")
+	app.preview("run")
 	await app.launch()
+	check(not app.sim.boss_rush and app.sim.checkpoint == 0, "Ordinary Zombie Run after a boss replay starts at the beginning")
 	app.started = true
 	app.sim.teleport(0, -798.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4,"Gate 4 barrier opens encounter")
+	key(KEY_ESCAPE)
+	app.action("resume")
+	check(app.state == "encounter" and app.sim.active_encounter.get("gate", -1) == 4, "Resume keeps the barrier challenge")
 	app.action("enc_jump")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	check(app.state == "play" and app.sim.unlocked_gates.has(4),"Solving barrier unlocks Gate 4 and resumes play")
-	# Regular Classroom solve frees a jailed teammate for +5 bonus coins and upgrades armor.
+	# A Classroom solve heals a heart and upgrades armor. Rivals who are out wait for a gate.
+	check(app.sim.player.hp == app.sim.player.max_hp,"Opening a gate refills every heart")
+	app.sim.player.hp = 1
 	app.sim.runners[1].knocked_out = true
-	var pre_free_coins: int = app.prefs.coins
+	var pre_solve_coins: int = app.prefs.coins
 	var pre_armor_tier: int = app.sim.player.armor_tier
 	key(KEY_E)
 	app.action("speed")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	check(app.state == "success" and app.freed_mate_name == app.sim.runners[1].name and app.prefs.coins == pre_free_coins + 10,"Classroom puzzle frees jailed teammate for +5 bonus coins")
+	check(app.state == "success" and app.freed_mate_name == "" and app.sim.runners[1].knocked_out and app.prefs.coins == pre_solve_coins + 5,"A Classroom puzzle in the race does not claim to free a rival")
+	check(app.sim.player.hp == 2 and app.healed,"A Classroom puzzle gives one heart back")
 	check(app.sim.player.armor_tier == pre_armor_tier + 1 and app.forged_armor_name != "","Classroom puzzle upgrades armor tier")
 	key(KEY_ESCAPE)
-	check(app.state == "play" and app.sim.jailed_names().is_empty(),"Closing Classroom returns freed teammate to road")
+	check(app.state == "play","Closing Classroom returns to the race")
+	app.sim.runners[1].revive()
 	# Spend coins inside Classroom to forge all the way to Netherite Armor.
 	app.prefs.coins = maxi(app.prefs.coins, 120)
 	key(KEY_E)
+	var old_tier: int = app.sim.player.armor_tier
+	var old_coins: int = app.prefs.coins
+	app._process(0.8) # Let the barrier prompt’s click guard expire.
+	await _double_click("forge_armor")
+	check(app.sim.player.armor_tier == old_tier + 1 and app.prefs.coins == old_coins - Match.FORGE_COST, "Double-clicking the classroom forge pays for one tier")
 	while app.sim.player.armor_tier < 4:
 		app.action("forge_armor")
 	check(app.sim.player.armor_tier == 4 and app.sim.player.armor_plates == 4,"Forging in Classroom upgrades to Netherite Armor")
@@ -334,22 +452,16 @@ func exercise():
 	app.mouse_settle = 0.0
 	app._input(warp_motion)
 	check(absf(app.yaw - start_yaw) < 0.1,"Large mouse spikes are clamped for calm steering")
-	# Sky Jail Key pickup opens rescue encounter and frees jailed teammate for +5 coins.
-	var key_item: Dictionary
+	# Food on the road gives a heart back, and there is nobody to rescue.
+	check(app.sim.items.all(func(entry): return entry.kind != "key"),"The race has no Sky Jail Keys")
+	app.sim.player.hp = 1
 	for entry in app.sim.items:
-		if entry.kind == "key" and not entry.taken:
-			key_item = entry
+		if entry.kind == "apple" and not entry.taken:
+			app.sim.teleport(entry.pos.x, entry.pos.z)
+			app._process(0.05)
+			check(entry.taken and app.sim.player.hp == 2 and app.announcement.contains("Apple"),"An apple heals one heart and says so")
 			break
-	app.sim.runners[2].knocked_out = true
-	var pre_rescue_coins: int = app.prefs.coins
-	app.sim.teleport(key_item.pos.x, key_item.pos.z)
-	app._process(0.05)
-	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "rescue","Sky Jail Key opens rescue encounter")
-	app.action("enc_jump")
-	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
-	if j.is_tiles():
-		app.action("check_word")
-	check(app.state == "play" and app.sim.jailed_names().is_empty() and app.prefs.coins == pre_rescue_coins + 10,"Sky Jail Key rescue frees squad and awards puzzle + bonus coins")
+	_giant_moment()
 	# Zombie catching player costs 1 heart first, flashes red, and opens Sky Jailbreak on the last heart.
 	app.danger_flash = 0.0
 	app.sim.player.safe = 0.0
@@ -426,13 +538,16 @@ func exercise():
 		run_labels.append(str(pair[1]))
 	var run_goal: String = str(app.ui.Mode.of("run").controls_goal)
 	check("Bolt Blaster" in flag_labels and "Sneak / Hide" in flag_labels,"CTF controls list Bolt Blaster and Sneak / Hide")
-	check("Dash & blast" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list Dash & blast without CTF-only actions")
-	check(run_goal.contains("Sky Jail") and not run_goal.contains("bounce and a head start"),"Zombie Run goal copy describes Sky Jail")
+	check("Shoot your bow" in flag_labels,"CTF controls list the bow")
+	check("Dash & blast" in run_labels and "Swing or throw fire" in run_labels and not ("Bolt Blaster" in run_labels) and not ("Sneak / Hide" in run_labels),"Zombie Run controls list its own actions without CTF-only ones")
+	check(run_goal.contains("Pip, Nova and Jet") and run_goal.contains("3 hearts") and run_goal.contains("food"),"Zombie Run goal copy describes the race, hearts and food")
+	check(str(app.ui.Mode.of("flag").controls_goal).contains("3 lives"),"CTF goal copy describes the three lives")
 	app.action("home")
 	# Window close and Cmd+Q / Ctrl+Q ask before quitting instead of closing immediately.
 	check(not app.get_tree().auto_accept_quit,"Auto-accept quit disabled so close requests prompt first")
 	app._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	check(app.state == "confirm_quit","Window close request opens Quit Skybolt confirmation")
+	check(app.ui.selected == "close","Quit Skybolt defaults keyboard focus to Stay")
 	app.back()
 	check(app.state == "lobby","Cancelling close confirmation returns to lobby")
 	var cmd_q := InputEventKey.new()
@@ -445,10 +560,188 @@ func exercise():
 	app.action("close")
 	check(app.state == "lobby","Keep playing closes Cmd+Q confirmation")
 	await process_frame
-	check(app.ui.targets.has("play_flag") and app.ui.targets.has("play_run") and app.ui.targets.has("store") and not app.ui.targets.has("play"),"Lobby shows three large action cards without separate Play button")
-	check(app.ui.targets["play_flag"].size.y >= 90.0 and app.ui.targets["play_run"].size.y >= 90.0 and app.ui.targets["store"].size.y >= 90.0,"All three lobby cards are large buttons")
-	for check_mode in ["flag", "run"]:
-		app.action(check_mode)
+	for id: String in Mode.SPECS:
+		var card: Rect2 = app.ui.targets.get("play_" + id, Rect2())
+		check(card.size.y >= 90.0, "Large lobby card for " + id)
+	check(app.ui.targets["store"].size.y >= 90.0 and not app.ui.targets.has("play"), "Large store card and no separate Play button")
+	# Adventure Mode end-to-end flow: camp NPCs, chests, Blacksmith stall + free puzzle, bow, rally & SFX.
+	for adv_fx in ["bow", "chest_open", "anvil_buy", "slow_grab", "villager"]:
+		check(app.audio.effects.has(adv_fx) and app.audio.effects[adv_fx] != null,"Adventure SFX loaded: " + adv_fx)
+	app.action("play_adventure")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.mode == "adventure" and app.state == "play","Adventure Mode launches cleanly from 2x2 lobby card")
+	check(app.ui.Mode.of("flag").world_style == "arcade_islands" and app.ui.Mode.of("run").world_style == "dungeons" and app.ui.Mode.of("adventure").world_style == "dungeons","Mode specs declare expected world_style")
+	check(app.arena.style_id() == "dungeons","Adventure Mode uses dungeons world style")
+	check(app.party._npc_nodes.size() == 9 and app.party._chest_nodes.size() >= 12,"Adventure renders 9 NPCs and >=12 chests")
+	check(app.camera.fov < 45.0 and app.camera.position.y > app.sim.player.pos.y + 12.0,"Adventure uses elevated 3/4 isometric camera")
+	var ahead: Vector2 = app.camera.unproject_position(app.sim.player.pos + Vector3(0, 0, -6)) - app.camera.unproject_position(app.sim.player.pos)
+	check(ahead.x > 1.0 and ahead.y < -1.0 and app.screen_heading() < -0.4,"The Adventure road runs up and to the right of the screen")
+	var map_right: Vector3 = app.map_camera.global_basis.x
+	check(absf(map_right.dot(app.camera.global_basis.x)) > 0.99,"The overview turns with the isometric view")
+	check(app.rear_view == null and app.map_view != null and app.map_camera != null,"Adventure drops rear-view mirror and enables dungeon minimap")
+	_check_inset(app.map_view, 15)
+	_adventure_controls()
+	await _visit_village()
+	# J-01: Classroom forge_armor in Adventure Mode uses Run Gold and reports shortfalls.
+	app.sim.run_gold = 5
+	app.prefs.coins = 50
+	app.classroom()
+	app.action("forge_armor")
+	check(app.sim.player.armor_tier == 0 and app.encounter_banner != "","J-01: Adventure Classroom forge checks Run Gold and reports shortfall")
+	app.sim.run_gold = 15
+	app.back()
+	app.started = true
+	var bs_npc: Dictionary
+	for npc in app.track.npcs:
+		if int(npc.camp) == 0 and npc.kind == "blacksmith":
+			bs_npc = npc
+			break
+	app.sim.teleport(bs_npc.pos.x, bs_npc.pos.z)
+	app._process(0.05)
+	check(app.state == "stall" and app.sim.active_stall.get("kind", "") == "blacksmith","Walking up to Blacksmith opens stall UI")
+	await process_frame
+	app.action("craft")
+	check(app.state == "craft", "The Blacksmith opens material recipes")
+	key(KEY_ESCAPE)
+	check(app.state == "stall", "Leaving the workshop returns to the Blacksmith")
+	app._process(0.8)
+	app.sim.run_gold = 50
+	await _double_click("buy_bs_armor")
+	check(app.sim.player.armor_tier == 1 and app.sim.run_gold == 35, "Double-clicking at the blacksmith pays only for the displayed tier")
+	app.action("quiz_bs_sword")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
+	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
+	app.action("close_stall")
+	check(app.state == "play","Closing stall returns cleanly to village camp")
+	await _check_trader()
+	_check_bow()
+	app.sim.teleport(0.0, -350.0)
+	app.sim.last_adv_checkpoint_z = -250.0
+	app.sim.player.hp = 1
+	app.sim.player.armor_plates = 0
+	app.sim.player.safe = 0.0
+	app.sim.boosts.shield = 0.0
+	app.danger_flash = 0.0
+	app.event("jailed", "Pip caught", app.sim.runners[1])
+	check(app.danger_flash == 0.0,"A caught teammate does not flash the hurt warning")
+	# Teammates would step in to protect the last heart, so face this one alone.
+	for i in range(1, 4):
+		app.sim.runners[i].knocked_out = true
+	app.sim.runners[4].reset_to(app.sim.player.pos + Vector3(0.4, 0.0, 0.4))
+	for wait_i in 30:
+		if app.state == "play":
+			app._process(0.05)
+	check(app.state == "encounter" and app.sim.active_encounter.get("kind", "") == "checkpoint_rally","Losing last heart opens Checkpoint Rally encounter")
+	# Sword clicks still in flight must not choose a subject or an answer.
+	await process_frame
+	await process_frame
+	var swing := InputEventMouseButton.new()
+	swing.button_index = MOUSE_BUTTON_LEFT
+	swing.pressed = true
+	swing.position = Vector2(428, 451) + app.ui.margin
+	for click_i in 4:
+		app._input(swing)
+		app._process(0.3)
+	check(app.state == "encounter","Sword clicks do not answer a screen that opened mid-fight")
+	app._process(0.5)
+	app._input(swing)
+	check(app.state == "question","A fresh click works after a short pause")
+	app.back()
+	check(app.state == "encounter","Leaving the puzzle returns to the rally")
+	app.action("enc_jump")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
+	if j.is_tiles():
+		app.action("check_word")
+	check(app.state == "play" and app.sim.player.hp == 3 and app.sim.player.sword_tier == 2,"Checkpoint Rally restores full hearts and keeps sword upgrade")
+	app.action("home")
+	# Tactile UI, surface footsteps, and 3D spatial audio pool checks.
+	for new_fx in ["hover", "click", "toggle", "back", "step_grass", "step_stone", "step_wood", "step_sand", "step_snow", "step_crystal", "step_nether", "step_end", "step_oil", "step_bush", "step_land", "step_giant", "wing_flap"]:
+		check(app.audio.effects.has(new_fx) and app.audio.effects[new_fx] != null, "Audio FX loaded: " + new_fx)
+	check(app.audio._pool3d.is_empty(), "3D spatial audio pool cleared on returning to lobby")
+	app.action("play_flag")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.arena.style_id() == "arcade_islands","Capture the Flag keeps arcade_islands world style")
+	key(KEY_B)
+	app.advance(1.0 / 30.0)
+	check(app.sim.cover.available() == 2 and app.cover_view.get_child(0).visible, "B builds one visible cover block at spawn")
+	key(KEY_B, false)
+	check(app.audio._pool3d.size() == 16, "3D spatial audio pool allocates 16 voices in play")
+	var saved_pos: Vector3 = app.sim.player.pos
+	var saved_hidden: bool = app.sim.player.hidden
+	app.sim.player.hidden = false
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, 85.0), 85.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "wood", "CTF bridge classifies as wood surface")
+	app.sim.player.pos = Vector3(22.0, app.track.height_at(22.0, 190.0), 190.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "grass", "CTF off-lane turf classifies as grass surface")
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, 240.0), 240.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "stone", "CTF paved lane classifies as stone surface")
+	app.sim.player.hidden = true
+	check(app.audio.surface_at(app.sim, app.sim.player) == "bush", "Stealth bush classifies as bush surface")
+	app.sim.player.hidden = saved_hidden
+	app.sim.player.pos = saved_pos
+	# First-person walking & spatial calls execute cleanly without error.
+	var prev_first: bool = app.prefs.first
+	app.prefs.first = true
+	app.sim.player.moving = true
+	app.sim.player.air = 0.0
+	app.sim.player.stride = 4.0
+	app.party.update(0.05, app.camera, true, app.audio)
+	app.audio.play_step(app.sim, app.sim.player, true)
+	app.audio.play_step(app.sim, app.sim.runners[1], false)
+	app.audio.play_land(app.sim, app.sim.player, true)
+	app.audio.play_3d("step_stone", app.sim.runners[1].pos)
+	app.prefs.first = prev_first
+	app.ui.hover(Vector2(200.0, 450.0) + app.ui.margin)
+	app.audio.play_ui("hover")
+	app.action("home")
+	check(app.audio._pool3d.is_empty(), "3D spatial audio pool cleared after home")
+	app.action("play_adventure")
+	await process_frame
+	await process_frame
+	await process_frame
+	_check_weapon_motion()
+	_check_crafting()
+	await _check_workshop_inputs()
+	var puddle: Dictionary = app.track.oil_puddles[0]
+	app.sim.player.pos = Vector3(puddle.x, app.track.height_at(puddle.x, puddle.z), puddle.z)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "oil", "An Adventure oil puddle classifies as oil surface")
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -900.0), -900.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "nether", "Adventure Nether zone classifies as nether surface")
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(1.0, "nether")
+	check(app.arena._active.size() > 0, "Nether district builds cleanly in dungeons style")
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -1500.0), -1500.0)
+	check(app.audio.surface_at(app.sim, app.sim.player) == "end", "Adventure End zone classifies as end surface")
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(1.0, "end")
+	check(app.arena._active.size() > 0, "End district builds cleanly in dungeons style")
+	for district in app.arena._active.values():
+		check(district.find_children("*", "OmniLight3D", true, false).size() <= app.arena.Bld.MAX_ZONE_LIGHTS, "District stays inside the Compatibility light budget")
+	app.track.zones[0].night = true
+	app.sim.player.pos = Vector3(0.0, app.track.height_at(0.0, -100.0), -100.0)
+	app.arena.focus_on(app.sim.player.pos)
+	app.arena.update_atmosphere(5.0, "village")
+	var night_sun: float = app.arena.sun.light_energy
+	check(is_equal_approx(app.arena._mood.night_sky, 1.0), "Night village shows the moonlit sky")
+	app.track.zones[0].night = false
+	app.arena.update_atmosphere(5.0, "village")
+	check(is_zero_approx(app.arena._mood.night_sky) and app.arena.sun.light_energy > night_sun, "Day village returns to sunlight")
+	_check_boss_framing()
+	app.action("home")
+	app.action("play_run")
+	await process_frame
+	await process_frame
+	await process_frame
+	check(app.arena.style_id() == "dungeons","Zombie Run shares dungeons world style with chase camera")
+	app.action("home")
+	for check_mode: String in Mode.SPECS:
+		app.preview(check_mode)
 		app.action("controls")
 		await process_frame
 		await process_frame
@@ -456,6 +749,446 @@ func exercise():
 		app.back()
 	app.queue_free()
 	await process_frame
+	_check_door_choices()
 	DirAccess.remove_absolute(Journal.save_path)
 	print("Skybolt integration: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
+
+func _check_door_choices() -> void:
+	var j := Journal.new()
+	j.profile.writable = false
+	seed(1248)
+	var pair := Journal.new()
+	for i in 20:
+		var first := pair._next_door_slot("20")
+		check(first != pair._next_door_slot("20"), "Consecutive equal results move to a different position")
+	var varied := Journal.new()
+	varied.profile.writable = false
+	varied.data.year = 3
+	varied.data.history = []
+	varied.begin("speed", true)
+	var topic: String = varied.question.topic
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("jump", true)
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("speed", true)
+	check(varied.question.topic != topic, "Independent Maths doors mix fresh topics across other subjects")
+	var doors: Array[int] = []
+	var maths: Array[int] = []
+	for i in 30:
+		var kind := "speed" if i % 2 == 0 else "shield"
+		j.begin(kind, true)
+		var order: Array = j.task.order.duplicate()
+		var slot := order.find(int(j.question.correct))
+		if i == 0:
+			j.answer((slot + 1) % 3, false)
+			j.begin(kind, true)
+			check(j.task.order == order, "A door retry keeps every choice in place")
+		order.sort()
+		check(order == [0, 1, 2] and j.answer(slot, false), "A door offers each choice once")
+		doors.append(slot)
+		check(doors.slice(-5).count(slot) < 4, "No slot is correct for four of five mixed doors")
+		if kind == "speed":
+			maths.append(slot)
+			check(maths.slice(-3).count(slot) < 3, "No slot is correct for three Maths doors in a row")
+
+func _play_again() -> void:
+	var previous = app.sim
+	var bank: int = app.prefs.coins
+	await process_frame
+	await process_frame
+	var replay: Rect2 = app.ui.targets.get("replay", Rect2())
+	check(replay.has_area(), "Results offer Play again")
+	app.ui.click(replay.get_center() + app.ui.margin)
+	for frame in 6:
+		if app.state != "loading":
+			break
+		await process_frame
+	check(app.state == "play" and app.sim != previous and app.sim.track.variant == previous.track.variant, "Play again starts a new match on the same world")
+	check(app.prefs.coins == bank and not app.frozen_round and app.round_tokens == 0, "Replay never pays twice or carries over result state")
+
+func _check_book() -> void:
+	var book: Dictionary = app.track.pads.filter(func(p): return p.kind == "classroom")[0]
+	app.sim.teleport(book.x, book.z)
+	app._process(0.05)
+	check(app.state == "play" and app.on_pad, "A book prompts without interrupting play")
+	key(KEY_E)
+	check(app.state == "classroom", "E still opens the classroom on a book")
+	key(KEY_ESCAPE)
+	app._process(0.05)
+	check(app.state == "play" and app.on_pad, "Resume on a book without a second pause")
+	app.sim.teleport(0, 0)
+	app._process(0.05)
+	check(not app.on_pad, "Leaving the book clears the cue")
+
+func _check_browse() -> void:
+	var j = app.journal
+	var history_size: int = j.data.history.size()
+	app.action("classroom")
+	for year in [3, 4]:
+		app.action("year" + str(year))
+		await process_frame
+		await process_frame
+		app.ui.click(app.ui.targets.browse_shield.get_center() + app.ui.margin)
+		check(app.state == "topics" and j.power == "shield", "Go straight to Reading & spelling")
+		var topic := "Finding clues" if year == 3 else "Following evidence"
+		var index: int = j.topics.find(topic)
+		check(index >= 0 and app.ui.TOPIC_LABELS[topic].begins_with("Reading"), "Reading is labelled in both years")
+		app.action("topic" + str(index))
+		check(app.state == "question" and j.question.topic == topic, "Open a reading puzzle without first playing spelling")
+		app.action("topics")
+		key(KEY_ESCAPE)
+		check(app.state == "question", "Back from Topics keeps the puzzle")
+		app.action("topics")
+		app.action("topic-1")
+		app.action("subjects")
+		app.action("browse_jump")
+		key(KEY_ESCAPE)
+		check(app.state == "classroom", "Back from browsing returns to the classroom")
+	app.back()
+	check(app.state == "lobby" and j.data.history.size() == history_size, "Browsing does not log answers or change the exit")
+
+func _check_weapon_motion():
+	var hero = app.party._rigs[0]
+	var player = app.sim.player
+	const Motion = preload("res://actors/tool_motion.gd")
+	var sword_mesh = hero.held_tool.mesh
+	for kind in ["sword", "pickaxe"]:
+		player.begin_swing(kind, 0.32, Vector2.UP)
+		var tip: Vector3 = Motion.SWORD_TIP if kind == "sword" else Motion.PICK_TIP
+		var points: Array[Vector3] = []
+		for phase in [0.20, 0.35, 0.56]:
+			player.advance_timers((phase - player.swing_progress()) * 0.32)
+			hero.pose(0.05, 0.0, app.sim, app.camera, false)
+			points.append(hero.to_local(hero.held_tool.to_global(tip)))
+		if kind == "sword":
+			check(points[0].x > 1.0 and points[1].z < -2.0 and points[2].x < -1.0, "Sword cuts right to left through the space in front of the player")
+		else:
+			check(hero.held_tool.mesh != sword_mesh, "Mining swaps the actual mesh in the hand")
+			check(points[0].y > 2.5 and points[2].y < 0.8 and points[2].z < -1.5, "Pickaxe goes overhead and strikes low in front")
+		check(hero._tool_trail.visible, "A moving %s leaves a short trail" % kind)
+		player.advance_timers(player.swing)
+		hero.pose(0.1, 0.0, app.sim, app.camera, false)
+		check(not hero._tool_trail.visible and hero.held_tool.mesh == sword_mesh, "Guard returns cleanly after %s" % kind)
+	player.begin_swing("bow", 0.34, Vector2.UP)
+	player.advance_timers(0.08)
+	hero.pose(0.05, 0.0, app.sim, app.camera, false)
+	var grip: Vector3 = hero.to_local(hero.held_tool.global_position)
+	var top: Vector3 = hero.to_local(hero.held_tool.to_global(Vector3(0, 0.79, 0.31)))
+	check(hero.held_tool.mesh != sword_mesh and grip.z < -0.6 and grip.y > 0.8 and top.y > grip.y + 0.5, "The bow is held upright in front to shoot")
+	check(not hero._tool_trail.visible, "A bow shot leaves no blade trail")
+	player.advance_timers(player.swing)
+	hero.pose(0.1, 0.0, app.sim, app.camera, false)
+
+	# One click during recovery queues exactly one more strike, even at 30 fps.
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.camera.unproject_position(player.pos + Vector3(5, 0.5, 0))
+	click.pressed = true
+	app._input(click)
+	app.advance(1.0 / 30.0)
+	check(absf(angle_difference(player.swing_heading, PI / 2.0)) < 0.05, "Click aims east without a preceding mouse motion")
+	for i in 6:
+		app.advance(1.0 / 30.0)
+	key(KEY_F)
+	key(KEY_F, false)
+	app.advance(1.0 / 30.0)
+	app.iso_mouse_pos = app.camera.unproject_position(player.pos + Vector3(-5, 0.5, 0))
+	for i in 3:
+		app.advance(1.0 / 30.0)
+	check(absf(angle_difference(player.swing_heading, PI / 2.0)) < 0.05, "Moving the cursor cannot retarget a queued strike")
+	check(player.swing > 0.25 and not app.fire, "Late F queues one strike through recovery")
+	for i in 11:
+		app.advance(1.0 / 30.0)
+	check(player.swing <= 0.0, "Queued attacks do not repeat")
+	player.begin_swing("sword", 0.32, Vector2.UP)
+	player.advance_timers(0.26)
+	app._input(click)
+	app.advance(1.0 / 60.0)
+	player.reset_to(player.pos)
+	app.advance(1.0 / 60.0)
+	check(player.swing == 0.0 and not app._queued_strike.is_finite(), "A queued attack is cancelled on respawn")
+	# The simulation has already removed these obstacles. Debris and the
+	# visible wall wait for the pick, unless we dash into the opening.
+	player.begin_swing("pickaxe", 0.32, Vector2.UP)
+	app.sim.recent_smashes.append(player.pos + Vector3.FORWARD * 2.0)
+	app._show_breaks()
+	check(not app.sim.recent_smashes.is_empty(), "A distant block waits for the pickaxe downswing")
+	player.advance_timers(0.16)
+	app._show_breaks()
+	check(app.sim.recent_smashes.is_empty(), "Debris appears as the pickaxe lands")
+	player.begin_swing("pickaxe", 0.32, Vector2.UP)
+	app.sim.recent_smashes.append(player.pos + Vector3.FORWARD)
+	player.dash = 0.2
+	app._show_breaks()
+	check(app.sim.recent_smashes.is_empty(), "Dashing into a break clears the view immediately")
+	player.reset_to(player.pos)
+
+func _check_crafting() -> void:
+	var m = app.sim
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	m.teleport(-4.3, -33)
+	app.align_camera()
+	m.player.begin_swing("sword", 0.32, Vector2.RIGHT)
+	m.player.advance_timers(0.26)
+	click.pressed = true
+	click.position = app.camera.unproject_position(m.player.pos + Vector3(5, 0.5, 0))
+	app._input(click)
+	click.pressed = false
+	app._input(click)
+	app.advance(1.0 / 60.0)
+	app.iso_mouse_pos = app.camera.unproject_position(app.track.ground(-7.2, -33) + Vector3.UP)
+	for frame in 5:
+		app.advance(1.0 / 60.0)
+	check(app.harvest_target.get("kind") == "tree" and m.workshop.damage.is_empty() and m.player.swing > 0.0, "Hovering over a tree cannot redirect an earlier queued swing")
+	m.player.advance_timers(m.player.swing)
+	m.teleport(-0.2, -33)
+	app.align_camera()
+	click.pressed = true
+	click.position = app.camera.unproject_position(app.track.ground(-7.2, -33) + Vector3.UP)
+	app._input(click)
+	key(KEY_W)
+	key(KEY_A)
+	app.advance(1.0 / 60.0)
+	check(app.harvest_target.is_empty(), "Start holding before the tree is in reach")
+	for frame in 14:
+		app.advance(1.0 / 60.0)
+	key(KEY_W, false)
+	key(KEY_A, false)
+	for frame in 24:
+		app.advance(1.0 / 30.0)
+	click.pressed = false
+	app._input(click)
+	check(m.workshop.materials.wood == 2 and app.harvest_target.is_empty(), "Walking into reach while holding click fells the tree and clears its target")
+	m.teleport(4.0, -33)
+	app.align_camera()
+	app.iso_mouse_pos = app.camera.unproject_position(app.track.ground(7.2, -33) + Vector3.UP)
+	key(KEY_F)
+	for frame in 24:
+		app.advance(1.0 / 30.0)
+	key(KEY_F, false)
+	check(m.workshop.materials.stone == 2, "Hold F to mine the starter rock")
+	var stamp: float = m.elapsed
+	key(KEY_C)
+	app._process(0.1)
+	check(app.state == "craft" and m.elapsed == stamp, "Reading recipes pauses the match")
+	app.action("craft_sword")
+	key(KEY_C)
+	check(app.state == "play" and m.player.sword_tier == 2 and m.workshop.xp == 4, "Equip a crafted sword and return with C")
+
+func _check_workshop_inputs() -> void:
+	var m = app.sim
+	var bag = m.workshop
+	m.teleport(0.0, -213.0)
+	check(not bag.can_craft(m) and bag.rest_hint(m.player.pos.z).contains("1 m back"), "A missed checkpoint is only one metre back")
+	m.teleport(0.0, -212.0)
+	check(bag.can_craft(m), "Following the backward hint reaches crafting range")
+	m.teleport(0.0, -286.5)
+	check(not bag.can_craft(m) and bag.rest_hint(m.player.pos.z).contains("2 m ahead"), "Round up to reach the next checkpoint")
+	m.teleport(0.0, -288.5)
+	check(bag.can_craft(m), "Following the forward hint reaches crafting range")
+	# Enough for two upgrades. Only a fresh click should buy the second.
+	bag.materials.wood = 4
+	bag.materials.stone = 4
+	var start_xp: int = bag.xp
+	key(KEY_C)
+	var click := await _double_click("craft_armor")
+	check(m.player.armor_tier == 1 and bag.materials.wood == 2 and bag.materials.stone == 2 and bag.xp == start_xp + 2, "Double-clicking buys just one armor upgrade")
+	check(app.encounter_banner.contains("Iron Armor") and app.encounter_banner.contains("+2 Craft XP"), "Double-clicking keeps the reward visible")
+	click.double_click = false
+	click.pressed = true
+	app._input(click)
+	click.pressed = false
+	app._input(click)
+	check(m.player.armor_tier == 2 and bag.materials.wood == 0 and bag.materials.stone == 0, "A new click can buy the next tier")
+	key(KEY_C)
+
+func _adventure_controls() -> void:
+	var player = app.sim.player
+	var initial_camera: bool = app.prefs.first
+	var initial_height: float = app.camera.position.y
+	var start: Vector3 = player.pos
+	var guide = app.Guide
+	var village: Dictionary = guide.objective(app.sim)
+	check(village.name == app.track.zones[1].name and guide.screen_angle(app.camera, start, village.target) > 0.3, "The village road points up and right in isometric view")
+	check(guide.detour(app.sim).name == "Village Scout", "First stop leads to the scout")
+	var preview := Match.new(app.track)
+	preview.player.pos.z = -1545
+	check(guide.objective(preview).name == "Deep Warden", "Warden objective stays visible in the last stretch")
+	preview.player.pos.z = -1660
+	preview.defeated_bosses.warden = true
+	check(guide.objective(preview).name == "Ender Dragon", "Dragon objective follows the Warden")
+	key(KEY_Q)
+	for frame in 15:
+		app.advance(1.0 / 30.0)
+	check(app.started and player.pos.z < start.z - 3.0 and absf(player.pos.x) < 0.2, "Holding Q follows the village road")
+	key(KEY_D)
+	for frame in 8:
+		app.advance(1.0 / 30.0)
+	check(player.pos.x > 1.0, "Manual steering overrides road following")
+	key(KEY_D, false)
+	key(KEY_Q, false)
+	check(not app.keys.has(KEY_Q), "Releasing Q cancels road following")
+	key(KEY_P)
+	key(KEY_V)
+	check(app.state == "pause" and app.iso_zoom and app.camera.position.y < initial_height and app.prefs.first == initial_camera, "Paused V zooms the Adventure camera without changing other modes")
+	app.action("view")
+	check(not app.iso_zoom and app.prefs.first == initial_camera, "Pause menu restores the wide camera")
+	app.back()
+
+func _check_trader() -> void:
+	for npc in app.track.npcs:
+		if int(npc.camp) == 0 and npc.kind == "trader":
+			app.sim.teleport(npc.pos.x, npc.pos.z)
+			break
+	app._process(0.05)
+	check(app.state == "stall" and app.sim.active_stall.get("kind") == "trader", "Walking up to the Arrow Trader opens the stall")
+	app._process(0.8)
+	app.sim.run_gold = 50
+	app.sim.boosts.shield = 0.0
+	app.sim.player.arrows = Match.QUIVER - 1
+	await _double_click("buy_tr_arrows")
+	check(app.sim.run_gold == 38 and app.sim.player.arrows == Match.QUIVER and app.encounter_banner.contains("1 arrow!"), "The trader charges once for the last arrow")
+	check(not app.ui.targets.has("buy_tr_arrows") and not app.ui.targets.has("quiz_tr_arrows"), "A full quiver hides both refill offers")
+	await _double_click("buy_tr_shield")
+	check(app.sim.run_gold == 20 and app.sim.boosts.shield == 35.0 and not app.ui.targets.has("buy_tr_shield"), "A fully charged shield removes the buy button")
+	app.action("close_stall")
+
+## R and right-click both shoot, holding keeps shooting, and letting go stops.
+func _check_bow() -> void:
+	var player = app.sim.player
+	var shot := func(seconds: float) -> int:
+		var before: int = player.arrows
+		for frame in roundi(seconds * 30.0):
+			app.advance(1.0 / 30.0)
+		return before - player.arrows
+	# Step away from the village stalls.
+	app.sim.teleport(0.0, -14.0)
+	shot.call(1.0)
+	check(app.state == "play", "Nothing interrupts archery practice")
+	app.calm = 0.0 # _process counts down the guard against stray clicks.
+	player.arrows = 20
+	key(KEY_R)
+	app.advance(1.0 / 30.0)
+	check(player.arrows == 19 and app.sim.shots.size() == 1 and player.held_kind() == "bow", "Pressing R in Adventure shoots an arrow")
+	key(KEY_R, false)
+	check(shot.call(1.5) <= 1, "Letting go of R stops shooting")
+	key(KEY_R)
+	check(shot.call(2.0) >= 3, "Holding R keeps shooting")
+	key(KEY_R, false)
+	shot.call(1.0)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = Vector2(900.0, 300.0)
+	click.pressed = true
+	app._input(click)
+	check(shot.call(0.1) == 1, "Right-click shoots towards the pointer")
+	key(KEY_P)
+	app.back()
+	check(shot.call(1.5) == 0, "Pausing puts the bow down")
+	# Villages top up the quiver, so run out on the open road.
+	app.sim.teleport(0.0, -330.0)
+	player.arrows = 0
+	key(KEY_R)
+	app.advance(1.0 / 30.0)
+	check(not app.bow_held and player.arrows == 0 and player.swing <= 0.0, "An empty quiver rests the bow")
+	key(KEY_R, false)
+
+func _check_boss_framing() -> void:
+	# Leave vertical room for the objective panel above and controls below.
+	for gate in [1600, 1800]:
+		app.sim.teleport(0.0, -gate + 20.0)
+		for close in [false, true]:
+			app.iso_zoom = close
+			app.align_camera()
+			var center: Vector2 = app.camera.get_viewport().get_visible_rect().get_center()
+			var face: Vector2 = app.camera.unproject_position(Vector3(0, 8, -gate + 1))
+			var feet: Vector2 = app.camera.unproject_position(app.sim.player.pos)
+			check(face.y > center.y - 245 and feet.y < center.y + 305 and face.y < feet.y,
+					"Boss and player clear the controls at gate %d, zoom %s" % [gate, close])
+
+func _visit_village() -> void:
+	key(KEY_M)
+	await process_frame
+	await process_frame
+	check(app.state == "map" and app.ui.targets.has("pin_0") and app.ui.targets.has("pin_2"), "Adventure map offers both side trips")
+	if not app.ui.targets.has("pin_0"):
+		app.back()
+		return
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets["pin_0"].get_center() + app.ui.margin
+	click.pressed = true
+	app._input(click)
+	check(app.state == "play" and app.marked_place == 0, "Clicking Willow Woods pins its star and resumes")
+	var pin: Dictionary = app.Guide.objective(app.sim, app.marked_place)
+	check(pin.name == "Willow Woods" and pin.target == app.track.places[0].pos, "The main arrow follows the chosen map pin")
+	key(KEY_Q)
+	for frame in 200:
+		app.advance(1.0 / 30.0)
+		if app.marked_place < 0 or app.state != "play":
+			break
+	check(app.sim.found_places.has(0) and app.sim.player.pos.x < -55.0, "Hold Q walks west to the marked star")
+	check(app.marked_place == -1 and not app.keys.has(KEY_Q), "Arriving stops the walk and clears the pin")
+	key(KEY_Q, false)
+	key(KEY_M)
+	app.action("pin_2")
+	key(KEY_M)
+	await process_frame
+	await process_frame
+	check(app.ui.targets.has("pin_-1"), "A pinned destination can be cleared")
+	app.action("pin_-1")
+	check(app.state == "play" and app.marked_place == -1, "Clearing a destination resumes play")
+
+## The giant catches up: the camera turns to face the player and comes back.
+func _giant_moment() -> void:
+	app.sim.unlocked_gates[4] = true
+	app.sim.teleport(0.0, -240.0)
+	app.align_camera()
+	app.follow(0.25)
+	check(app.camera.position.z > app.sim.player.pos.z,"The race camera starts behind the player")
+	app.sim.player.velocity = Vector2(0.0, -15.0)
+	app.sim.race._start_moment(app.sim)
+	var hearts: int = app.sim.player.hp
+	for frame in 40:
+		app._process(0.05)
+	var giant = app.sim.giant_zombie()
+	check(app.sim.giant_turn() == 1.0 and app.camera.position.z < app.sim.player.pos.z and giant.pos.z > app.sim.player.pos.z,"The camera faces the player with the giant behind")
+	var toward: Vector3 = (giant.pos - app.camera.position).normalized()
+	check(toward.dot(-app.camera.global_basis.z) > 0.7,"The giant is in the middle of the picture")
+	var crawler = app.party._rigs[8]
+	check(crawler.torso.rotation.x < -1.0 and crawler.scale.y > 6.0,"The giant leans down on its hands to fill the picture")
+	for i in 4:
+		var racer = app.party._rigs[i]
+		check(not racer.visible or (racer.torso.position.y > 0.6 and racer.torso.rotation.x > -0.9),"%s keeps running on two feet" % app.sim.runners[i].name)
+	check(app.party._rigs[0].visible,"The player is in the picture")
+	var facing: float = app.yaw
+	var nudge := InputEventMouseMotion.new()
+	nudge.screen_relative = Vector2(60.0, 0.0)
+	app.mouse_settle = 0.0
+	app._input(nudge)
+	check(is_equal_approx(app.yaw, facing),"Mouse movement does not turn the runner during a giant moment")
+	for frame in 90:
+		app._process(0.05)
+	check(app.sim.giant_turn() == 0.0 and app.camera.position.z > app.sim.player.pos.z and app.sim.player.hp >= hearts - 1,"The camera swings back behind the player")
+
+func _check_inset(view: SubViewport, per_second: int) -> void:
+	check(app.party.extra_camera == (app.map_camera if app.map_camera else app.rear_camera),
+			"Pickup visibility includes the extra camera in " + app.mode)
+	var original_state: String = app.state
+	app.change("pause")
+	check(view.render_target_update_mode == SubViewport.UPDATE_DISABLED and not app._update_inset(1.0),
+			"A paused view stays frozen in " + app.mode)
+	app.change(original_state)
+	for rate in [60, 120]:
+		var updates := 0
+		for i in rate:
+			# Model the automatic reset after a single render without needing a GPU.
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			app._update_inset(1.0 / rate)
+			if view.render_target_update_mode == SubViewport.UPDATE_ONCE:
+				updates += 1
+		check(updates == per_second, "%s auxiliary camera requested %d redraws at %d Hz" % [app.mode, updates, rate])
+	app.follow(0.25)
+	check(view.render_target_update_mode == SubViewport.UPDATE_ONCE, "Warp snaps both cameras in " + app.mode)

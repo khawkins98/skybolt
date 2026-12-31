@@ -2,16 +2,22 @@ extends Node3D
 
 ## Third-person and first-person renderers share the same armour and materials.
 ## All positions are in metres, with Y up and the default runner facing -Z.
+const Match = preload("match.gd")
 const Kit = preload("actors/kit.gd")
 const Rig = preload("actors/rig.gd")
+const Creature = preload("actors/creature.gd")
 const ShapeBuilder = preload("actors/geometry.gd")
 const Mode = preload("mode.gd")
 const PAINT = preload("actors/paint.gdshader")
 const CLOTH = preload("actors/cloth.gdshader")
 const CHUNK := 40.0
 const SPARK_LIMIT := 280
+const ARROW_LIMIT := 32
+const FIRE_LIMIT := 12
+const PATROL_LIMIT := 40
 
-var _sim: RefCounted
+var extra_camera: Camera3D
+var _sim: Match
 var _time := 0.0
 var _rigs: Array[Rig] = []
 var _flags: Array[Dictionary] = []
@@ -19,12 +25,26 @@ var _hands: Node3D
 var _fists: Array[Node3D] = []
 var _fp_tool: MeshInstance3D
 var _fp_tool_key := ""
+var _fp_motion := Rig.ToolMotion.new()
 var _fp_tool_cache: Dictionary = {}
 var _fp_armor_tier := 0
 var _coins: MultiMesh
 var _sparkles: MultiMesh
 var _bolts: MultiMesh
 var _item_nodes: Array[Node3D] = []
+var _item_center := INF
+var _near_items := PackedInt32Array()
+var _npc_nodes: Array[Dictionary] = []
+var _npc_mesh_cache: Dictionary = {}
+var _chest_nodes: Array[Dictionary] = []
+var _chest_closed_mesh: ArrayMesh
+var _chest_open_mesh: ArrayMesh
+var _chest_sparkle_mesh: BoxMesh
+var _chest_sparkle_mat: StandardMaterial3D
+var _arrows: MultiMesh
+var _fire: MultiMesh
+var _rods: MultiMesh
+var _patrol: Array[MultiMesh] = []
 var _bins := {}
 var _armour := ShaderMaterial.new()
 var _gauntlets := ShaderMaterial.new()
@@ -45,7 +65,7 @@ class Spark:
 	var gravity := 0.0
 
 
-func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array = []) -> void:
+func build(sim: Match, scarf_index: int, skin_index := 0, squad_gear: Array = []) -> void:
 	_sim = sim
 	_armour.shader = PAINT
 	_random.seed = 61138
@@ -66,6 +86,10 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 		var rig := Rig.new()
 		add_child(rig)
 		rig.build(actor, kit, gear)
+		if sim.race != null and actor.zombie and not actor.giant:
+			rig.add_forms(["blaze", "enderman"] if actor.creeper else ["piglin", "enderman"])
+		if sim.mode == "flag" and actor.id == 0:
+			rig.add_guard()
 		_rigs.append(rig)
 	_build_hands(player_kit)
 	if Mode.of(sim.mode).has_flags:
@@ -75,7 +99,8 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 	for entry in sim.items:
 		var kind: String = entry.kind
 		if not item_meshes.has(kind):
-			item_meshes[kind] = Kit.item_mesh(kind)
+			var special := Creature.item_mesh(kind)
+			item_meshes[kind] = special if special else Kit.item_mesh(kind)
 		var mesh_node := MeshInstance3D.new()
 		mesh_node.mesh = item_meshes[kind]
 		mesh_node.material_override = _armour
@@ -102,8 +127,18 @@ func build(sim: RefCounted, scarf_index: int, skin_index := 0, squad_gear: Array
 	motes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_sparkles = _make_batch(BoxMesh.new(),motes,SPARK_LIMIT,true)
 	_bolts = _make_batch(BoxMesh.new(),motes,64,true)
+	_arrows = _make_batch(Kit.arrow_mesh(),_armour,ARROW_LIMIT,false)
+	if sim.race != null:
+		_fire = _make_batch(BoxMesh.new(), motes, FIRE_LIMIT * 3, true)
+		_rods = _make_batch(Creature.item_mesh("rod"), _armour, FIRE_LIMIT, false)
+		for stride: float in [-1.0, 1.0]:
+			_patrol.append(_make_batch(Creature.patrol_mesh(stride), _armour, PATROL_LIMIT, false))
 	for i in SPARK_LIMIT:
 		_sparks.append(Spark.new())
+	_sync_npcs()
+	_sync_chests()
+	# warm_up.gd needs one of each effect that otherwise waits for its event.
+	_make_wave(Color.WHITE).node.visible = false
 
 
 func _make_batch(mesh: Mesh, surface: Material, amount: int, colour: bool) -> MultiMesh:
@@ -144,7 +179,7 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 	_hands.visible = first
 	if not first:
 		return
-	var p = _sim.player
+	var p := _sim.player
 	# First-person runners can still see the activated boost on their cuffs.
 	var a_tier: int = clampi(int(p.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 	if a_tier != _fp_armor_tier:
@@ -154,15 +189,17 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		_gauntlets.set_shader_parameter("armor_mix", 0.0 if a_tier == 0 else (0.94 if a_tier == 4 else 0.86))
 		_gauntlets.set_shader_parameter("armor_metal", float(t_spec.metal))
 	if _fp_tool:
-		var tool_kind := "sword" if p.sword > 0.0 else ("pickaxe" if p.pickaxe > 0.0 else "")
-		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+		var tool_kind: String = p.held_kind()
+		var tool_tier: int = p.tool_tier(tool_kind)
+		_fp_motion.sample(tool_kind, p.swing_progress())
+		var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 		if tool_key != _fp_tool_key:
 			_fp_tool_key = tool_key
 			if tool_kind.is_empty():
 				_fp_tool.visible = false
 			else:
 				if not _fp_tool_cache.has(tool_key):
-					_fp_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+					_fp_tool_cache[tool_key] = Creature.part_mesh("held_rod") if tool_kind == "rod" else Kit.held_tool_mesh(tool_kind, tool_tier)
 				_fp_tool.mesh = _fp_tool_cache[tool_key]
 				_fp_tool.visible = true
 	var energized := Color.BLACK
@@ -188,6 +225,13 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		energized = Kit.ARMOR_TIERS[a_tier].trim * (1.25 * clampf(float(p.armor_clad) / 0.9, 0.0, 1.0))
 	elif a_tier > 0:
 		energized = Kit.ARMOR_TIERS[a_tier].glow * (0.75 if a_tier == 4 else 0.35)
+	var has_active_buff: bool = p.cloak > 0.0 or p.hidden or _sim.shield(p) or (_sim.boosts.jump > 0 and p.air > .04) or _sim.boosts.speed > 0 or p.rush > 0 or (a_tier > 0 and p.armor_clad > 0.0)
+	if p.oiled > 0.0:
+		var oil_sheen := Color("38e8ff").lerp(Color("c84dff"), 0.5 + 0.5 * sin(_time * 8.0)) * 0.75
+		energized = energized.lerp(oil_sheen, 0.70) if has_active_buff else oil_sheen
+	elif p.slow_timer > 0.0:
+		var slow_tint := Color("9c6a1e") * 0.55
+		energized = energized.lerp(slow_tint, 0.70) if has_active_buff else slow_tint
 	_gauntlets.set_shader_parameter("charge", energized * (.72 + .18*sin(_time*7.0)))
 	var viewport := camera.get_viewport().get_visible_rect().size
 	var aspect := clampf(viewport.aspect(),1.15,2.4)
@@ -203,14 +247,22 @@ func _position_hands(dt: float, camera: Camera3D, first: bool) -> void:
 		var carry: bool = p.carry and k == 1
 		var pulse: float = stride*s if not carry else .08*stride*s
 		var recoil: float = maxf(0.0, (float(p.fire_cd) - 0.35) * 0.42) if k == 1 else 0.0
-		var sw := sin(clampf(float(p.swing) / 0.32, 0.0, 1.0) * PI) if k == 1 else 0.0
 		var fist := _fists[k]
 		var clad_lift := 0.08 * sin(clampf(float(p.armor_clad) / 0.65, 0.0, 1.0) * PI) if p.armor_clad > 0.0 else 0.0
 		var reach := .242 if carry else .267
-		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14 + sw * 0.12 + clad_lift
-		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18 - sw * 0.12)
-		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75-sw*0.95,s*.24-sw*0.35,s*.31)
+		var lift := -.368 + .033 * pulse + sin(_time*3.0) * .007 + recoil * 0.14 + clad_lift
+		fist.position = Vector3(s * aspect * height * reach, lift * height, -.332 - .023 * pulse + recoil * 0.18)
+		fist.rotation = Vector3(1.94+.10*pulse-recoil*0.75,s*.24,s*.31)
 		fist.scale = Vector3.ONE * scale_factor
+		if k == 1 and _fp_tool.visible:
+			var wind := _fp_motion.wind
+			var follow := _fp_motion.follow
+			if _fp_motion.pick:
+				fist.position += Vector3(-0.06 * follow, height * (0.26 * wind - 0.02 * follow), -0.16 * follow)
+				fist.rotation.x += 0.64 * wind - 1.18 * follow
+			else:
+				fist.position += Vector3(aspect * height * (0.05 * wind - 0.34 * follow), height * 0.13 * wind, -0.13 * follow)
+				fist.rotation += Vector3(0.18 * wind - 0.72 * follow, -0.4 * wind + 0.83 * follow, 0.38 * follow)
 
 
 func _build_flag(side: int) -> void:
@@ -310,9 +362,25 @@ func _update_flags(camera: Camera3D, first: bool) -> void:
 				flag.visible = false
 
 
+# Labels need only items close enough for their models to be visible.
+func nearby_item_ids() -> PackedInt32Array:
+	return _near_items
+
 func _update_items(camera: Camera3D) -> void:
 	var lens := camera.global_position
-	for i in _item_nodes.size():
+	# Item positions never move. Refresh the candidate list once per 40 m
+	# of camera travel, including on teleports. Pickups still update every frame.
+	const RANGE := 160.0
+	if absf(lens.z - _item_center) >= CHUNK:
+		_item_center = lens.z
+		_near_items.clear()
+		for i in _item_nodes.size():
+			var origin: Vector3 = _sim.items[i].pos
+			if absf(origin.z - _item_center) <= RANGE + CHUNK:
+				_near_items.append(i)
+			else:
+				_item_nodes[i].visible = false
+	for i in _near_items:
 		var data: Dictionary = _sim.items[i]
 		var node := _item_nodes[i]
 		if data.taken:
@@ -320,7 +388,7 @@ func _update_items(camera: Camera3D) -> void:
 			continue
 		var p: Vector3 = data.pos
 		var d2 := lens.distance_squared_to(p)
-		node.visible = d2 < 160.0 * 160.0
+		node.visible = d2 < RANGE * RANGE
 		if not node.visible:
 			continue
 		var phase := p.z * 0.23 + i * 1.1
@@ -328,7 +396,226 @@ func _update_items(camera: Camera3D) -> void:
 		node.rotation = Vector3(0.15 * sin(_time * 2.2 + phase), _time * 1.9 + phase, 0)
 
 
+func _sync_npcs() -> void:
+	var npcs := _sim.track.npcs
+	if npcs.size() == _npc_nodes.size():
+		return
+	while _npc_nodes.size() > npcs.size():
+		var extra: Dictionary = _npc_nodes.pop_back()
+		var extra_node: MeshInstance3D = extra.node
+		if is_instance_valid(extra_node):
+			extra_node.queue_free()
+	for i in range(_npc_nodes.size(), npcs.size()):
+		var npc: Dictionary = npcs[i]
+		var kind: String = str(npc.get("kind", "villager"))
+		if not _npc_mesh_cache.has(kind):
+			_npc_mesh_cache[kind] = Kit.npc_mesh(kind)
+		var base_pos: Vector3 = npc.get("pos", Vector3.ZERO)
+		var default_yaw := atan2(base_pos.x, -3.5) if absf(base_pos.x) > 1.0 else PI
+		var base_yaw: float = float(npc.get("yaw", default_yaw))
+		var mesh_node := MeshInstance3D.new()
+		mesh_node.mesh = _npc_mesh_cache[kind]
+		mesh_node.material_override = _armour
+		mesh_node.position = base_pos
+		mesh_node.rotation.y = base_yaw
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mesh_node)
+		_npc_nodes.append({"node": mesh_node, "base_pos": base_pos, "base_yaw": base_yaw, "phase": base_pos.z * 0.19 + float(i) * 1.37})
+
+
+func _update_npcs(dt: float, camera: Camera3D) -> void:
+	_sync_npcs()
+	if _npc_nodes.is_empty():
+		return
+	var lens := camera.global_position
+	var p_pos: Vector3 = _sim.player.pos
+	var turn_blend := 1.0 - exp(-dt * 6.5)
+	for entry in _npc_nodes:
+		var node: MeshInstance3D = entry.node
+		var base_pos: Vector3 = entry.base_pos
+		node.visible = lens.distance_squared_to(base_pos) < 190.0 * 190.0
+		if not node.visible:
+			continue
+		var breath := sin(_time * 2.6 + float(entry.phase))
+		node.position = Vector3(base_pos.x, base_pos.y + 0.045 * (0.5 + 0.5 * breath), base_pos.z)
+		node.scale = Vector3(1.0 - 0.014 * breath, 1.0 + 0.024 * breath, 1.0 - 0.014 * breath)
+		var dx := p_pos.x - base_pos.x
+		var dz := p_pos.z - base_pos.z
+		var dist_sq := dx * dx + dz * dz
+		var target_yaw: float = float(entry.base_yaw)
+		if p_pos.distance_squared_to(base_pos) <= 16.0 * 16.0 and dist_sq > 0.01:
+			target_yaw = atan2(-dx, -dz)
+		node.rotation.y += angle_difference(node.rotation.y, target_yaw) * turn_blend
+
+
+func _ensure_chest_assets() -> void:
+	if _chest_closed_mesh == null:
+		_chest_closed_mesh = Kit.chest_mesh(false)
+	if _chest_open_mesh == null:
+		_chest_open_mesh = Kit.chest_mesh(true)
+	if _chest_sparkle_mesh == null:
+		_chest_sparkle_mesh = BoxMesh.new()
+		_chest_sparkle_mesh.size = Vector3(0.22, 0.22, 0.22)
+	if _chest_sparkle_mat == null:
+		_chest_sparkle_mat = StandardMaterial3D.new()
+		_chest_sparkle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_chest_sparkle_mat.albedo_color = Kit.GOLD
+
+
+func _sync_chests() -> void:
+	var chests := _sim.chests
+	if chests.size() == _chest_nodes.size():
+		return
+	while _chest_nodes.size() > chests.size():
+		var extra: Dictionary = _chest_nodes.pop_back()
+		var extra_node: MeshInstance3D = extra.node
+		if is_instance_valid(extra_node):
+			extra_node.queue_free()
+	if chests.is_empty():
+		return
+	_ensure_chest_assets()
+	for i in range(_chest_nodes.size(), chests.size()):
+		var data: Dictionary = chests[i]
+		var cpos: Vector3 = data.get("pos", Vector3.ZERO)
+		var is_open: bool = bool(data.get("opened", false))
+		var node := MeshInstance3D.new()
+		node.mesh = _chest_open_mesh if is_open else _chest_closed_mesh
+		node.material_override = _armour
+		node.position = cpos
+		node.rotation.y = float(data.get("yaw", 0.0))
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(node)
+		var sparkle := MeshInstance3D.new()
+		sparkle.mesh = _chest_sparkle_mesh
+		sparkle.material_override = _chest_sparkle_mat
+		sparkle.position = Vector3(0.0, 1.30, 0.0)
+		sparkle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sparkle.visible = not is_open
+		node.add_child(sparkle)
+		_chest_nodes.append({"node": node, "sparkle": sparkle, "opened": is_open, "pos": cpos, "phase": cpos.z * 0.27 + float(i) * 1.13, "spark_cd": _random.randf() * 0.28})
+
+
+func _update_chests(dt: float, camera: Camera3D) -> void:
+	_sync_chests()
+	if _chest_nodes.is_empty():
+		return
+	var chests := _sim.chests
+	var lens := camera.global_position
+	var p_pos: Vector3 = _sim.player.pos
+	for i in mini(chests.size(), _chest_nodes.size()):
+		var data: Dictionary = chests[i]
+		var rec: Dictionary = _chest_nodes[i]
+		var cpos: Vector3 = data.get("pos", rec.pos)
+		var now_open: bool = bool(data.get("opened", false))
+		var was_open: bool = bool(rec.opened)
+		var node: MeshInstance3D = rec.node
+		var sparkle: MeshInstance3D = rec.sparkle
+		if now_open != was_open:
+			rec.opened = now_open
+			node.mesh = _chest_open_mesh if now_open else _chest_closed_mesh
+			if now_open and not was_open:
+				burst_at(cpos + Vector3.UP * 0.7, 28, Kit.GOLD)
+		node.position = cpos
+		node.visible = lens.distance_squared_to(cpos) < 180.0 * 180.0
+		var p_d2 := p_pos.distance_squared_to(cpos)
+		var show_sparkle: bool = node.visible and not now_open and p_d2 < 36.0 * 36.0
+		sparkle.visible = show_sparkle
+		if show_sparkle:
+			var phase: float = float(rec.phase)
+			var pulse := 0.78 + 0.30 * sin(_time * 4.6 + phase)
+			sparkle.position = Vector3(0.0, 1.30 + 0.14 * sin(_time * 2.9 + phase), 0.0)
+			sparkle.rotation = Vector3(_time * 1.4 + phase, _time * 2.4 + phase, PI * 0.25)
+			sparkle.scale = Vector3.ONE * pulse
+			rec.spark_cd = float(rec.spark_cd) - dt
+			if p_d2 < 24.0 * 24.0 and float(rec.spark_cd) <= 0.0:
+				rec.spark_cd = 0.28 + _random.randf() * 0.18
+				var mote_pos := cpos + Vector3(_random.randf_range(-0.42, 0.42), 0.58 + _random.randf() * 0.30, _random.randf_range(-0.32, 0.32))
+				var mote_vel := Vector3(_random.randf_range(-0.35, 0.35), 1.35 + _random.randf() * 0.85, _random.randf_range(-0.35, 0.35))
+				_spawn(mote_pos, mote_vel, 0.52, 0.075, Kit.GOLD if _random.randf() > 0.35 else Kit.LEMON, 0.8)
+
+
+## Arrows point along their flight, and stay in whatever they hit for a moment.
+func _update_shots() -> void:
+	var n := mini(_sim.shots.size(), ARROW_LIMIT)
+	for i in n:
+		var shot: Dictionary = _sim.shots[i]
+		var flight: Vector3 = shot.vel
+		var fade := clampf(float(shot.life) * 5.0, 0.05, 1.0) if shot.stuck else 1.0
+		_arrows.set_instance_transform(i, Transform3D(Basis.looking_at(flight).scaled(Vector3.ONE * 1.6 * fade), shot.pos))
+		if not shot.stuck:
+			var tint := Kit.CYAN if int(shot.owner) == 0 else Kit.LEMON
+			for step in 2:
+				_spawn(shot.pos - flight.normalized() * (1.0 + 0.6 * step), Vector3(_random.randf() - 0.5, _random.randf() * 0.6, _random.randf() - 0.5), 0.26, 0.15, tint, 2.4)
+	_arrows.visible_instance_count = n
+
+
+## Fireballs, dropped blaze rods and the piglins on the floating fortresses.
+func _update_race(camera: Camera3D) -> void:
+	if _sim.race == null:
+		return
+	var balls: Array[Dictionary] = _sim.race.fireballs
+	var n := mini(balls.size(), FIRE_LIMIT)
+	for i in n:
+		var at: Vector3 = balls[i].pos
+		var flight: Vector3 = balls[i].vel
+		for layer in 3:
+			var size: float = [0.98, 0.72, 0.40][layer]
+			var spin := Basis.from_euler(Vector3(_time * 9.0 + layer, _time * 7.0 + layer * 2.0, 0.0))
+			_fire.set_instance_transform(i * 3 + layer, Transform3D(spin.scaled(Vector3.ONE * size), at))
+			_fire.set_instance_color(i * 3 + layer, [Color("ff5a12"), Color("ffa41f"), Color("fff3b0")][layer])
+		for k in 2:
+			_spawn(at - flight.normalized() * 0.4, Vector3(_random.randf() - 0.5, _random.randf() * 1.6, _random.randf() - 0.5) * 1.6, 0.34, 0.20, Color("ff8a1f") if k else Color("ffd84a"), -1.5)
+	_fire.visible_instance_count = n * 3
+	var drops: Array[Dictionary] = _sim.race.drops
+	n = mini(drops.size(), FIRE_LIMIT)
+	for i in n:
+		var pulse := 1.15 + 0.12 * sin(_time * 7.0)
+		_rods.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _time * 3.2).scaled(Vector3.ONE * pulse), drops[i].pos))
+		if _random.randf() < 0.5:
+			_spawn(drops[i].pos, Vector3(_random.randf() - 0.5, 1.2, _random.randf() - 0.5), 0.4, 0.12, Color("ffd84a"), 1.0)
+	_rods.visible_instance_count = n
+	_update_patrol(camera)
+
+# Piglins run laps along the battlements. Where each one is follows from the
+# clock alone, so they cost nothing until the player is near.
+func _update_patrol(camera: Camera3D) -> void:
+	var counts := [0, 0]
+	for fort in _sim.track.fortresses:
+		if absf(fort.z - camera.global_position.z) > 210.0:
+			continue
+		var along_x: bool = fort.w > fort.d
+		var reach: float = maxf(fort.w, fort.d) * 0.5 - 2.6
+		for i in 4:
+			var phase := fposmod(_time * (0.12 + 0.02 * (i % 3)) * (17.0 / reach) + i * 0.27 + fort.z * 0.013, 1.0)
+			var out := phase < 0.5
+			var run := lerpf(-reach, reach, phase * 2.0 if out else 2.0 - phase * 2.0)
+			var side: float = (minf(fort.w, fort.d) * 0.5 - 1.7) * (1.0 if (i % 2 == 0) == out else -1.0)
+			var yaw := (-PI * 0.5 if out else PI * 0.5) if along_x else (PI if out else 0.0)
+			var at := Vector3(fort.x, fort.y + 0.10 * absf(sin(_time * 9.0 + i)), fort.z) + (Vector3(run, 0, side) if along_x else Vector3(side, 0, run))
+			var which := int(_time * 5.5 + i * 0.7) % 2
+			if counts[which] >= PATROL_LIMIT:
+				continue
+			_patrol[which].set_instance_transform(counts[which], Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.5), at))
+			counts[which] += 1
+	for which in 2:
+		_patrol[which].visible_instance_count = counts[which]
+
+
+# Godot culls the MultiMesh as a whole. Project each centre into both
+# views before animating it. Pad by one metre in world space to retain a
+# spinning bonus coin (radius 0.63 m) and its bob at the screen edges.
+static func _coin_view(camera: Camera3D) -> Projection:
+	var projection := camera.get_camera_projection()
+	projection.w.w += 1.0 + maxf(projection.x.x, projection.y.y)
+	return projection * Projection(camera.get_camera_transform().affine_inverse())
+
+
 func _update_coins(camera: Camera3D) -> void:
+	# Zombie Run's rear camera and chase camera together cover almost
+	# the entire course strip. Keep the cheaper distance-only path there.
+	var clip_coins := _sim.mode != "run" and extra_camera != null
+	var main := _coin_view(camera) if clip_coins else Projection()
+	var extra := _coin_view(extra_camera) if clip_coins else Projection()
 	var lens := camera.global_position
 	var key := floori(lens.z/CHUNK)
 	var n := 0
@@ -342,6 +629,13 @@ func _update_coins(camera: Camera3D) -> void:
 			var d2 := lens.distance_squared_to(p)
 			if d2 > 140.0*140.0:
 				continue
+			if clip_coins:
+				var point := Vector4(p.x, p.y, p.z, 1.0)
+				var clip := main * point
+				if absf(clip.x) > clip.w or absf(clip.y) > clip.w:
+					clip = extra * point
+					if absf(clip.x) > clip.w or absf(clip.y) > clip.w:
+						continue
 			var phase := p.z*.51+p.x*.18
 			p.y += .138*sin(_time*3.6+phase)
 			var scale_factor := (1.51 if coin.bonus else 1.0) * (1.0-smoothstep(120.0,140.0,sqrt(d2)))
@@ -376,16 +670,20 @@ func burst_at(pos: Vector3, count: int, tint: Color) -> void:
 func slash_arc(actor) -> void:
 	if actor == null or _sparks.is_empty():
 		return
-	var a_tier: int = clampi(int(actor.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
-	var col: Color = Kit.ARMOR_TIERS[a_tier].blade_glow
-	var forward := Vector3(sin(float(actor.heading)), 0.0, -cos(float(actor.heading)))
-	var right := Vector3(cos(float(actor.heading)), 0.0, sin(float(actor.heading)))
-	for i in 16:
-		var u := float(i) / 15.0
-		var angle := lerpf(-1.05, 1.05, u)
+	var is_adv: bool = _sim != null and _sim.mode == "adventure"
+	var tier_idx: int = actor.tool_tier("sword")
+	var col: Color = Kit.ARMOR_TIERS[tier_idx].blade_glow
+	var forward := Vector3(sin(float(actor.swing_heading)), 0.0, -cos(float(actor.swing_heading)))
+	var right := Vector3(cos(float(actor.swing_heading)), 0.0, sin(float(actor.swing_heading)))
+	var spark_count := 14 if is_adv else 10
+	var half_span := 1.30 if is_adv else 1.05
+	for i in spark_count:
+		var u := float(i) / float(spark_count - 1)
+		var angle := lerpf(-half_span, half_span, u)
 		var arc_dir := forward * cos(angle) + right * sin(angle)
-		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * 2.25
-		_spawn(pos, arc_dir * 6.5 + Vector3.UP * 1.4, 0.24, 0.13, Kit.GOLD if i % 4 == 0 else col, 4.0)
+		var rad := (2.9 + 0.7 * float(i % 2)) if is_adv else 2.25
+		var pos: Vector3 = actor.pos + Vector3.UP * (1.1 + 0.55 * sin(u * PI)) + arc_dir * rad
+		_spawn(pos, arc_dir * (8.0 if is_adv else 6.5) + Vector3.UP * 1.4, 0.28 if is_adv else 0.24, 0.12 if is_adv else 0.10, Kit.GOLD if i % 4 == 0 else col, 4.0)
 
 
 func clad_burst(actor) -> void:
@@ -415,9 +713,8 @@ func zap_burst(actor) -> void:
 		_spawn(pos, radial * (2.0 + _random.randf() * 2.6) + Vector3.UP * (1.8 + _random.randf() * 2.6), 0.48 + _random.randf() * 0.28, 0.12, col, 4.0)
 
 
-func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+func _make_wave(tint: Color) -> Dictionary:
 	var root_w := Node3D.new()
-	root_w.position = origin + Vector3.UP * 0.45
 	add_child(root_w)
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.80
@@ -451,7 +748,14 @@ func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
 	dome_mesh.material_override = dome_mat
 	dome_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root_w.add_child(dome_mesh)
-	_waves.append({"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": max_radius, "tint": tint})
+	return {"node": root_w, "ring_mat": ring_mat, "dome_mat": dome_mat, "t": 0.0, "dur": 0.58, "max_r": 1.0, "tint": tint}
+
+
+func shockwave_ring(origin: Vector3, max_radius: float, tint: Color) -> void:
+	var wave := _make_wave(tint)
+	wave.node.position = origin + Vector3.UP * 0.45
+	wave.max_r = max_radius
+	_waves.append(wave)
 	for i in 56:
 		var ang := TAU * float(i) / 56.0
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
@@ -540,10 +844,11 @@ func _update_bolts() -> void:
 		var b_pos: Vector3 = b.pos + Vector3.UP * 0.13
 		var b_vel: Vector2 = b.vel
 		var yaw := atan2(b_vel.x, b_vel.y)
-		var dir3 := Vector3(b_vel.x, 0.0, b_vel.y).normalized()
+		var dir3 := Vector3(b_vel.x, float(b.get("rise", 0.0)), b_vel.y).normalized()
 		var tint := Kit.CYAN if int(b.side) == 1 else Color("ff3b63")
 		var flare := Kit.ICE if int(b.side) == 1 else Color("fff0a0")
-		var body_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(0.34, 0.34, 2.15))
+		var tip := Basis(Vector3.UP, yaw).rotated(dir3.cross(Vector3.UP).normalized(), asin(dir3.y))
+		var body_basis := tip.scaled_local(Vector3(0.34, 0.34, 2.15))
 		_bolts.set_instance_transform(out, Transform3D(body_basis, b_pos))
 		_bolts.set_instance_color(out, tint)
 		out += 1
@@ -556,22 +861,29 @@ func _update_bolts() -> void:
 	_bolts.visible_instance_count = out
 
 
-func update(dt: float, camera: Camera3D, first_person: bool) -> void:
+func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> void:
 	_time += dt
 	_boost_tick -= dt
 	for rig in _rigs:
 		rig.pose(dt,_time,_sim,camera,first_person)
 		if rig.visible and (rig.step or _boost_tick <= 0.0):
 			_trail(rig)
+		if audio != null:
+			if rig.step:
+				audio.play_step(_sim, rig.runner, rig.runner.id == 0)
+			if rig.landed:
+				audio.play_land(_sim, rig.runner, rig.runner.id == 0)
+			if rig.wing_beat:
+				audio.play_wing(rig.runner)
 	if _boost_tick <= 0.0:
 		_boost_tick = .029
-	if not _sim.recent_smashes.is_empty():
-		for smash_pos in _sim.recent_smashes:
-			burst_at(smash_pos, 26, Color("ff9e38"))
-		_sim.recent_smashes.clear()
 	_position_hands(dt,camera,first_person)
 	_update_flags(camera,first_person)
 	_update_coins(camera)
 	_update_items(camera)
+	_update_npcs(dt, camera)
+	_update_chests(dt, camera)
+	_update_shots()
 	_update_bolts()
+	_update_race(camera)
 	_update_effects(dt)

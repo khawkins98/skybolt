@@ -5,6 +5,7 @@ extends Node3D
 const ShapeBuilder = preload("actors/geometry.gd")
 const Track = preload("track.gd")
 const PAINT = preload("actors/paint.gdshader")
+const BARRIER = preload("actors/barrier.gdshader")
 
 var _time := 0.0
 var _barriers: Dictionary = {}
@@ -15,10 +16,28 @@ var _wings: Array[Node3D] = []
 var _armour := ShaderMaterial.new()
 
 
-func build(track: RefCounted) -> void:
+func build(track: Track, has_bosses: bool) -> void:
 	_armour.shader = PAINT
+	if track.mode == "run":
+		_build_barriers(track)
+	if not has_bosses:
+		return
+	var gate_z := track.gate_z(track.warden_gate())
+	var finish := track.gate_z(track.finish_gate())
+	if track.mode == "adventure":
+		# Keep both bosses in view from the isometric approach to their gates.
+		_build_warden(track.ground(0, gate_z))
+		_build_dragon(Vector3(0, track.height_at(0, finish) + 6.5, finish))
+		return
+	# Stage each model for the race camera without moving its trigger.
+	_build_warden(track.ground(0, gate_z - 8.0))
+	var dragon_z := finish + 4.0
+	_build_dragon(Vector3(0, track.height_at(0, dragon_z) + 17.2, dragon_z))
+
+
+func _build_barriers(track: Track) -> void:
 	for gate in Track.BARRIER_GATES:
-		var z: float = -float(gate) * track.checkpoint_spacing
+		var z := track.gate_z(gate)
 		var wall := Node3D.new()
 		wall.position = Vector3(0, track.height_at(0, z), z)
 		var field := MeshInstance3D.new()
@@ -27,20 +46,7 @@ func build(track: RefCounted) -> void:
 		field.mesh = plane
 		field.position = Vector3(0, 5.6, 0)
 		var mat := ShaderMaterial.new()
-		var barrier_shader := Shader.new()
-		barrier_shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
-uniform float time = 0.0;
-void fragment() {
-	float bands = smoothstep(0.55, 0.92, sin(UV.y * 34.0 - time * 5.0));
-	float grid_x = smoothstep(0.86, 0.98, abs(sin(UV.x * 32.0)));
-	float edge = smoothstep(0.40, 0.50, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
-	ALBEDO = mix(vec3(0.08, 0.72, 1.0), vec3(0.85, 1.0, 1.0), bands * 0.55 + edge * 0.8 + grid_x * 0.35);
-	ALPHA = clamp(0.28 + bands * 0.22 + grid_x * 0.16 + edge * 0.42, 0.0, 0.85);
-}
-"""
-		mat.shader = barrier_shader
+		mat.shader = BARRIER
 		field.material_override = mat
 		field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wall.add_child(field)
@@ -55,8 +61,6 @@ void fragment() {
 		wall.add_child(emblem)
 		add_child(wall)
 		_barriers[gate] = {"node": wall, "mat": mat}
-	_build_warden(Vector3(0, track.height_at(0, -3008.0), -3008.0))
-	_build_dragon(Vector3(0, track.height_at(0, -3596.0) + 17.2, -3596.0))
 
 
 func _build_warden(origin: Vector3) -> void:

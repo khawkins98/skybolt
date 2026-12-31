@@ -79,7 +79,7 @@ const TALK := {
 }
 
 static func action_label(q: Dictionary, step: int) -> String:
-	if step%2: return "Reset the picture"
+	if step%2: return "Reset"
 	var id: String = q.id
 	if id in PARTS: return "Try another word"
 	if id in TALK: return "Trace the speech"
