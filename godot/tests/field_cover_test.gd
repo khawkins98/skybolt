@@ -15,6 +15,8 @@ var errors := 0
 func _init() -> void:
 	var track := Track.new("flag", 1248)
 	_placement(track)
+	_summit_drop(track)
+	_summit_drop(Track.new("flag", 7))
 	_live_edit(Track.new("flag", 1248))
 	_combat(track)
 	_corner_shots(track)
@@ -30,6 +32,20 @@ func check(ok: bool, label: String) -> void:
 	if not ok:
 		errors += 1
 		push_error(label)
+
+func _summit_drop(t: Track) -> void:
+	var m := Match.new(t)
+	var summit := m._lift_above_blocks(t.ground(22.0 if t.variant % 2 == 0 else -22.0, 51.0))
+	check(summit.y > t.height_at(summit.x, summit.z) + 5.0, "Test a mountain higher than pickup reach")
+	m.player.reset_to(summit)
+	FlagRound.give_flag(m, -1, m.player)
+	FlagRound.drop_flag(m, m.player)
+	check(m.flag_world_pos(-1).is_equal_approx(summit), "A dropped flag rests on the highest permanent step")
+	FlagRound.update(m, STEP)
+	check(m.flag_world_pos(-1).is_equal_approx(summit), "The dropped flag stays on the summit after updates")
+	m.runners[1].reset_to(summit)
+	FlagRound.update(m, STEP)
+	check(m.runners[1].held_flag == -1, "A teammate on the summit can pick up the flag")
 
 func _placement(t: Track) -> void:
 	var m := Match.new(t)

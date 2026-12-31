@@ -650,7 +650,8 @@ static func nameplates(u):
 			var player = game.sim.player
 			var ready: bool = player.swing <= 0.0 and player.stun <= 0.0 and not player.knocked_out
 			var in_reach: bool = ready and game.sim.sword_can_hit(player, a, game.iso_aim_direction)
-			if not in_reach and not a.giant and a.hp >= a.max_hp and a.windup <= 0.0:
+			var show_bar: bool = in_reach or a.giant or a.hp < a.max_hp
+			if not show_bar and a.windup <= 0.0:
 				continue
 			var zpt: Vector3 = a.pos + Vector3.UP * (5.2 if a.giant else 2.55)
 			if game.camera.is_position_behind(zpt):
@@ -659,7 +660,7 @@ static func nameplates(u):
 			if a.windup > 0.0 and absf(zsp.x - 720.0) < 700.0 and zsp.y > 20.0 and zsp.y < 790.0:
 				# About to strike: shown even through trees, walls and panels.
 				_warning(u, zsp + Vector2(0.0, -46.0 if a.giant else -20.0))
-			if not a.giant and a.hp >= a.max_hp:
+			if not show_bar:
 				continue
 			# Keep a giant's bar below the messages instead of losing it behind them.
 			if a.giant and absf(zsp.x - 720.0) < 324.0 and zsp.y > -60.0:

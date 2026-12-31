@@ -314,12 +314,13 @@ func stall_panel() -> void:
 		var cx0 := 256.0
 		var cy := 244.0
 		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, GOLD, 3)
-		txt("10 Arrows", cx0 + 14, cy + 16, 268, 38, 28, WHITE)
+		var bundle := counted(g.sim.camp.arrow_refill(), "Arrow") if arrows < quiver else "Arrows"
+		txt(bundle, cx0 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt("%d / %d carried" % [arrows, quiver], cx0 + 14, cy + 56, 268, 30, 20, GOLD, BODY)
 		paragraph("Hit monsters from far away. Hold R or right-click to keep shooting.", cx0 + 18, cy + 102, 260, 78, 19, PALE)
 		if arrows < quiver:
 			var price: int = int(g.sim.camp.trader_price("arrows"))
-			btn("buy_tr_arrows", "10 Arrows • %d Gold" % price, cx0 + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
+			btn("buy_tr_arrows", "%s • %d Gold" % [bundle, price], cx0 + 18, cy + 196, 260, 54, "gold" if gold >= price else "dark", 20)
 			btn("quiz_tr_arrows", "Solve for arrows", cx0 + 18, cy + 264, 260, 54, "teal", 20)
 		else:
 			slab(Rect2(cx0 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
@@ -345,8 +346,12 @@ func stall_panel() -> void:
 		txt("Shield 35s", cx2 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt(("Active: %ds left" % sh_s) if sh_s > 0 else "Ready to equip", cx2 + 14, cy + 56, 268, 30, 20, CYAN, BODY)
 		paragraph("Blocks zombie tags & grabs for 35 seconds.", cx2 + 18, cy + 108, 260, 68, 19, PALE)
-		var p_shield: int = int(g.sim.camp.trader_price("shield"))
-		btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
+		if g.sim.camp.shield_full(g.sim):
+			slab(Rect2(cx2 + 28, cy + 224, 240, 62), Color("124c38"), 16, GREEN, 3)
+			txt("SHIELD FULL", cx2 + 28, cy + 224, 240, 62, 22, GREEN)
+		else:
+			var p_shield: int = int(g.sim.camp.trader_price("shield"))
+			btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
 		if g.encounter_banner != "":
 			slab(Rect2(256, 598, 928, 38), Color("0a3f4a"), 12, CYAN, 2)
 			txt(g.encounter_banner, 270, 598, 900, 38, 19, GOLD, BODY)

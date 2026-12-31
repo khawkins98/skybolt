@@ -24,6 +24,21 @@ func key(code: Key, down := true):
 	ev.pressed = down
 	app._input(ev)
 
+func _double_click(id: String) -> InputEventMouseButton:
+	await process_frame
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = app.ui.targets[id].get_center() + app.ui.margin
+	for second in [false, true]:
+		click.pressed = true
+		click.double_click = second
+		app._input(click)
+		click.pressed = false
+		app._input(click)
+		await process_frame
+	return click
+
 func exercise():
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
@@ -284,13 +299,13 @@ func exercise():
 	app.back()
 	# Outfit Store: live 3D try-on preview, Reset, individual purchase, and Full Set bundle purchase.
 	var pre_store_tokens: int = app.prefs.tokens
-	app.prefs.coins = maxi(app.prefs.coins, 120)
+	app.prefs.coins = maxi(app.prefs.coins, 220)
 	app.action("store")
 	check(app.state == "store","Store button opens Outfit Store")
 	check(app.store_preview != null and app.store_preview.rig != null,"Store creates live 3D preview rig")
 	var coins_before_trade: int = app.prefs.coins
-	app.action("trade_token")
-	check(app.prefs.coins == coins_before_trade - 100 and app.prefs.tokens == pre_store_tokens + 1,"Trading 100 coins grants +1 token")
+	await _double_click("trade_token")
+	check(app.prefs.coins == coins_before_trade - 100 and app.prefs.tokens == pre_store_tokens + 1,"A double-click buys one token for 100 coins")
 	app.prefs.tokens = 12
 	var tokens_start: int = app.prefs.tokens
 	app.action("member0")
@@ -418,6 +433,11 @@ func exercise():
 	# Spend coins inside Classroom to forge all the way to Netherite Armor.
 	app.prefs.coins = maxi(app.prefs.coins, 120)
 	key(KEY_E)
+	var old_tier: int = app.sim.player.armor_tier
+	var old_coins: int = app.prefs.coins
+	app._process(0.8) # Let the barrier prompt’s click guard expire.
+	await _double_click("forge_armor")
+	check(app.sim.player.armor_tier == old_tier + 1 and app.prefs.coins == old_coins - Match.FORGE_COST, "Double-clicking the classroom forge pays for one tier")
 	while app.sim.player.armor_tier < 4:
 		app.action("forge_armor")
 	check(app.sim.player.armor_tier == 4 and app.sim.player.armor_plates == 4,"Forging in Classroom upgrades to Netherite Armor")
@@ -586,8 +606,10 @@ func exercise():
 	check(app.state == "craft", "The Blacksmith opens material recipes")
 	key(KEY_ESCAPE)
 	check(app.state == "stall", "Leaving the workshop returns to the Blacksmith")
-	app.action("buy_bs_armor")
-	check(app.sim.player.armor_tier == 1,"Blacksmith Run Gold armor purchase works from stall UI")
+	app._process(0.8)
+	app.sim.run_gold = 50
+	await _double_click("buy_bs_armor")
+	check(app.sim.player.armor_tier == 1 and app.sim.run_gold == 35, "Double-clicking at the blacksmith pays only for the displayed tier")
 	app.action("quiz_bs_sword")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	if j.is_tiles():
@@ -595,6 +617,7 @@ func exercise():
 	check(app.state == "stall" and app.sim.player.sword_tier == 2,"Free Forge Classroom puzzle upgrades sword and returns to stall")
 	app.action("close_stall")
 	check(app.state == "play","Closing stall returns cleanly to village camp")
+	await _check_trader()
 	_check_bow()
 	app.sim.teleport(0.0, -350.0)
 	app.sim.last_adv_checkpoint_z = -250.0
@@ -970,18 +993,7 @@ func _check_workshop_inputs() -> void:
 	bag.materials.stone = 4
 	var start_xp: int = bag.xp
 	key(KEY_C)
-	await process_frame
-	await process_frame
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = app.ui.targets["craft_armor"].get_center() + app.ui.margin
-	for second in [false, true]:
-		click.pressed = true
-		click.double_click = second
-		app._input(click)
-		click.pressed = false
-		app._input(click)
-		await process_frame
+	var click := await _double_click("craft_armor")
 	check(m.player.armor_tier == 1 and bag.materials.wood == 2 and bag.materials.stone == 2 and bag.xp == start_xp + 2, "Double-clicking buys just one armor upgrade")
 	check(app.encounter_banner.contains("Iron Armor") and app.encounter_banner.contains("+2 Craft XP"), "Double-clicking keeps the reward visible")
 	click.double_click = false
@@ -1025,6 +1037,24 @@ func _adventure_controls() -> void:
 	check(not app.iso_zoom and app.prefs.first == initial_camera, "Pause menu restores the wide camera")
 	app.back()
 
+func _check_trader() -> void:
+	for npc in app.track.npcs:
+		if int(npc.camp) == 0 and npc.kind == "trader":
+			app.sim.teleport(npc.pos.x, npc.pos.z)
+			break
+	app._process(0.05)
+	check(app.state == "stall" and app.sim.active_stall.get("kind") == "trader", "Walking up to the Arrow Trader opens the stall")
+	app._process(0.8)
+	app.sim.run_gold = 50
+	app.sim.boosts.shield = 0.0
+	app.sim.player.arrows = Match.QUIVER - 1
+	await _double_click("buy_tr_arrows")
+	check(app.sim.run_gold == 38 and app.sim.player.arrows == Match.QUIVER and app.encounter_banner.contains("1 arrow!"), "The trader charges once for the last arrow")
+	check(not app.ui.targets.has("buy_tr_arrows") and not app.ui.targets.has("quiz_tr_arrows"), "A full quiver hides both refill offers")
+	await _double_click("buy_tr_shield")
+	check(app.sim.run_gold == 20 and app.sim.boosts.shield == 35.0 and not app.ui.targets.has("buy_tr_shield"), "A fully charged shield removes the buy button")
+	app.action("close_stall")
+
 ## R and right-click both shoot, holding keeps shooting, and letting go stops.
 func _check_bow() -> void:
 	var player = app.sim.player
@@ -1033,7 +1063,7 @@ func _check_bow() -> void:
 		for frame in roundi(seconds * 30.0):
 			app.advance(1.0 / 30.0)
 		return before - player.arrows
-	# Step away from the Blacksmith, whose stall would open again.
+	# Step away from the village stalls.
 	app.sim.teleport(0.0, -14.0)
 	shot.call(1.0)
 	check(app.state == "play", "Nothing interrupts archery practice")
