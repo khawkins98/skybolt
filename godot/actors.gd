@@ -20,6 +20,7 @@ var extra_camera: Camera3D
 var _sim: Match
 var _time := 0.0
 var _rigs: Array[Rig] = []
+var calm := false
 var _flags: Array[Dictionary] = []
 var _hands: Node3D
 var _fists: Array[Node3D] = []
@@ -875,6 +876,7 @@ func update(dt: float, camera: Camera3D, first_person: bool, audio = null) -> vo
 	_time += dt
 	_boost_tick -= dt
 	for rig in _rigs:
+		rig.calm = calm
 		rig.pose(dt,_time,_sim,camera,first_person)
 		if rig.visible and (rig.step or _boost_tick <= 0.0):
 			_trail(rig)

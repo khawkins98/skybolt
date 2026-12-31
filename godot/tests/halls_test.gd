@@ -165,7 +165,7 @@ func _exercise() -> void:
 			app.sim.player.reset_to(door.pos + door.normal * 2.0)
 	app._process(0.1)
 	_key(KEY_E)
-	_check(j.question.id == question and j.task.show == "Hint" and j.task.missed.size() == 1, "The same subject offers a scaffolded retry")
+	_check(j.question.id == question and j.task.show.is_empty() and j.task.missed.is_empty(), "A returning door gives no answer feedback")
 	_answer(true)
 	_check(halls.visits_by_subject == {subject: 2}, "Both visits count, including the quiet detour")
 	_check(halls.solved_topic == j.question.topic, "The ending remembers a solved retry")
@@ -259,7 +259,8 @@ func _browse_between_doors() -> void:
 	var order: Array = j.task.order.duplicate()
 	var correct := order.find(int(j.question.correct))
 	var wrong := (correct + 1) % 3
-	j.answer(wrong, false)
+	j.answer(wrong, false, true)
+	j.help("Hint")
 	var attempts := j.pending.size()
 	app.action("classroom")
 	app.action("browse_speed")
@@ -273,7 +274,7 @@ func _browse_between_doors() -> void:
 	_check(j.question.topic == first_topic, "A different classroom focus still takes effect")
 	j.choose_topic(-1)
 	j.begin("speed", true)
-	_check(j.question.id == retry_id and j.task.order == order and j.task.missed == [wrong], "Mixed doors resume the retry after focused practice")
+	_check(j.question.id == retry_id and j.task.order == order and j.task.missed.is_empty(), "Mixed doors resume the retry after focused practice")
 	var coins: int = j.data.coins
 	_check(j.answer(correct, false) and j.data.coins == coins + 5, "The resumed door pays the full puzzle reward")
 	j.begin("speed", true)
@@ -346,6 +347,7 @@ func _pick_doors() -> void:
 			halls.enter_door(i != 2)
 			sim.tick(1.3, Vector2.ZERO, false, false)
 			_check(halls.sunlight >= lights and halls.sunlight >= halls.plan.theme, "The sun never sinks on a detour")
+			_check(halls.plan.theme == halls.sunlight, "The wallpaper never gives a detour away")
 			_check(halls.destination == halls.plan.nearest_door(sim.player.pos), "The next room starts with the nearest door")
 
 func _secret() -> void:

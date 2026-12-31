@@ -49,7 +49,7 @@ Your outdoor world, Free roam setting and classroom boosts stay as you left them
 | F3 | Show or hide the frame rate during play |
 | F11 | Switch full screen on or off |
 
-Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. Turning Halls sits above Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound. Turn on **Calm motion** to stop the camera shaking and swap the red and blue flashes for a steady border or label.
+Use the arrow keys to move between neighbouring cards, or Tab to cycle through them. Press Enter to choose. Turning Halls sits above Capture the Flag, Zombie Run, Adventure Mode and Outfit Store. If you enter the classroom or map from Pause, closing it takes you back to Pause. Settings lets you adjust mouse sensitivity, graphics and sound. Turn on **Calm motion** to stop the camera shaking and swap the red and blue flashes for a steady border or label. With Calm motion on, creepers also glow steadily before they pop.
 
 For smoother play, choose **Settings → Graphics → Performance**. This lowers the 3D resolution, turns off dynamic shadows and removes edge smoothing. The menus and questions stay sharp. Switch back to **High detail** any time. Press **F3** during play to compare the frame rate on the same stretch of road. On a Mac keyboard you may need **Fn + F3**.
 

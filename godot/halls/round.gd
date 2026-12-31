@@ -20,7 +20,7 @@ var near_door := -1
 var opening := -1
 var amount := 0.0
 var fade := 0.0
-# The sun remembers the brightest stretch reached. A detour never takes light away.
+# The sun and wallpaper keep the brightest stretch reached, so a detour stays a secret.
 var sunlight := 0
 var solved_topic := ""
 var visits_by_subject := {}
@@ -76,8 +76,8 @@ func _init(world: int, player: Runner) -> void:
 	_enter("")
 
 func _enter(subject: String, returning := false) -> void:
-	plan = Plan.new(_journey_seed, route.visit(), route.theme(), route.finale(), subject)
-	sunlight = maxi(sunlight, plan.theme)
+	sunlight = maxi(sunlight, route.theme())
+	plan = Plan.new(_journey_seed, route.visit(), sunlight, route.finale(), subject)
 	_picked = false
 	_wait_for_release = false
 	_hold_delay = 0.0

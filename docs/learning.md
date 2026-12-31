@@ -16,7 +16,7 @@ If you want to follow progress, jot down the topic and what helped. Distinguish 
 
 ## Trying a door together
 
-In [Turning Halls](desktop.md#turning-halls), every answer opens a door with the same cheerful message, and the maze quietly changes the route. Let the player pause and try the picture before choosing. There’s no need to point out a detour. The next visit to the same subject and year can bring back the unfinished puzzle with a clue and the tried choice set aside. A correct retry earns the full reward. The finish screen counts visits to each subject and names the last topic solved on a retry. To revisit a subject, press **M** until its name appears, then hold **Q** to walk there.
+In [Turning Halls](desktop.md#turning-halls), every answer opens a door with the same cheerful message, and the maze quietly changes the route. Let the player pause and try the picture before choosing. There’s no need to point out a detour. The next visit to the same subject and year can bring back the unfinished puzzle with the same choices and any help the player opened. A correct retry earns the full reward. The finish screen counts visits to each subject and names the last topic solved on a retry. To revisit a subject, press **M** until its name appears, then hold **Q** to walk there.
 
 For a spelling door, ask “Which sound is missing?” Listen to the picture and try a tile aloud before checking it. Later, see if the player can find the same sound in a different word. For example, after building *ship*, ask where they hear *sh* in *fish*. Reaching the garden tells you they completed the game. A fresh example tells you more about what they learned.
 

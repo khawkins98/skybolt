@@ -119,9 +119,16 @@ try {
   const left = await page.evaluate(() => window.session.match.boosts.speed)
   assert.ok(left > 0 && left < 22, 'Expected a partly used boost')
   assert.equal(await queued(), 0)
+  // Another tab can save while this round is open. Closing this one must keep that.
+  await page.evaluate(() => {
+    const other = JSON.parse(localStorage.getItem('skybolt-v1'))
+    const saved = { ...other, coins: 500, queue: { ...other.queue, jump: 22 } }
+    localStorage.setItem('skybolt-v1', JSON.stringify(saved))
+  })
   await page.reload()
   await page.waitForSelector('#sound svg')
   assert.equal(await queued(), left, 'Reloading during a round lost its boost')
+  assert.equal(await page.textContent('#total'), '500', 'Closing an old tab wiped newer coins')
   await page.evaluate(control)
   await click('#play')
   assert.equal(await queued(), 0)
@@ -132,7 +139,7 @@ try {
   await page.reload()
   await page.waitForSelector('#sound svg')
   assert.equal(await queued(), left)
-  assert.equal(await page.textContent('#ready'), '+1')
+  assert.equal(await page.textContent('#ready'), '+2')
   assert.equal(errors.length, 0)
 } finally {
   await browser.close()

@@ -45,15 +45,18 @@ export function nextQuestion(bank: Question[], log: Attempt[], topic = ''): Ques
     if (due) return due
   }
   // Vary new topics after an independent answer. Avoid the same correct choice twice.
+  // Then take the topic with most left, so none is stranded at the end with nothing
+  // to alternate with. Array.sort is stable, so ties keep the authored order.
   if (previous?.help === 'solo') {
     const answered = byId.get(previous.id)!
-    const fresh = queue.find(
-      (q) =>
-        seen(q) === -1 &&
-        q.topic !== answered.topic &&
-        q.choices[q.correct] !== answered.choices[answered.correct],
-    )
-    if (fresh) return fresh
+    const fresh = queue.filter((q) => seen(q) === -1)
+    const left = (q: Question) => fresh.filter((other) => other.topic === q.topic)
+    const rank = (q: Question) =>
+      left(q).length + (q.choices[q.correct] === answered.choices[answered.correct] ? 0 : 100)
+    const [next] = fresh
+      .filter((q) => q.topic !== answered.topic && left(q)[0] === q)
+      .sort((a, b) => rank(b) - rank(a))
+    if (next) return next
   }
   return queue[0]
 }

@@ -33,6 +33,11 @@ var selected := ""
 var margin := Vector2.ZERO
 var paints := {}
 
+# Godot’s bundled fallback covers name characters missing from both UI fonts.
+static func _static_init() -> void:
+	TITLE.set_fallbacks([ThemeDB.fallback_font])
+	BODY.set_fallbacks([ThemeDB.fallback_font])
+
 func setup(root):
 	g = root
 	data = g.prefs

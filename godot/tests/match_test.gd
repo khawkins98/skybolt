@@ -638,6 +638,7 @@ func _ctf_combat_and_stealth() -> void:
 		if hit_i < 2:
 			check(hm.player.hp == 2 - hit_i, "Player loses one life per hit")
 	check("ko_player" in events and hm.player.hp == hm.player.max_hp and hm.player.pos.distance_to(hm.player.respawn) < 0.5 and hm.player.pos.z >= hm.track.flag_z + 20.0 and hm.flags[-1].state == "dropped", "Player KO at 0 HP drops flag and respawns at Blue castle behind flag with full HP")
+	check(is_equal_approx(hm.player.safe, 6.0), "The third hit gives a Rookie the longer protection, even as a knockout")
 	# Red bot 3 HP -> KO respawn at Red castle +4 coins (+2 per hit on first 2 hits = 8 total).
 	events.clear()
 	hm.coins = 0
