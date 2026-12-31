@@ -17,7 +17,7 @@ var question: Dictionary
 var task: Dictionary
 var topics: Array = []
 var _door_slots := {}
-var _last_door_answer := ""
+var _last_door_answer := {}
 
 func _init():
 	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/visuals.json"))
@@ -45,7 +45,7 @@ func begin(kind: String, maze_door: bool = false) -> void:
 			var chosen = focus.get(topic_key(),"")
 			if chosen == q.topic or (chosen == "" and not q.get("bonus",false)):
 				options.append(q)
-	question = _next(options)
+	question = _next(options, maze_door)
 	if not pending.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
@@ -65,9 +65,12 @@ func _next_door_slot(answer: String) -> int:
 		if mixed.count(slot) < 2 and subject.count(slot) < 2:
 			allowed.append(slot)
 	# A related pair such as 5 × 4 and 4 × 5 can have the same answer.
-	if answer == _last_door_answer and allowed.size() > 1 and not mixed.is_empty():
+	if answer == _last_door_answer.get(power) and allowed.size() > 1:
+		allowed.erase(subject.back())
+	if answer == _last_door_answer.get("all") and allowed.size() > 1:
 		allowed.erase(mixed.back())
-	_last_door_answer = answer
+	_last_door_answer[power] = answer
+	_last_door_answer["all"] = answer
 	var chosen: int = allowed.pick_random()
 	for recent in [mixed, subject]:
 		recent.append(chosen)
@@ -75,7 +78,7 @@ func _next_door_slot(answer: String) -> int:
 			recent.pop_front()
 	return chosen
 
-func _next(options: Array):
+func _next(options: Array, maze_door := false):
 	var ids := {}
 	var last := {}
 	var log_items := []
@@ -103,6 +106,15 @@ func _next(options: Array):
 	if n - last_review >= 4:
 		for q in options:
 			if last.has(q.id) and n - last[q.id] >= 4 and log_items[last[q.id]].support != "Solo":
+				return q
+	# Vary fresh door topics after independent success. An unfinished
+	# attempt, a related retry and a due review all take precedence.
+	if maze_door and n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
+		var previous: Dictionary = ids[log_items.back().id]
+		for q in options:
+			if last.has(q.id):
+				break
+			if q.topic != previous.topic and q.choices[int(q.correct)] != previous.choices[int(previous.correct)]:
 				return q
 	return options.front()
 

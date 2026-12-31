@@ -51,7 +51,7 @@ static func _daylight(u, halls, finale: bool) -> void:
 		u.txt("Step outside!", 90, 24, 170, 58, 25, CREAM, u.TITLE, 0)
 		return
 	u.slab(Rect2(26, 24, 356, 58), INK, 18)
-	u.txt("Hall %d" % (halls.opened + 1), 42, 24, 82, 58, 23, BRASS)
+	u.txt("Echo" if halls.finds.in_echo else "Hall %d" % (halls.opened + 1), 42, 24, 82, 58, 23, BRASS)
 	var phase: int = halls.sunlight
 	var hint: String = ["Find daylight", "Getting brighter", "Daylight nearby", "Almost outside!"][phase]
 	_sun(u, Vector2(158, 52), phase)
@@ -78,18 +78,42 @@ static func render(u) -> void:
 			u.slab(Rect2(1292, 24, 122, 54), INK, 18)
 			u.sprite(3, 1296, 27, 48)
 			u.txt("+%d" % game.sim.coins, 1345, 24, 60, 54, 24, BRASS)
+		if not finale:
+			_satchel(u, halls)
 		if halls.slow > 0.0:
 			u.slab(Rect2(570, 28, 300, 50), INK, 18)
-			u.txt("Sticky gum    %d s" % ceili(halls.slow), 580, 28, 280, 50, 23, Color("ffa2c8"))
+			u.txt(("Slowed    %d s" if halls.battle.slowed else "Sticky gum    %d s") % ceili(halls.slow), 580, 28, 280, 50, 23, Color("ffa2c8"))
 		elif game.announce_left > 0.0:
-			u.slab(Rect2(465, 28, 510, 50), INK, 18)
-			u.txt(game.announcement, 480, 28, 480, 50, 23, BRASS)
+			u.slab(Rect2(395, 28, 515, 50), INK, 18)
+			u.txt(game.announcement, 405, 28, 495, 50, 23, BRASS)
 		elif halls.haste > 0.0:
 			u.slab(Rect2(634, 28, 172, 50), INK, 18)
 			u.txt("Fast feet!", 640, 28, 160, 50, 23, BRASS)
 		_prompt(u, halls, finale)
 	if halls.fade > 0.0:
 		u.draw_rect(Rect2(-u.margin, u.size), Color(CREAM, halls.fade))
+
+static func _satchel(u, halls) -> void:
+	var bag = halls.finds
+	if bag.gems + bag.armour > 0 or bag.blade > 1:
+		u.slab(Rect2(927, 24, 353, 54), INK, 18)
+		u.txt("Sword %d    Armour %d    Gems %d" % [bag.blade, bag.armour, bag.gems], 933, 24, 340, 54, 22, CREAM)
+	if bag.potions > 0:
+		u.slab(Rect2(1150, 708, 264, 58), INK, 16)
+		u.keycap("R", 1164, 722, 42)
+		u.txt("Speed potion ×%d" % bag.potions, 1216, 708, 188, 58, 21, u.CYAN)
+	var next: String = bag.next_target()
+	if next != "":
+		u.slab(Rect2(26, 708, 264, 58), INK, 16)
+		u.keycap("T", 40, 722, 42)
+		u.txt("Find " + bag.NAMES[next], 90, 708, 190, 58, 23, BRASS)
+	var enemy = halls.battle
+	if enemy.active and enemy.seen:
+		u.slab(Rect2(456, 556, 528, 66), INK, 16)
+		u.txt("Bramble" if enemy.kind == "bramble" else "Zombie", 470, 556, 134, 66, 24)
+		for i in enemy.max_hp:
+			u.slab(Rect2(614 + i * 27, 580, 22, 18), BRASS if i < enemy.hp else u.OCEAN, 5)
+		u.txt("Click / F    Swing!" if enemy.in_reach else "Get closer or run", 703, 556, 264, 66, 25, u.CYAN)
 
 static func _prompt(u, halls, finale: bool) -> void:
 	if finale:
@@ -102,11 +126,15 @@ static func _prompt(u, halls, finale: bool) -> void:
 		u.txt(u.Mode.of("halls").intro_hint, 438, 744, 564, 35, 21, CREAM, u.BODY)
 		return
 	var here: bool = halls.near_door >= 0
-	var arrived: bool = here and not halls.finding_item and halls.near_door == halls.destination
+	var bag = halls.finds
+	var arrived: bool = here and bag.target == "" and not halls.finding_item and halls.near_door == halls.destination
+	var reached: bool = bag.nearby != "" and bag.nearby == bag.target
 	var picture: bool = halls.near_picture and not halls.walking
-	if here or picture:
-		var y := 709 if arrived else 643
+	if not halls.seeking() and (here or picture or bag.nearby != ""):
+		var y := 709 if arrived or reached else 643
 		var text := "Reveal a secret trail"
+		if bag.nearby != "":
+			text = bag.ACTIONS[bag.nearby]
 		var ink := BRASS
 		if here:
 			var door: Dictionary = halls.plan.doors[halls.near_door]
@@ -114,23 +142,26 @@ static func _prompt(u, halls, finale: bool) -> void:
 			ink = u.POWER_COLORS[door.subject]
 		u.slab(Rect2(456, y, 528, 58), INK, 18, BRASS, 2)
 		u.keycap("E", 475, y + 14, 46)
-		u.txt("or click", 529, y, 78, 58, 20, CREAM, u.BODY)
-		u.txt(text, 614, y, 173 if arrived else 338, 58, 25, ink)
-		if arrived:
+		u.txt("" if halls.battle.click_to_fight() else "or click", 529, y, 78, 58, 20, CREAM, u.BODY)
+		u.txt(text, 614, y, 173 if arrived or reached else 338, 58, 25, ink)
+		if arrived or reached:
 			u.keycap("M", 796, y + 14, 42)
-			u.txt("Switch", 850, y, 110, 58, 22, CREAM)
-	if not arrived:
+			u.txt("Doors" if reached else "Switch", 850, y, 110, 58, 22, CREAM)
+	if not arrived and not reached:
 		var power: String = halls.plan.doors[halls.destination].subject
 		var goal: String = u.journal.SUBJECTS[power]
 		var paint: Color = u.POWER_COLORS[power]
-		if halls.finding_item:
+		if bag.target != "":
+			goal = bag.NAMES[bag.target]
+			paint = BRASS
+		elif halls.finding_item:
 			goal = "Coin" if halls.treasure == "coin" else "Shield"
 			paint = BRASS if halls.treasure == "coin" else u.CYAN
 		u.slab(Rect2(456, 709, 528, 58), INK, 18)
 		u.keycap("Hold Q", 475, 723, 84)
 		u.txt(("Walking to " if halls.walking else "Walk to ") + goal, 570, 709, 196, 58, 23, paint)
 		u.keycap("M", 785, 723, 42)
-		u.txt("Doors" if halls.finding_item else "Switch door", 834, 709, 136, 58, 22, CREAM)
+		u.txt("Doors" if halls.finding_item or bag.target != "" else "Switch door", 834, 709, 136, 58, 22, CREAM)
 
 ## Only the entrance can be mapped ahead of time. Subsequent layouts
 ## depend on the doors the player chooses.

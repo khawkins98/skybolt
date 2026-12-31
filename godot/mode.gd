@@ -147,10 +147,10 @@ const SPECS := {
 		"controls_goal": "Pick any door and try its puzzle. Each answer turns the maze. Each puzzle you solve brings you closer to daylight.",
 		"controls_pairs": [
 			["W A S D", "Move"], ["Mouse", "Look around"],
-			["E / F / Click", "Try a door"], ["1  2  3", "Choose answer"],
+			["E", "Open or talk"], ["1  2  3", "Choose answer"],
 			["Hold Q", "Auto-walk"], ["M", "Change door"],
 			["Space", "Jump"], ["V", "Switch view"],
-			["B", "Try puzzle picture"], ["Esc", "Pause or close"],
+			["T", "Find secrets"], ["Esc", "Pause or close"],
 		],
 		"intro_hint": "Pick a door. Help the moths find daylight.",
 		"districts": 1,

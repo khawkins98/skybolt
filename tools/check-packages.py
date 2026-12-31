@@ -97,6 +97,8 @@ def verify(target):
                      b"halls/round.gdc", b"halls/stage.gdc", b"halls/plan.gdc", b"halls/view.gdc",
                      b"audio/halls.mp3", b"audio/halls_exit.mp3",
                      b"halls/joinery.gdc", b"halls/curios.gdc", b"halls/hud.gdc",
+                     b"halls/shifts.gdc", b"halls/battle.gdc", b"halls/cupboard.gdc",
+                     b"halls/finds.gdc", b"halls/villagers.gdc", b"halls/guest_models.gdc", b"halls/guests.gdc",
                      b"field_cover.gdc", b"cover_view.gdc", b"audio/welcome.mp3", b"assets/hero.webp"):
             assert path in pack, (target, path)
         assets = BUILD.parent / "godot/assets"

@@ -1,4 +1,5 @@
 extends "res://interface.gd"
+const Villagers = preload("halls/villagers.gd")
 const HUD = preload("hud.gd")
 const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
@@ -26,6 +27,8 @@ func _draw():
 		art()
 	match g.state:
 		"play": HUD.render(self)
+		"trade": Villagers.trade(self)
+		"riddle": Villagers.riddle(self)
 		"pause": pause_panel()
 		"quit":
 			panel("Leave the maze?" if g.mode == "halls" else "Leave the match?",660,355)
@@ -105,7 +108,7 @@ func pause_panel():
 	else:
 		btn("classroom","Classroom    E",482,282,476,64,"purple")
 	if halls:
-		txt("Hold Q to walk. M changes the door.",472,363,496,59,23,PALE,BODY)
+		txt("Hold Q to walk. M doors. T secrets.",472,363,496,59,23,PALE,BODY)
 	else:
 		btn("map","World map    M",482,363,476,59)
 	var view_label := "Third person" if data.first else "First person"
@@ -169,7 +172,7 @@ func guide():
 	elif g.mode == "adventure":
 		hint = "Hold left-click or F near trees, rocks or houses to mine. Press C to craft."
 	elif g.mode == "halls":
-		hint = "Moths speed you up. Jump over sticky gum!"
+		hint = "Swing with F or click. You can also run past. R drinks a speed potion."
 	elif g.mode == "flag":
 		hint = "Press B to place cover. Gold strips boost speed and green pads launch you."
 	txt(hint,294,623,852,35,20,PALE,BODY)
@@ -1014,6 +1017,8 @@ func results():
 			if not m.halls.solved_topic.is_empty():
 				line = "The moths are free! You solved the “%s” puzzle." % m.halls.solved_topic
 			stats = "%s opened" % counted(m.halls.opened, "door")
+			if not m.halls.finds.charms.is_empty():
+				stats += "    •    Charms   " + ", ".join(m.halls.finds.charms)
 		elif g.mode=="flag":
 			line = "Pip waves from the castle. “We did it!”" if win else "Red got there first. Pip saves you a spot for the rematch."
 			stats = "Blue %d   –   %d Red      •      %s" % [m.blue,m.red,counted(m.tags,"tag")]
@@ -1050,7 +1055,11 @@ func results():
 		gain_line += "     •     +%s" % counted(g.round_tokens,"token")
 	if g.mode == "halls":
 		var puzzles: int = g.reward - m.coins - m.halls.exit_coins
-		txt("Found %d     +     Puzzles %d     +     Exit %d" % [m.coins, puzzles, m.halls.exit_coins], 334, 396, 772, 34, 22, PALE, BODY)
+		var gems: int = m.halls.finds.gems
+		var kept := "Unspent %d" % (m.coins - gems)
+		if gems > 0:
+			kept += "    +    Gems %d" % gems
+		txt("%s    +    Puzzles %d    +    Exit %d" % [kept, puzzles, m.halls.exit_coins], 334, 396, 772, 34, 22, PALE, BODY)
 		txt(gain_line,330,433,780,48,30,GREEN)
 	else:
 		txt(gain_line,330,410,780,55,30,GREEN)

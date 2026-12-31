@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Each doorway folds the building into another walkable floor. Only the
-## current floor exists. A maze number and the same answers reproduce a trip.
+## current floor exists. Doors and the back arch choose the next seed.
 const Plan = preload("plan.gd")
 const Match = preload("../match.gd")
 const Runner = preload("../runner.gd")
@@ -10,6 +10,10 @@ const REACH := 3.25
 
 var route := SkyboltHalls.new()
 var plan: Plan
+var finds := preload("finds.gd").new()
+var battle := preload("battle.gd").new()
+var shifts := preload("shifts.gd").new()
+var forward := Vector3.FORWARD
 var opened: int:
 	get: return route.visit()
 var near_door := -1
@@ -40,6 +44,7 @@ var _picked := false
 var _last_tile := Vector2i(-1, -1)
 var _wait_for_release := false
 var _hold_delay := 0.0
+var _guided_time := 0.0
 var _journey_seed: int
 var _player: Runner
 var _from: Vector3
@@ -70,7 +75,7 @@ func _init(world: int, player: Runner) -> void:
 	_player = player
 	_enter("")
 
-func _enter(subject: String) -> void:
+func _enter(subject: String, returning := false) -> void:
 	plan = Plan.new(_journey_seed, route.visit(), route.theme(), route.finale(), subject)
 	sunlight = maxi(sunlight, plan.theme)
 	_picked = false
@@ -83,6 +88,7 @@ func _enter(subject: String) -> void:
 	_player.spawn = plan.spawn
 	_player.reset_to(plan.spawn)
 	_player.heading = 0.0
+	forward = Vector3.FORWARD
 	_room_time = 0.0
 	opening = -1
 	near_door = -1
@@ -93,21 +99,68 @@ func _enter(subject: String) -> void:
 	# encounters with both sorts of clockwork creature.
 	visitor = ""
 	treasure = ""
-	if not plan.finale:
+	finds.enter(self, returning)
+	shifts.enter(self)
+	battle.enter(self)
+	if not plan.finale and not returning:
 		treasure = ["coin", "coin", "shield", ""][opened % 4]
 		if treasure == "shield" and gum_guard:
 			treasure = "coin"
 		visitor = ["", "moth", "", "gum"][opened % 4]
 		visitor_pos = plan.treasures[1]
 
+## A single trip back through the entry arch leads to a changed hall.
+## It neither costs nor awards a step on the Rust puzzle route.
+func take_echo() -> void:
+	if finds.nearby != "echo" or not finds.echo or opening >= 0:
+		return
+	finds.used_echo = true
+	_journey_seed = hash([plan.seed_value, "echo"])
+	_enter("", true)
+	fade = 1.0
+
+## While following a side trail, E should never open a puzzle on the
+## way past it. M releases the trail immediately, as does its timeout.
+func seeking() -> bool:
+	return finds.target != "" and finds.nearby != finds.target and _trail_left > 0.0
+
+func seek() -> void:
+	if opening >= 0 or plan.finale:
+		return
+	finds.target = finds.next_target()
+	_picked = true
+	finding_item = false
+	show_trail()
+
+func stop_seeking() -> void:
+	finds.target = ""
+	_wait_for_release = walking
+	_trail_left = 0.0
+	_clear_trail()
+
+func solve_riddle(m: Match) -> void:
+	if finds.solved or finds.nearby != "sage":
+		return
+	finds.solved = true
+	finds.nearby = ""
+	stop_seeking()
+	var prize := finds.award_charm(m)
+	if shifts.shortcut(self):
+		destination = shifts.shortcut_door
+		_picked = true
+		show_trail()
+		prize = "New passage!   " + prize
+	m.cue.emit("star", prize, _player)
+
 ## The named door stays selected until the next hall, even if a different
 ## door is closer while rounding a corner. Manual movement stays available.
 func switch_door() -> void:
 	if opening >= 0 or plan.finale:
 		return
-	if not finding_item:
+	if not finding_item and finds.target == "":
 		destination = (destination + 1) % plan.doors.size()
 	_picked = true
+	finds.target = ""
 	finding_item = false
 	show_trail()
 
@@ -116,6 +169,7 @@ func reveal_item() -> void:
 		return
 	# A treasure hunt borrows the trail, keeping the named door for later.
 	_picked = true
+	finds.target = ""
 	finding_item = true
 	show_trail()
 
@@ -133,6 +187,7 @@ func show_trail() -> void:
 	_trail_left = 8.0
 
 func _clear_trail() -> void:
+	_guided_time = 0.0
 	walking = false
 	guiding = false
 	trail.clear()
@@ -156,13 +211,38 @@ func assist(held: bool, steering: bool) -> void:
 	var current := plan.tile_at(_player.pos)
 	var walk := held and not steering and _hold_delay <= 0.0
 	if not guiding or (not walking and (current != _trail_tile or walk)):
-		trail = plan.path_to_treasure(_player.pos) if finding_item else plan.path_to_door(_player.pos, destination)
+		if finds.target != "":
+			trail = finds.trail(plan, _player.pos)
+		elif finding_item:
+			trail = plan.path_to_treasure(_player.pos)
+		else:
+			trail = plan.path_to_door(_player.pos, destination)
+		_skip_passed_center()
 		_trail_tile = current
 	guiding = true
 	walking = walk
 
+## A fresh grid path starts at the centre of the current square. If the
+## player has passed that centre already, continue up the clear lane.
+## Outside its safe width we still re-centre before rounding a corner.
+func _skip_passed_center() -> void:
+	if trail.size() < 2:
+		return
+	var next := trail[1] - trail[0]
+	if next.length_squared() < 0.01:
+		return
+	var offset := _player.pos - trail[0]
+	offset.y = 0.0
+	var lane := next.normalized()
+	if offset.dot(lane) > 0.0 and offset.slide(lane).length() < plan.cell * 0.5 - Match.BODY_RADIUS - 0.15:
+		trail.remove_at(0)
+
 func _follow() -> Vector2:
-	if not finding_item and near_door == destination and not plan.finale:
+	if finds.target != "" and finds.nearby == finds.target:
+		var delta := finds.point(plan, finds.target) - _player.pos
+		_player.heading = atan2(delta.x, -delta.z)
+		return Vector2.ZERO
+	if finds.target == "" and not finding_item and near_door == destination and not plan.finale:
 		var door: Dictionary = plan.doors[near_door]
 		_player.heading = atan2(-door.normal.x, door.normal.z)
 		return Vector2.ZERO
@@ -213,6 +293,9 @@ func _cross(m: Match, dt: float) -> void:
 	_stride(at)
 	if amount >= 1.0:
 		if plan.finale:
+			# Gems earned after the trader still have value. The exit
+			# converts each once, before the normal unspent-coin payout.
+			m.coins += finds.gems
 			m.done = true
 		else:
 			_enter(door.subject)
@@ -232,12 +315,18 @@ func tick(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 		if near_door >= 0 and _player.pos.distance_to(plan.doors[near_door].pos) < 1.55:
 			enter_door(true)
 		return
+	shifts.forward = forward
+	if shifts.tick(self, m, dt):
+		_clear_trail()
+		m.cue.emit("notice", "A wall slid away behind you!", _player)
+	finds.tick(plan, _player.pos, dt)
 	_encounters(m, dt)
+	battle.tick(self, m, dt)
 	var here := plan.tile_at(_player.pos)
 	if not walking and not _picked and not finding_item and _last_tile != here:
 		destination = plan.nearest_door(_player.pos)
 		_last_tile = here
-	near_picture = not treasure.is_empty() and not finding_item and near_door < 0 and plan.by_picture(_player.pos)
+	near_picture = not treasure.is_empty() and not finding_item and finds.nearby == "" and near_door < 0 and plan.by_picture(_player.pos)
 
 func _move(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 	var p := _player
@@ -245,6 +334,15 @@ func _move(m: Match, dt: float, move: Vector2, jump: bool) -> void:
 	if not move.is_zero_approx():
 		p.heading = atan2(move.x, -move.y)
 	var pace: float = m.spec.player_pace * (0.53 if slow > 0 else (1.45 if haste > 0 else 1.0))
+	# Build up to a jog on long trails, keeping combat and the last
+	# approach at walking speed. Potions and gum retain their own pace.
+	if walking and trail.size() > 2 and not battle.seen and slow <= 0.0:
+		_guided_time = minf(2.0, _guided_time + dt)
+		if haste <= 0.0:
+			pace *= 1.0 + 0.40 * smoothstep(0.8, 2.0, _guided_time)
+	else:
+		_guided_time = 0.0
+	pace *= battle.pace_scale
 	p.velocity = p.velocity.move_toward(move * pace, dt * 110.0)
 	var goal := at + Vector3(p.velocity.x, 0, p.velocity.y) * dt
 	if clear_at(Vector3(goal.x, 0, at.z), Match.BODY_RADIUS):
@@ -310,7 +408,7 @@ func _encounters(m: Match, dt: float) -> void:
 	if visitor_pos.distance_to(pos) > (1.45 if visitor == "moth" else 0.9):
 		return
 	if visitor == "moth":
-		_player.rush = 9.0
+		_player.rush = maxf(_player.rush, 9.0)
 		_player.slow_timer = 0.0
 		m.cue.emit("pad", "Moth wings!   Speed up", _player)
 	elif _player.pos.y > 0.55:

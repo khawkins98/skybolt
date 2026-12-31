@@ -739,6 +739,17 @@ func _check_door_choices() -> void:
 	for i in 20:
 		var first := pair._next_door_slot("20")
 		check(first != pair._next_door_slot("20"), "Consecutive equal results move to a different position")
+	var varied := Journal.new()
+	varied.profile.writable = false
+	varied.data.year = 3
+	varied.data.history = []
+	varied.begin("speed", true)
+	var topic: String = varied.question.topic
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("jump", true)
+	varied.answer(varied.task.order.find(int(varied.question.correct)), false)
+	varied.begin("speed", true)
+	check(varied.question.topic != topic, "Independent Maths doors mix fresh topics across other subjects")
 	var doors: Array[int] = []
 	var maths: Array[int] = []
 	for i in 30:
