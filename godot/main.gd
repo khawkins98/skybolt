@@ -922,10 +922,10 @@ func submit(slot: int):
 	freed_mate_name = ""
 	forged_armor_name = ""
 	if quiz_context.kind == "door":
-		# Keep the journal's pending diagram and hint for the next visit.
-		# Both answers get the same cheerful line. Only the route knows.
-		var solved := journal.answer(slot, false)
-		if solved and not journal.task.missed.is_empty():
+		# Both answers get the same cheerful line. The pending door keeps
+		# its choices and any help the player opened.
+		var solved := journal.answer(slot, false, true)
+		if solved and journal.task.get("door_retry", false):
 			sim.halls.solved_topic = journal.question.topic
 		journal.task.preview = -1
 		_reset_quiz_context()
@@ -1277,6 +1277,7 @@ func action(id: String):
 						encounter_banner = str(res.get("msg", "Need more Run Gold!"))
 				elif prefs.coins >= sim.FORGE_COST:
 					prefs.coins -= sim.FORGE_COST
+					_starting_bank.x -= sim.FORGE_COST # Spending is not a smaller prize.
 					sim.upgrade_armor()
 					journal.write()
 					encounter_banner = ""
@@ -1502,7 +1503,7 @@ func _input(e):
 				ui.queue_redraw()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
 				action("save_name")
-			elif e.unicode >= 32 and name_input.length() < 18 and ui.BODY.has_char(e.unicode) and ui.TITLE.has_char(e.unicode):
+			elif e.unicode >= 32 and name_input.length() < 18 and (ui.TITLE.has_char(e.unicode) or ThemeDB.fallback_font.has_char(e.unicode)):
 				var ch := String.chr(e.unicode)
 				if ch.is_valid_unicode_identifier() or ch in [" ", "-", "'"] or (e.unicode >= 48 and e.unicode <= 57):
 					name_input += ch
@@ -1771,6 +1772,7 @@ func advance(dt: float):
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
 	_show_breaks()
 	follow(dt)
+	party.calm = prefs.calm_motion
 	party.update(dt, camera, first_view(), audio)
 	if bosses:
 		bosses.update(dt, sim)

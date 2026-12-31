@@ -1,5 +1,5 @@
 import './panels.css'
-import { $, on, save, sfx, button, refresh, persist, icon, modal, hide, dismiss } from './views'
+import { $, on, save, sfx, button, refresh, persist, keepBoosts, icon, modal, hide, dismiss } from './views'
 import { Game } from './engine'
 import { classroom, safe } from './classroom'
 import { questions } from './questions'
@@ -328,10 +328,6 @@ document.addEventListener('visibilitychange', () => {
 // A round holds its boosts in the match. Store them if the page closes, but leave
 // the live queue alone because the browser can bring this same round back.
 window.addEventListener('pagehide', () => {
-  if (!game) return
-  const queue = save.queue
-  save.queue = { ...game.match.boosts }
-  persist()
-  save.queue = queue
+  if (game) keepBoosts(game.match.boosts)
 })
 refresh()

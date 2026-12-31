@@ -91,10 +91,10 @@ func _next(options: Array, maze_door := false):
 	var last_review := -4
 	var unfinished: Dictionary = {}
 	for q in options:
-		# Returning to Mixed can bring back several doors. A retry with a
-		# hint takes priority over a door left without making a guess.
+		# Returning to Mixed can bring back several doors. A retry takes
+		# priority over a door left without making a guess.
 		if maze_door and pending.has(q.id) and pending[q.id].get("door", false):
-			if not pending[q.id].missed.is_empty():
+			if pending[q.id].get("door_retry", false):
 				return q
 			if unfinished.is_empty():
 				unfinished = q
@@ -129,11 +129,25 @@ func _next(options: Array, maze_door := false):
 	# a related retry and a due review all take precedence.
 	if n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
 		var previous: Dictionary = ids[log_items.back().id]
+		var openers := []
+		var left := {}
 		for q in options:
 			if last.has(q.id):
 				break
-			if q.topic != previous.topic and q.choices[int(q.correct)] != previous.choices[int(previous.correct)]:
-				return q
+			if not left.has(q.topic) and q.topic != previous.topic:
+				openers.append(q)
+			left[q.topic] = left.get(q.topic, 0) + 1
+		# Avoid the same correct choice twice. Then take the topic with most left,
+		# so none is stranded at the end with nothing to alternate with.
+		var best = null
+		var best_rank := 0
+		for q in openers:
+			var rank: int = left[q.topic] + (0 if q.choices[int(q.correct)] == previous.choices[int(previous.correct)] else 100)
+			if rank > best_rank:
+				best = q
+				best_rank = rank
+		if best != null:
+			return best
 	return options.front()
 
 func help(key: String):
@@ -153,14 +167,17 @@ func target_word() -> String:
 func word_for(slot: int) -> String:
 	return "".join(question.tiles).replace("_",question.choices[task.order[slot]])
 
-func answer(slot: int, award_boost: bool = true) -> bool:
+func answer(slot: int, award_boost: bool = true, quiet_door: bool = false) -> bool:
 	var choice = task.order[slot]
 	if task.missed.has(slot):
 		return false
 	if choice != int(question.correct):
-		task.missed.append(slot)
 		task.support = "Retry"
-		help("Hint" if task.missed.size() == 1 else "Example")
+		if quiet_door:
+			task.door_retry = true
+		else:
+			task.missed.append(slot)
+			help("Hint" if task.missed.size() == 1 else "Example")
 		return false
 	data.history.append({"topic":question.topic,"year":data.year, "subject":question.subject, "id":question.id,"support":task.support})
 	if data.history.size() > Profile.HISTORY_LIMIT:

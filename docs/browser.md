@@ -32,7 +32,7 @@ Open **Skybolt.html** in a desktop browser with WebGL 2 and hardware acceleratio
 
 ## For grown-ups
 
-The [classroom guide](learning.md) covers the 180 shared questions, the desktop additions and the answer key. England’s Years 3 and 4 provide the topic guide. Switch years freely and use the topic menu above the answers to focus on one skill. Auto introduces related problems together, offers a neighbouring problem after a retry and revisits supported answers after other questions.
+The [classroom guide](learning.md) covers the 180 shared questions, the desktop additions and the answer key. England’s Years 3 and 4 provide the topic guide. Switch years freely and use the topic menu above the answers to focus on one skill. Auto changes topic after a right first answer, offers a neighbouring problem after a retry and revisits supported answers after other questions.
 
 | Subject | Benefit to Blue Team |
 | --- | --- |

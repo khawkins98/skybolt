@@ -40,7 +40,7 @@ static func _respawn_ko(m: Match, victim: Runner, attacker: Runner, transfer_fla
 	victim.regen_wait = 0.0
 	victim.stun = 0.0
 	victim.zapped = 0.0
-	victim.safe = 2.5
+	victim.safe = _rookie_recovery(victim) if (m.easy and victim == m.player) else 2.5
 	victim.heading = 0.0 if victim.side == 1 else PI
 	var att_name := attacker.name if attacker != null else "a rival"
 	if victim == m.player:

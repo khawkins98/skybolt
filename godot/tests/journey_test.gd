@@ -321,12 +321,12 @@ func exercise():
 	check(identity_reload.data.player_name == "Bolt" and identity_reload.data.skin == 2,"Name and skin reload from disk")
 	app.action("edit_name")
 	app.name_input = ""
-	for letter in "Zoë\u4e2d!":
+	for letter in "ZoëŁ\u4e2d!":
 		var typed := InputEventKey.new()
 		typed.unicode = letter.unicode_at(0)
 		typed.pressed = true
 		app._input(typed)
-	check(app.name_input == "Zoë","Names accept accented letters the fonts can draw")
+	check(app.name_input == "ZoëŁ","Names accept accented letters the fonts can draw")
 	# Restore exact default name for consistency.
 	app.action("cancel_name")
 	app.action("edit_name")
@@ -477,11 +477,13 @@ func exercise():
 	key(KEY_E)
 	var old_tier: int = app.sim.player.armor_tier
 	var old_coins: int = app.prefs.coins
+	var earned: int = old_coins - app._starting_bank.x
 	app._process(0.8) # Let the barrier prompt’s click guard expire.
 	await _double_click("forge_armor")
 	check(app.sim.player.armor_tier == old_tier + 1 and app.prefs.coins == old_coins - Match.FORGE_COST, "Double-clicking the classroom forge pays for one tier")
 	while app.sim.player.armor_tier < 4:
 		app.action("forge_armor")
+	check(app.prefs.coins < old_coins and app.prefs.coins - app._starting_bank.x == earned, "Forging leaves the round's earnings alone")
 	check(app.sim.player.armor_tier == 4 and app.sim.player.armor_plates == 4,"Forging in Classroom upgrades to Netherite Armor")
 	key(KEY_ESCAPE)
 	# Calm mouse steering ignores initial capture warp and clamps large spikes.
@@ -542,6 +544,16 @@ func exercise():
 	check(app.party._rigs.size() == 13,"All 13 Zombie Run rigs built (4 squad + 8 zombies + Goliath)")
 	check(app.sim.giant_zombie() != null and app.party._rigs[8].scale.y > 2.0,"Big Zombie Goliath renders at giant scale")
 	check(app.party._rigs[6]._creeper_legs.size() == 4,"Creeper rig builds 4 stubby legs")
+	var creeper = app.party._rigs[6]
+	creeper.runner.creeper_fuse = 0.5
+	for calm in [true, false]:
+		creeper.calm = calm
+		var glows := {}
+		for frame in 4:
+			creeper.pose(0.0, frame * 0.05, app.sim, app.camera, false)
+			glows[creeper.armour.get_shader_parameter("charge")] = true
+		check(glows.size() == (1 if calm else 2),"A creeper about to pop %s" % ("glows steadily with Calm motion" if calm else "flickers"))
+	creeper.runner.creeper_fuse = 0.0
 	# Giant pursuer 3D forms switch cleanly between Big Zombie, Big Piglin and Ender Dragon.
 	var g_rig = app.party._rigs[8]
 	app.sim.teleport(0.0, -200.0)
@@ -831,7 +843,7 @@ func _check_door_choices() -> void:
 		var order: Array = j.task.order.duplicate()
 		var slot := order.find(int(j.question.correct))
 		if i == 0:
-			j.answer((slot + 1) % 3, false)
+			j.answer((slot + 1) % 3, false, true)
 			j.begin(kind, true)
 			check(j.task.order == order, "A door retry keeps every choice in place")
 		order.sort()

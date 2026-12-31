@@ -66,11 +66,15 @@ func interrupted_replacement() -> void:
 	var found := Profile.new(path)
 	check(found.writable and found.data.coins == 90,"Recover a replacement left on its own")
 	check(FileAccess.get_file_as_string(path) == newer and not FileAccess.file_exists(staged),"Finish the rename before writing again")
-	for text in [newer.left(-4), '{"version":99,"coins":90}']:
-		DirAccess.remove_absolute(path)
-		fixture(text, staged)
-		var restarted := Profile.new(path)
-		check(restarted.writable and restarted.data.coins == 0,"Ignore a damaged or unsupported replacement")
+	DirAccess.remove_absolute(path)
+	var future := '{"version":99,"coins":90}'
+	fixture(future, staged)
+	var older := Profile.new(path)
+	older.write()
+	check(not older.writable and FileAccess.get_file_as_string(staged) == future and not FileAccess.file_exists(path),"Protect a replacement from a newer version")
+	fixture(newer.left(-4), staged)
+	var restarted := Profile.new(path)
+	check(restarted.writable and restarted.data.coins == 0,"Start again after a damaged replacement")
 	# A folder with the save's name makes the final rename fail.
 	found.data.coins = 120
 	check(DirAccess.make_dir_absolute(path) == OK,"Block the final rename")
@@ -179,23 +183,24 @@ func renamed_topic() -> void:
 
 ## The browser has the same check in tests/practice.test.ts.
 func mixed_topics() -> void:
-	for power in ["speed", "shield", "jump"]:
+	for list in ["speed 3", "speed 4", "shield 3", "shield 4", "jump 3", "jump 4"]:
+		var power: String = list.get_slice(" ", 0)
 		var j := Journal.new()
 		j.profile.writable = false
 		j.data.history = []
+		j.data.year = int(list.get_slice(" ", 1))
 		var size: int = j.browse(power).size()
 		var seen := {}
 		var repeats := 0
 		var previous := ""
-		for i in size:
+		# The second lap repeats the order of the first.
+		for i in size * 2:
 			j.begin(power)
 			seen[j.question.id] = true
-			# The last topic can only follow itself.
-			var others := j.browse(power).any(func(q): return q.topic != previous and not seen.has(q.id))
-			repeats += int(j.question.topic == previous and others)
+			repeats += int(j.question.topic == previous)
 			previous = j.question.topic
 			j.answer(j.task.order.find(int(j.question.correct)))
-		check(repeats == 0 and seen.size() == size,"Right answers mix the %s topics (%d repeats)" % [power, repeats])
+		check(repeats == 0 and seen.size() == size,"Right answers mix the %s topics (%d repeats)" % [list, repeats])
 
 ## The browser has the same check in tests/practice.test.ts.
 func tricky_topic() -> void:

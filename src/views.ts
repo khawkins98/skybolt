@@ -101,6 +101,18 @@ export function persist() {
     /* Session progress still works with storage disabled. */
   }
 }
+// Another tab may have saved since this one loaded, so change only the boosts.
+export function keepBoosts(held: typeof save.queue) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (!stored) return
+    const queue = { ...emptyBoosts(), ...stored.queue }
+    for (const buff of buffs) queue[buff] = Math.max(queue[buff], held[buff])
+    localStorage.setItem(key, JSON.stringify({ ...stored, queue }))
+  } catch {
+    /* Session progress still works with storage disabled. */
+  }
+}
 export const sfx = audio(save)
 export const subject: Record<Buff, Subject> = { speed: 'Maths', shield: 'English', jump: 'Science' }
 export const power: Record<Buff, string> = { speed: 'Speed', shield: 'Shield', jump: 'Super jump' }

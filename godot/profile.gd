@@ -38,22 +38,27 @@ func _init(path: String) -> void:
 func _read() -> bool:
 	var file := FileAccess.open(_path, FileAccess.READ)
 	if file:
-		return _load(file)
+		return _restore(_parse(file))
 	if FileAccess.get_open_error() != ERR_FILE_NOT_FOUND:
 		return false
 	# Windows removes the old save before renaming its replacement. If the game
-	# stopped in between, finish that rename. Ignore a damaged replacement.
+	# stopped in between, finish that rename.
 	var staged := FileAccess.open(_path + ".new", FileAccess.READ)
-	if staged and _load(staged):
+	if not staged:
+		return FileAccess.get_open_error() == ERR_FILE_NOT_FOUND
+	var stored: Variant = _parse(staged)
+	if _restore(stored):
 		DirAccess.rename_absolute(_path + ".new", _path)
-	return true
+		return true
+	# Start again over a half-written copy, but protect one from a newer version.
+	return not stored is Dictionary
 
-func _load(file: FileAccess) -> bool:
+static func _parse(file: FileAccess) -> Variant:
 	var json := JSON.new()
 	var result := json.parse(file.get_as_text())
 	var ok := file.get_error() == OK
 	file.close()
-	return ok and result == OK and _restore(json.data)
+	return json.data if ok and result == OK else null
 
 static func _number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(value) and value >= 0

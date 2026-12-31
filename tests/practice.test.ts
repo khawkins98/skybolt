@@ -45,14 +45,24 @@ test('Auto changes topic after each independent answer, ignoring other subjects 
           authored,
         )
       }
-      assert.equal(nextQuestion(pool, log), sequence[0])
+      // The second lap repeats that order, so it stays mixed too.
+      for (const q of sequence) {
+        const again = nextQuestion(pool, log)
+        assert.equal(again, q)
+        log.push(solve(again))
+      }
+      assert.notEqual(sequence[0].topic, sequence.at(-1)!.topic)
     }
   }
 })
 
-test('leaving a chosen topic resumes Auto without skipping unseen items', () => {
+test('leaving a chosen topic resumes Auto with a topic not tried yet', () => {
   const log = [solve(bank[0]), solve(bank.at(-1)!)]
-  assert.equal(nextQuestion(bank, log, ''), bank[1])
+  const tried = [bank[0].topic, bank.at(-1)!.topic]
+  assert.equal(
+    nextQuestion(bank, log, ''),
+    bank.find((q) => !tried.includes(q.topic)),
+  )
 })
 
 test('after a miss, offer a neighbour and then revisit the challenge after three other answers', () => {
