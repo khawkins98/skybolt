@@ -12,14 +12,14 @@ For the team game, turn Free roam off and choose Capture the Flag from the lobby
 
 Choose the purple **Turning Halls** card for a solo maze. Help the clockwork moths find daylight. Pick an amber Maths door, a blue English door or a green Science door. Take as long as you like.
 
-- Use **WASD** and the mouse. Walk up to a door, then press **E** or click. **Esc** lets you back away. Pause to switch between Year 3 and Year 4.
-- Study the picture or try **Hint** and **Example**. For spelling, try the sounds before choosing **Check**. Every answer opens the door. A correct answer takes you closer to daylight. The hall number goes up each time you try a puzzle door. Watch the sun rise as you get closer to the garden.
+- Use **WASD** and the mouse. Turning Halls starts in first person with quicker mouse turning. Press **V** to switch views. The maze remembers its own camera view. Walk up to a door, then press **E** or click. **Esc** lets you back away. Pause to switch between Year 3 and Year 4.
+- Study the picture or try **Hint** and **Example**. Hover to hear an answer, then choose one and press **Check answer** or **Enter**. Every checked answer opens the door. A correct answer takes you closer to daylight. The hall number goes up each time you try a puzzle door. Watch the sun rise as you get closer to the garden.
 - Tap **Q** to light a trail. Hold **Q** to walk to the named door. **M** switches the trail to a different door. You can still walk up to any door yourself.
 - Press **T** to pick a chest, villager or back door. Press it again to cycle through secrets. Hold **Q** to follow the trail, then use **E** when you arrive. **M** returns to the doors.
 - A Bramble creeper or clockwork zombie can pop out of a cupboard. Swing with **F** or click when it gets close. You can also run past. A hit slows you briefly. Armour blocks hits. You keep your loot and your place in the maze.
 - Chests hold gems and gear. Press **R** to drink a speed potion. Sell gems to the wandering trader for five coins each, buy gear or trade two gems for a mystery charm. Only coins from this maze can be spent. See if you can find the Sun, Moon and Star charms in one trip.
 - Look back as you explore. A wall may have moved. Once per trip the purple **Back** door takes you to a changed hall called Echo. You keep your progress. Try the passage keeper’s picture riddle to open a hidden passage. You can try again or leave at any time.
-- A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
+- A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. The first pickup of each kind shows a tip in a speech bubble. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
 - When you see the garden, walk through the open arch. The moths fly out with you. You bank your unspent maze coins, one coin per leftover gem, ten more coins and two tokens. Gear and charms are for this trip. Solved puzzles pay separately, even if you leave early.
 
 Every trip gets a fresh maze, including **Play again**. To revisit a favourite, press **Esc** to see its number. In the lobby, choose **Next maze** or **World → Mazes**. Enter the number, select **Load**, then **Play**. The first room will match. Later rooms depend on your door choices, answers and where you explore.
@@ -44,7 +44,8 @@ Your outdoor world, Free roam setting and classroom boosts stay as you left them
 | B | Place a cover block in Capture the Flag. |
 | M | Switch doors in Turning Halls. Elsewhere, pause and open the map. In Adventure Mode, click a star to choose a destination. |
 | E | Use doors, chests, villagers and picture trails in Turning Halls. Elsewhere, open the classroom and pause everyone. |
-| 1, 2, 3 or click | Pick an answer |
+| 1, 2, 3 or click | Select an answer |
+| Enter or Check answer | Submit the selected answer |
 | Esc | Pause, close or return. In the lobby, ask to quit. |
 | F3 | Show or hide the frame rate during play |
 | F11 | Switch full screen on or off |
@@ -175,15 +176,15 @@ The boost helps your team in Capture the Flag and Adventure. In Zombie Run it he
 ### Try a puzzle
 
 - **Reading & spelling → Reading • Find clues** takes you straight to a short reading puzzle.
-- **Reading & spelling → Spelling • Sounds** lets you click, drag or press **1**, **2** or **3** to try a sound. **Hear my word** replays your choice. **Sound out picture** or **B** plays the sounds in the pictured word, then blends them. Choose **Check** or press **Enter** when ready.
+- **Reading & spelling → Spelling • Sounds** lets you hover over a tile to hear the word it makes. Click, drag or press **1**, **2** or **3** to select a tile. **Hear my word** replays your choice. **Sound out picture** or **B** plays the sounds in the pictured word, then blends them.
 - **Maths topics → Rows and columns** in Year 3 lets you count the same dots in two ways. Try **Fractions • Same amount** in Year 4 to group quarters into halves.
 - **Science topics → Sorting animals** in Year 4 lets you pick a numbered animal or its matching answer. Click the button below the diagram for a closer look.
 
-Other than sound tiles, choosing an answer submits it. A speaker plays audio without answering. Press **B** to explore the model. **Hint** offers a clue and **Example** shows a worked step. A miss sets that choice aside. You still earn 5 coins, 20 XP and a token when you solve the puzzle.
+You can change your selection until you choose **Check answer** or press **Enter** with the Check button focused. A speaker plays audio without selecting an answer. Press **B** to explore the model. **Hint** offers a clue and **Example** shows a worked step. A miss sets that choice aside. You still earn 5 coins, 20 XP and a token when you solve the puzzle.
 
 ### Listen or read
 
-With **Voice** on, each of the 198 questions plays once as its picture appears. The recordings work offline. Hints, examples and spoken answer choices use the computer’s English voice. They stay on screen. If the computer has no English voice, their speakers are hidden. Switch **Voice** off in Settings for quiet practice.
+With **Voice** on, each of the 198 questions plays once as its picture appears. The recordings work offline. Hints, examples, most answer choices and the maze’s door and pickup lines use the computer’s English voice. Hover briefly over a choice after the question finishes to hear it. Sound tiles use recorded words. If the computer has no English voice, the text and pickup bubbles still appear. Switch **Voice** off in Settings for quiet practice.
 
 Select Spark's portrait (or your custom name) to open the locker: pick your name (1 to 18 characters), choose one of six robot skins, unlock scarf colours with coins, and view XP, Style Tokens and recent practice. Open Outfit Store from the big button in the lobby or from the locker to try on individual outfits, hats, capes, wings or discounted Full Sets live on a rotating 3D preview before buying them with Style Tokens for you, Pip, Nova and Jet. Every solved puzzle earns 1 token, finishing a round or beating a boss earns 2 tokens, and 100 coins can be traded for 1 token inside the store. A grown-up can ask which clue helped. The locker shows how each puzzle was solved. “With picture” means the player explored an extra step in the model. “After a retry” means the player worked it out after a missed answer. Use these clues to choose what to practise together.
 

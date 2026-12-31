@@ -84,7 +84,7 @@ static func render(u) -> void:
 			u.slab(Rect2(570, 28, 300, 50), INK, 18)
 			u.txt(("Slowed    %d s" if halls.battle.slowed else "Sticky gum    %d s") % ceili(halls.slow), 580, 28, 280, 50, 23, Color("ffa2c8"))
 		elif game.announce_left > 0.0:
-			_news(u, game.announcement)
+			_news(u, game.announcement, game.announcement_tip)
 		elif halls.haste > 0.0:
 			u.slab(Rect2(634, 28, 172, 50), INK, 18)
 			u.txt("Fast feet!", 640, 28, 160, 50, 23, BRASS)
@@ -95,9 +95,12 @@ static func render(u) -> void:
 	if halls.fade > 0.0:
 		u.draw_rect(Rect2(-u.margin, u.size), Color(CREAM, halls.fade))
 
-static func _news(u, text: String) -> void:
-	u.slab(Rect2(395, 28, 515, 50), INK, 18)
-	u.txt(text, 405, 28, 495, 50, 23, BRASS)
+static func _news(u, text: String, bubble := false) -> void:
+	if bubble:
+		var tail := PackedVector2Array([Vector2(638, 74), Vector2(665, 74), Vector2(653, 89)])
+		u.draw_colored_polygon(tail, CREAM)
+	u.slab(Rect2(395, 28, 515, 50), CREAM if bubble else INK, 18)
+	u.txt(text, 405, 28, 495, 50, 23, INK if bubble else BRASS, u.TITLE, 1, not bubble)
 
 static func _satchel(u, halls) -> void:
 	var bag = halls.finds

@@ -382,10 +382,10 @@ func _encounters(m: Match, dt: float) -> void:
 	if not treasure.is_empty() and pos.distance_to(plan.treasures[0]) <= 1.55:
 		if treasure == "shield":
 			gum_guard = true
-			m.cue.emit("star", "Shield blocks gum once!", _player)
+			m.cue.emit("hall_gum_shield", "Shield blocks gum once!", _player)
 		else:
 			m.coins += 5
-			m.cue.emit("star", "Sun coin   +5", _player)
+			m.cue.emit("hall_sun_coin", "Sun coin   +5", _player)
 		treasure = ""
 		if finding_item:
 			finding_item = false
@@ -410,7 +410,7 @@ func _encounters(m: Match, dt: float) -> void:
 	if visitor == "moth":
 		_player.rush = maxf(_player.rush, 9.0)
 		_player.slow_timer = 0.0
-		m.cue.emit("pad", "Moth wings!   Speed up", _player)
+		m.cue.emit("hall_moth", "Moth wings!   Speed up", _player)
 	elif _player.pos.y > 0.55:
 		return
 	elif gum_guard:

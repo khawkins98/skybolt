@@ -40,12 +40,12 @@ func _answer(correct: bool) -> void:
 	var slot: int = journal.task.order.find(int(journal.question.correct))
 	if not correct:
 		slot = (slot + 1) % 3
+	var line_index: int = app.sim.halls.opened % app.DOOR_LINES.size()
 	_key(KEY_1 + slot)
-	if journal.is_tiles():
-		_check(app.state == "question" and journal.task.preview == slot, "A tile previews without crossing")
-		_key(KEY_ENTER)
+	_check(app.state == "question" and journal.task.preview == slot, "Selecting an answer keeps the door closed")
+	_key(KEY_ENTER)
 	_check(app.state == "play" and app.sim.halls.opening >= 0, "The same transition follows either answer")
-	_check(app.announcement == "The door swings open!" and app.announce_left == 1.6, "Either answer gets the same cheerful line")
+	_check(app.announcement == app.DOOR_LINES[line_index] and app.announce_left == 2.2, "Either answer gets the same cheerful line")
 
 func _passage() -> void:
 	var old = app.sim.halls.plan
@@ -115,8 +115,16 @@ func _exercise() -> void:
 	_check(is_zero_approx(app.yaw) and not halls.walking and app.sim.player.pos.x > start.x, "Steering cancels Q without turning the camera")
 	_key(KEY_Q, false)
 	_key(KEY_D, false)
+	_check(app.first_view() and is_equal_approx(app.camera.position.y, 1.6) and not app.prefs.first, "The maze starts at eye height with its own view preference")
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(30, 0)
+	app.mouse_settle = 0.0
+	var old_yaw: float = app.yaw
+	app._input(motion)
+	_check(is_equal_approx(app.yaw - old_yaw, 30 * 0.00105 * 1.65), "Maze mouse turns are quicker at the default sensitivity")
+	app.yaw = old_yaw
 	_key(KEY_V)
-	_check(app.first_view() and is_equal_approx(app.camera.position.y, 1.6), "Switch to eye height")
+	_check(not app.first_view() and not app.prefs.first, "Maze camera toggle leaves the outdoor preference alone")
 	_key(KEY_V)
 	_key(KEY_ESCAPE)
 	_key(KEY_E)
@@ -142,7 +150,7 @@ func _exercise() -> void:
 	var coins: int = app.prefs.coins
 	_answer(false)
 	_check(halls.route.remaining() == 6 and halls.opened == 1, "First wrong turn adds a step")
-	_check(app.prefs.coins == coins and app.audio.reading.is_empty(), "A detour with no penalty alert")
+	_check(app.prefs.coins == coins and app.audio.reading == app.DOOR_LINES[0], "A detour has the same narration as an opening")
 	app._process(0.1)
 	var before_pause := halls.amount
 	_key(KEY_ESCAPE)
@@ -160,6 +168,9 @@ func _exercise() -> void:
 	app._process(0.1)
 	app._process(0.1)
 	_check(halls.treasure.is_empty() and app.sim.coins == 5, "Pick up a sun coin once")
+	_check(app.announcement_tip and app.announcement == "You found a sun coin!", "The first coin shows a pickup bubble")
+	app.event("hall_sun_coin", "Sun coin   +5", app.sim.player)
+	_check(not app.announcement_tip and app.announcement == "Sun coin   +5", "Later coins keep the short pickup notice")
 	for door in halls.plan.doors:
 		if door.subject == subject:
 			app.sim.player.reset_to(door.pos + door.normal * 2.0)

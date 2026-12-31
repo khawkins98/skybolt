@@ -14,6 +14,14 @@ const ToolMotion = preload("actors/tool_motion.gd")
 const StorePreview = preload("store_preview.gd")
 const WarmUp = preload("warm_up.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
+const HALL_TURN_MULTIPLIER := 1.65
+const ANSWER_HOVER_DELAY := 0.35
+const DOOR_LINES := ["The door swings open!", "Another passage is revealed!", "A new hall awaits!"]
+const HALL_PICKUPS := {
+	"hall_sun_coin": ["star", "You found a sun coin!"],
+	"hall_gum_shield": ["star", "You found a shield! It blocks gum once."],
+	"hall_moth": ["pad", "A moth lent you its speed!"],
+}
 const STEP := 1.0 / 60.0
 ## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
 ## must not choose a subject or answer a puzzle, and each stray one extends it.
@@ -81,6 +89,11 @@ var announcement := ""
 var announce_left := 0.0
 ## While this runs, routine news cannot replace the message on screen.
 var headline := 0.0
+var announcement_tip := false
+var _hall_pickups_seen := {}
+var _hovered_answer := -1
+var riddle_choice := -1
+var _answer_hover_left := 0.0
 var active_zone := -1
 var reward := 0
 var record := false
@@ -136,7 +149,7 @@ func _reset_quiz_context() -> void:
 
 func _update_camera_near() -> void:
 	if camera:
-		camera.near = 0.06 if prefs.first else 0.25
+		camera.near = 0.06 if prefers_first_view() else 0.25
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -212,6 +225,11 @@ func _rest_bow() -> void:
 	_bow_press = 0.0
 
 func change(page: String) -> void:
+	if state == "riddle":
+		audio.stop()
+	riddle_choice = -1
+	_hovered_answer = -1
+	_answer_hover_left = 0.0
 	map_hint_zone = -1
 	_road_guide.cancel()
 	keys.clear()
@@ -307,6 +325,8 @@ func launch(selection: String = mode, roam: bool = exploring) -> void:
 		audio.say(mode)
 
 func _reset_round() -> void:
+	_hall_pickups_seen.clear()
+	announcement_tip = false
 	started = false
 	on_pad = false
 	jump = false
@@ -423,7 +443,7 @@ func _warm_up(request: Scenario) -> bool:
 func align_camera():
 	yaw = 0
 	view = 0
-	pitch = -0.14 if (sim and sim.boss_rush) else (-0.075 if prefs.first else -0.22)
+	pitch = -0.14 if (sim and sim.boss_rush) else (-0.075 if prefers_first_view() else -0.22)
 	pitch_view = pitch
 	boom = 6.1
 	shake = 0.0
@@ -440,9 +460,12 @@ func align_camera():
 	if bosses:
 		bosses.update(0.0, sim)
 
+func prefers_first_view() -> bool:
+	return prefs.halls_first if mode == "halls" else prefs.first
+
 ## During a giant moment the camera turns to face the player, even in first person.
 func first_view() -> bool:
-	return prefs.first and not Mode.of(mode).get("isometric", false) and not (sim and sim.giant_turn() > 0.0)
+	return prefers_first_view() and not Mode.of(mode).get("isometric", false) and not (sim and sim.giant_turn() > 0.0)
 
 ## Opens a screen the player did not ask for.
 func interrupt(page: String) -> void:
@@ -461,8 +484,9 @@ func toggle_view():
 		notify("Close view" if iso_zoom else "Wide view", 1.2)
 		ui.queue_redraw()
 		return
-	prefs.first = not prefs.first
-	pitch = -0.075 if prefs.first else -0.22
+	var view_key := "halls_first" if mode == "halls" else "first"
+	prefs[view_key] = not prefers_first_view()
+	pitch = -0.075 if prefers_first_view() else -0.22
 	pitch_view = pitch
 	shake = 0.0
 	if camera:
@@ -472,10 +496,11 @@ func toggle_view():
 	if sim:
 		follow(0.25)
 		party.update(0.0, camera, first_view())
-		notify("First person" if prefs.first else "Third person",1.3)
+		notify("First person" if prefers_first_view() else "Third person",1.3)
 	journal.write()
 
 func notify(message: String, life := 2.2):
+	announcement_tip = false
 	announcement = message
 	announce_left = life
 	headline = 1.6 if life > 2.2 else 0.0
@@ -519,6 +544,12 @@ func _show_breaks() -> void:
 		shake = maxf(shake, 0.22)
 
 func event(key: String, message: String, actor):
+	var pickup: Array = HALL_PICKUPS.get(key, [])
+	var first_pickup := false
+	if not pickup.is_empty():
+		first_pickup = not _hall_pickups_seen.has(key)
+		_hall_pickups_seen[key] = true
+		key = pickup[0]
 	if key == "mine":
 		_mine_impact = sim.workshop.last_hit
 		return
@@ -735,7 +766,11 @@ func event(key: String, message: String, actor):
 		audio.fx("zap")
 		if party:
 			party.zap_burst(actor)
-	if message != "" and not (headline > 0.0 and key in ["pad", "turbo", "aegis", "notice", "checkpoint"]):
+	if first_pickup:
+		notify(pickup[1], 3.2)
+		announcement_tip = true
+		audio.read(pickup[1])
+	elif message != "" and not (headline > 0.0 and key in ["pad", "turbo", "aegis", "notice", "checkpoint"]):
 		notify(message, 2.5 if key == "armor_block" else 2.2)
 	if actor and party:
 		if key == "shock":
@@ -923,10 +958,41 @@ func open_puzzle():
 	change("question")
 	audio.hear_question(journal.target_word())
 
+func _read_choice(slot: int) -> void:
+	if slot < 0 or slot >= 3:
+		return
+	_hovered_answer = slot
+	_answer_hover_left = 0.0
+	if state == "riddle":
+		audio.read(Villagers.LABELS[slot])
+		return
+	if journal.task.missed.has(slot):
+		return
+	if journal.is_tiles():
+		audio.pronounce(journal.word_for(slot))
+	elif journal.can_read_answer(slot) and audio.can_read():
+		audio.read(journal.speech(journal.answer_text(slot)))
+
+func _update_answer_hover(dt: float) -> void:
+	var target: String = ui.pointed.trim_prefix("hear_")
+	var slot := int(target[-1]) if target.begins_with("answer") else -1
+	if slot != _hovered_answer:
+		_hovered_answer = slot
+		_answer_hover_left = ANSWER_HOVER_DELAY
+	if slot < 0 or drag_slot >= 0 or _answer_hover_left <= 0.0:
+		return
+	# Give the recorded question time to finish before reading a choice.
+	if audio.speaker.playing and audio.speaker.stream == audio.prompt_clip:
+		return
+	_answer_hover_left -= dt
+	if _answer_hover_left <= 0.0:
+		_read_choice(slot)
+
 func submit(slot: int):
 	if state != "question" or slot < 0 or slot >= journal.task.order.size() or journal.task.missed.has(slot):
 		return
 	audio.stop()
+	journal.task.preview = -1
 	freed_mate_name = ""
 	forged_armor_name = ""
 	if quiz_context.kind == "door":
@@ -935,12 +1001,13 @@ func submit(slot: int):
 		var solved := journal.answer(slot, false, true)
 		if solved and journal.task.get("door_retry", false):
 			sim.halls.solved_topic = journal.question.topic
-		journal.task.preview = -1
+		var line_index: int = sim.halls.opened % DOOR_LINES.size()
 		_reset_quiz_context()
 		sim.halls.enter_door(solved)
 		audio.fx("blink", -13.0, 0.76)
 		change("play")
-		notify("The door swings open!", 1.6)
+		notify(DOOR_LINES[line_index], 2.2)
+		audio.read(DOOR_LINES[line_index])
 		return
 	var word := journal.target_word()
 	var award_boost: bool = quiz_context.kind == "boost"
@@ -1315,7 +1382,10 @@ func action(id: String):
 			if state == "question" and journal.is_tiles() and journal.task.preview >= 0:
 				audio.pronounce(journal.word_for(journal.task.preview))
 		"check_word":
-			submit(journal.task.preview)
+			if state == "question":
+				submit(journal.task.preview)
+			elif state == "riddle" and riddle_choice >= 0:
+				Villagers.check_riddle(self)
 		"help":
 			action(ui.next_help())
 		"Hint","Example":
@@ -1328,20 +1398,18 @@ func action(id: String):
 			audio.stop()
 			change(_leave_quiz("classroom"))
 		_:
-			if id.begins_with("hear_answer"):
-				var heard := int(id[-1])
-				if journal.can_read_answer(heard):
-					audio.read(journal.speech(journal.answer_text(heard)))
-			elif id.begins_with("answer"):
-				var slot = int(id[-1])
-				if journal.task.missed.has(slot):
-					return
-				if journal.is_tiles():
-					journal.task.preview = slot
-					ui.selected = ""
-					audio.pronounce(journal.word_for(slot))
+			if state == "question" and id.begins_with("hear_answer"):
+				_read_choice(int(id[-1]))
+			elif state in ["question", "riddle"] and id.begins_with("answer"):
+				var slot := int(id[-1])
+				if state == "riddle":
+					riddle_choice = slot
 				else:
-					submit(slot)
+					if journal.task.missed.has(slot):
+						return
+					journal.task.preview = slot
+				ui.selected = "check_word"
+				_read_choice(slot)
 			elif id.begins_with("topic"):
 				journal.choose_topic(int(id.substr(5)))
 				open_puzzle()
@@ -1566,11 +1634,12 @@ func _input(e):
 					if mode == "adventure":
 						keys[key] = true
 				_: keys[key] = true
-		elif state in ["trade", "riddle"] and key >= KEY_1 and key <= KEY_5:
+		elif state == "trade" and key >= KEY_1 and key <= KEY_5:
 			action("hall_" + str(key - KEY_1))
-		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
+		elif state in ["question", "riddle"] and key in [KEY_1, KEY_2, KEY_3]:
+			ui.pointed = ""
 			action("answer"+str(key-KEY_1))
-		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
+		elif state in ["question", "riddle"] and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "check_word"]:
 			action("check_word")
 		elif state=="question" and key==KEY_B:
 			action(ui.picture_action())
@@ -1601,8 +1670,10 @@ func _input(e):
 			elif mouse_settle <= 0.0 and not sim.giant_moment() and not needs_mouse_capture():
 				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
 				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
-				yaw += dx * 0.00105 * prefs.sensitivity
-				pitch = clampf(pitch - dy * 0.00095 * prefs.sensitivity, -1.0 if prefs.first else -0.75, 0.9 if prefs.first else 0.22)
+				var sensitivity: float = prefs.sensitivity * (HALL_TURN_MULTIPLIER if mode == "halls" else 1.0)
+				var first := prefers_first_view()
+				yaw += dx * 0.00105 * sensitivity
+				pitch = clampf(pitch - dy * 0.00095 * sensitivity, -1.0 if first else -0.75, 0.9 if first else 0.22)
 		else:
 			if state == "store" and store_dragging and store_preview:
 				store_preview.spin_by((e.position.x - store_drag_x) * 0.012)
@@ -1668,6 +1739,8 @@ func axis(plus,minus):
 	return int(keys.has(plus))-int(keys.has(minus))
 
 func _process(dt):
+	if state in ["question", "riddle"]:
+		_update_answer_hover(dt)
 	timer += dt
 	mouse_settle = maxf(0.0, mouse_settle - dt)
 	danger_flash = maxf(0.0, danger_flash - dt * 1.4)

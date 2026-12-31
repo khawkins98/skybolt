@@ -127,7 +127,7 @@ func pause_panel():
 		txt("Hold Q to walk. M doors. T secrets.",472,363,496,59,23,PALE,BODY)
 	else:
 		btn("map","World map    M",482,363,476,59)
-	var view_label := "Third person" if data.first else "First person"
+	var view_label := "Third person" if g.prefers_first_view() else "First person"
 	if g.mode == "adventure":
 		view_label = "Zoom out" if g.iso_zoom else "Zoom in"
 	btn("view","V     " + view_label,482,440,476,59)
@@ -148,7 +148,7 @@ func options():
 		var y = 157+i*52
 		var text: String
 		if k=="view":
-			text = "First person" if data.first else "Third person"
+			text = "First person" if g.prefers_first_view() else "Third person"
 			if g.sim and g.mode == "adventure":
 				text = "Close" if g.iso_zoom else "Wide"
 		elif k=="quality":
@@ -473,7 +473,7 @@ func drop_zone() -> Rect2:
 ## What solving this puzzle does, in a few words.
 func quiz_prize() -> String:
 	match g.quiz_context.kind:
-		"door": return "Pick a tile, then Check" if journal.is_tiles() else "Pick an answer to open"
+		"door": return "Open the door"
 		"boss":
 			var jailed: Array[String] = g.sim.jailed_names()
 			if jailed.is_empty():
@@ -530,6 +530,7 @@ func quiz():
 		_tile_answers()
 	else:
 		_answers(audible)
+	_confirm_answer(500 if tiles else 566)
 	_picture(audible)
 	_help(audible)
 	if g.quiz_context.kind == "boost":
@@ -563,19 +564,20 @@ func _question(audible: bool) -> void:
 func _answers(audible: bool) -> void:
 	for i in 3:
 		var id := "answer"+str(i)
-		var r := Rect2(752,322+i*92,594,78)
+		var r := Rect2(752,322+i*82,594,70)
 		var missed: bool = i in journal.task.missed
 		var can_hear: bool = audible and g.audio.can_read() and journal.can_read_answer(i)
-		var ear := Rect2(r.end.x-66,r.position.y+8,58,62)
+		var ear := Rect2(r.end.x-66,r.position.y+6,58,56)
 		# Listed first, so a click on the speaker reads instead of answering.
 		var listening: bool = can_hear and interact("hear_"+id,ear)
 		var hot: bool = not missed and interact(id,r) and not listening
 		if hot:
 			slab(r.grow(4),WHITE,20)
-		slab(r,Color("708cb2") if missed else Color("fff094") if hot else Color("edf7ff"),16,NAVY,3)
-		slab(Rect2(768,r.position.y+16,47,45),OCEAN if missed else BLUE,10)
-		txt(i+1,768,r.position.y+15,47,45,24)
-		txt(journal.answer_text(i),833,r.position.y,440 if can_hear else 494,78,28,NAVY,BODY,0,false)
+		var fill := Color("708cb2") if missed else Color("b0f4e3") if i == journal.task.preview else Color("fff094") if hot else Color("edf7ff")
+		slab(r,fill,16,NAVY,3)
+		slab(Rect2(768,r.position.y+12,47,45),OCEAN if missed else BLUE,10)
+		txt(i+1,768,r.position.y+11,47,45,24)
+		txt(journal.answer_text(i),833,r.position.y,440 if can_hear else 494,70,28,NAVY,BODY,0,false)
 		if can_hear:
 			if listening:
 				slab(ear,BLUE,14)
@@ -587,16 +589,18 @@ func _tile_answers() -> void:
 		var r := Rect2(757+i*200,330,180,126)
 		var missed: bool = i in task.missed
 		var hot: bool = not missed and interact("answer"+str(i),r)
-		var fill := Color("708cb2") if missed else GOLD if hot else Color("b0f4e3") if i==task.preview else Color("edf7ff")
+		var fill := Color("708cb2") if missed else Color("b0f4e3") if i == task.preview else GOLD if hot else Color("edf7ff")
 		slab(Rect2(r.position+Vector2(0,7),r.size),NAVY,22)
 		slab(r,fill,22,WHITE if hot else NAVY,4)
 		slab(Rect2(r.position+Vector2(11,10),Vector2(30,28)),OCEAN if missed else BLUE,9)
 		txt(i+1,r.position.x+11,r.position.y+9,30,28,19)
 		txt(journal.answer_text(i),r.position.x+15,r.position.y+6,150,115,55,NAVY,BODY,1,false)
-	if task.preview>=0:
-		btn("check_word","Check",813,500,466,76,"gold",31)
+
+func _confirm_answer(y: float) -> void:
+	if journal.task.preview >= 0:
+		btn("check_word", "Check answer    Enter", 813, y, 466, 48, "gold", 24)
 	else:
-		txt("Pick a tile",755,500,584,76,28,PALE,BODY)
+		txt("Choose an answer, then Check", 752, y, 594, 48, 23, PALE, BODY)
 
 ## The photo plays the target. The lower row plays the learner's own word.
 func _tile_listen(id: String, label: String, row: Rect2, button: Rect2) -> void:
@@ -630,7 +634,7 @@ func _picture(audible: bool) -> void:
 	var label: String = model.action_label(q,journal.task.step)
 	var w := TITLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+76.0
 	var tab := Rect2(BOARD.get_center().x-w*0.5,BOARD.end.y-13,w,43)
-	# Sorting cards submit an answer. Keep the experiment on its own tab.
+	# Sorting cards select an answer. Keep the experiment on its own tab.
 	var hot: bool = interact("model",tab if cards else BOARD.grow_side(SIDE_BOTTOM,30))
 	if cards:
 		_animal_choices()
@@ -648,8 +652,10 @@ func _animal_choices() -> void:
 		var missed: bool = i in journal.task.missed
 		if missed:
 			slab(r,Color("61779966"),19)
-		elif interact("answer_picture"+str(i),r):
-			slab(r,Color.TRANSPARENT,19,BLUE,4)
+		else:
+			var hot: bool = interact("answer_picture"+str(i),r)
+			if hot or i == journal.task.preview:
+				slab(r,Color.TRANSPARENT,19,Color("077875") if i == journal.task.preview else BLUE,4)
 		var badge := Rect2(r.position+Vector2(6,5),Vector2(32,32))
 		slab(badge,OCEAN if missed else BLUE,9)
 		txt(i+1,badge.position.x,badge.position.y,32,32,21)
