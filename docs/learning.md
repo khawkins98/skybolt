@@ -14,6 +14,12 @@ When a choice misses, look at the hint or example together. Invite a fresh attem
 
 If you want to follow progress, jot down the topic and what helped. Distinguish an independent answer, a self-chosen strategy, a prompted answer and a correction that needs another try. Return to tricky ideas on another day. Revisit an earlier year if a new idea feels too big.
 
+## Trying a door together
+
+In **Turning Halls**, every answer opens a door and the maze quietly changes the route. Let the player pause and try the picture before choosing. There’s no need to point out a detour. The next visit to the same subject and year can bring back the unfinished puzzle with a clue and the tried choice set aside. A correct retry earns the full reward. The finish screen counts visits to each subject and names the last topic solved on a retry. To revisit a subject, press **M** until its name appears, then hold **Q** to walk there.
+
+For a spelling door, ask “Which sound is missing?” Listen to the picture and try a tile aloud before checking it. Later, see if the player can find the same sound in a different word. For example, after building *ship*, ask where they hear *sh* in *fish*. Reaching the garden tells you they completed the game. A fresh example tells you more about what they learned.
+
 ## Scope
 
 The year labels use England’s lower key stage 2 as a guide. The bank samples curriculum topics for short practice. It cannot cover a whole programme of study or assess independent writing, extended reading and practical investigation. Schools may sequence the material differently.

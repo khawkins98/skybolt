@@ -27,6 +27,16 @@ impl Mode {
     pub fn roster(self, seed: i64, base: f64, side_lane: f64, wing_side: f64) -> Vec<Spawn> {
         match self {
             Self::Flag => flag_team(seed, base, side_lane),
+            // The first hall places the solo runner at its own entrance.
+            Self::Halls => vec![Spawn {
+                role: "player",
+                lane: 0.,
+                start: [0., 0.],
+                respawn: None,
+                flank: 0.,
+                faces_back: false,
+                creeper: false,
+            }],
             Self::Run => runners(
                 false,
                 &[

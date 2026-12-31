@@ -17,6 +17,7 @@ const CourseEvents = preload("res://course_events.gd")
 const FlagRound = preload("res://flag_round.gd")
 const FlagCombat = preload("res://flag_combat.gd")
 const FlagBots = preload("res://flag_bots.gd")
+const Halls = preload("res://halls/round.gd")
 const FieldCover = preload("res://field_cover.gd")
 const EPS := 0.00001
 const STEP := 1.0 / 60.0
@@ -67,6 +68,7 @@ var camp: AdventureCamp
 var workshop: Workshop
 var course_events: CourseEvents
 var race: Race
+var halls: Halls
 var cover: FieldCover
 var stars: Array[Dictionary]
 var items: Array[Dictionary]
@@ -113,13 +115,17 @@ func _init(course: Track, rookie: bool = true, selection: SkyboltRules = null) -
 	if mode in ["run", "adventure"]:
 		course_events = CourseEvents.new(track, rules, has_bosses())
 	easy = rookie
-	_spatial = track.create_spatial(smashed_blocks, BODY_RADIUS)
 	# Multiple replays may share the same procedural geometry, never pickup state.
 	stars = track.pickups.duplicate(true)
 	items = track.items.duplicate(true)
 	chests = track.chests.duplicate(true)
 	_spawn_team(rules)
 	player = runners[0]
+	if mode == "halls":
+		squad = 1
+		halls = Halls.new(track.variant, player)
+		return
+	_spatial = track.create_spatial(smashed_blocks, BODY_RADIUS)
 	if mode == "flag":
 		cover = FieldCover.new()
 		cover.layout_changed.connect(_spatial.set_cover)
@@ -483,6 +489,11 @@ func tick(dt: float, move: Vector2, jump: bool, dash: bool, fire: bool = false, 
 	while dt > EPS and not done:
 		var step := minf(dt, STEP)
 		elapsed += step
+		if halls:
+			halls.tick(self, step, move, jump)
+			jump = false
+			dt -= step
+			continue
 		_hint_wait = maxf(0.0, _hint_wait - step)
 		for key in BUFF_KEYS:
 			boosts[key] = maxf(0.0, boosts[key] - step)

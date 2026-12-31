@@ -46,16 +46,32 @@ func _exercise() -> void:
 		var ready := WarmUp.looks(app.stage)
 		_check(ready.size() > 8, mode + " finds the looks to rehearse")
 		var late: Dictionary[String, String] = {}
-		# Visit each district once, then set off every effect built on demand.
-		for zone in app.track.zones:
-			app.arena.focus_on(Vector3(0.0, 0.0, float(zone.z)))
-			_collect(ready, late, "district " + str(zone.kind))
-		_set_off_effects()
+		if app.sim.halls:
+			# The final garden and both visitors need warmed materials too.
+			var halls = app.sim.halls
+			_check(app.stage.visible, "Maze becomes visible after the lighting step")
+			_check(app.stage.find_children("*", "OmniLight3D", true, false).is_empty(),
+					"Maze needs no local lamp shaders")
+			for i in 5:
+				app.sim.player.pos = halls.plan.doors[0].pos + halls.plan.doors[0].normal
+				app.sim.tick(0.02, Vector2.ZERO, false, false)
+				halls.enter_door(true)
+				app.sim.tick(1.3, Vector2.ZERO, false, false)
+				app.arena.sync(app, 0.02)
+				_collect(ready, late, "hall %d" % i)
+			_check(halls.plan.finale, "Maze reaches the garden arch")
+		else:
+			# Visit each district, then set off every effect built on demand.
+			for zone in app.track.zones:
+				app.arena.focus_on(Vector3(0.0, 0.0, float(zone.z)))
+				_collect(ready, late, "district " + str(zone.kind))
+			_set_off_effects()
 		_collect(ready, late, "effects")
 		for look in late:
 			_check(false, "%s first draws %s during play (%s)" % [mode, look.left(90), late[look]])
 		_check(late.is_empty(), mode + " rehearses every look before play")
 	await _check_quit_while_loading()
+	await _check_restart("play_halls", 2)
 	await _check_restart("boss_battle", 1)
 	await _check_restart("boss_battle", 2)
 	await _check_restart("play_flag", 0)

@@ -1,6 +1,6 @@
 # Skybolt audio
 
-The files in `public/audio/` were made for this game. The first twelve announcer calls come from one OpenAI Sound studio-style read; the nine marked Chatterbox were made later with an open speech model, matched to the same announcer. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
+The files in `public/audio/` were made for this game. The first twelve announcer calls share one OpenAI Sound recording. The nine lines marked Chatterbox use an open speech model matched to the announcer. The two Turning Halls lines share a separate OpenAI Sound take with a Welsh English guide. Each clip was cut in a silent gap, faded at the edges, levelled to approximately −16 LUFS and encoded as mono MP3. These clips can play offline.
 
 | File | Seconds | Spoken line |
 |---|---:|---|
@@ -25,6 +25,8 @@ The files in `public/audio/` were made for this game. The first twelve announcer
 | netherite_armor.mp3 | 1.21 | Netherite armor! *(Chatterbox)* |
 | sword.mp3 | 0.74 | Sword ready! *(Chatterbox)* |
 | pickaxe.mp3 | 0.83 | Pickaxe ready! *(Chatterbox)* |
+| halls.mp3 | 5.75 | Welcome to the Turning Halls! Pick a door and solve its puzzle to find daylight. |
+| halls_exit.mp3 | 3.03 | You found daylight! The moths are free! |
 
 The original instrumental `music.mp3` combines mallet percussion, syncopated bass, strings and brass at 128 BPM. The 32-bar stereo loop lasts 60 seconds. Its ending rings over the first beat to smooth the join.
 
@@ -36,7 +38,9 @@ The desktop game and both portable viewers include 198 offline prompt recordings
 
 With voice enabled, each game plays the question once when it opens. On the desktop, click the question to replay it. The browser game has a **Question** button. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
 
-Desktop hints, examples and answers have no recordings. The game reads them with an English system voice: **Hint** and **Example** speak as they open, a missed answer reads its hint after the encouragement clip, and each speaker repeats its own text. `pick_voice` in [sound.gd](../godot/sound.gd) prefers a clear or downloaded high-quality voice and skips the joke voices that Macs list. Without an English voice the text stays in print. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
+Door puzzles in Turning Halls use the recorded questions and the same soft opening sound for either answer. They skip the usual praise and retry voices.
+
+Desktop hints, examples and individual answer choices use an English system voice. **Hint** and **Example** speak as they open. Outside Turning Halls, a missed answer plays an encouragement clip followed by the hint. Each speaker button repeats its own text. `pick_voice` in [sound.gd](../godot/sound.gd) prefers a clear or downloaded high-quality voice and skips the joke voices that Macs list. Without an English voice the text stays in print. The browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
 
 ## Spelling
 
