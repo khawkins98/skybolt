@@ -13,6 +13,14 @@ func _check(ok: bool, label: String) -> void:
 		push_error("%s in hall %d" % [label, _seed])
 
 func _initialize() -> void:
+	# Cover both classic entrances and new, wider starts.
+	var sizes := {}
+	for world in range(10000, 10128):
+		var entrance := Plan.new(world, 0, 0, false, "")
+		_seed = entrance.seed_value
+		sizes[entrance.size] = true
+		_layout(entrance, true)
+	_check(sizes.has(7) and sizes.has(9), "The first room varies in size")
 	for world in range(1230, 1262):
 		var route := SkyboltHalls.new()
 		var subject := ""

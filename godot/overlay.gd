@@ -96,8 +96,8 @@ func _draw():
 		draw_rect(Rect2(left + w - 58.0, top + 58.0, 24.0, h - 116.0), inner)
 
 func pause_panel():
-	panel("Game paused",600,670)
 	var halls: bool = g.mode == "halls"
+	panel("Maze %d paused" % g.track.variant if halls else "Game paused",600,670)
 	var encounter: bool = not g.sim.active_encounter.is_empty()
 	btn("resume","Resume    E" if encounter else "Resume",482,190,476,70,"gold",32)
 	if halls or encounter:
@@ -932,13 +932,13 @@ func region_map():
 	if live and g.mode == "adventure":
 		AdventureMap.render(self)
 		return
-	panel("World %d    •    %s" % [data.route, "Map" if live else "Preview"],1090,744)
+	var halls: bool = g.mode == "halls"
+	panel("%s %d    •    %s" % ["Maze" if halls else "World", g.track.variant, "Map" if live else "Preview"],1090,744)
 	var n = g.track.zones.size()
 	var spec := Mode.of(g.mode)
 	var caption := "%s    •    %s" % [spec.title, spec.map_caption]
 	if live and g.sim.boss_rush:
 		caption = "Boss Battle    •    " + ("Ender Dragon" if g.sim.defeated_bosses.has("warden") else "Deep Warden")
-	var halls: bool = g.mode == "halls"
 	txt(caption if halls else "%s    •    %d/%d visited" % [caption, g.travel_seen.size(), n],220,143,1000,45,27,PALE)
 	var hint_color := GREEN if g.map_hint_zone >= 0 else WHITE
 	# Keep Back and Play before the district list in keyboard focus order.
@@ -946,10 +946,15 @@ func region_map():
 		txt(AdventureMap.directions(g),210,198,1020,40,23,hint_color,BODY)
 		btn("resume","Back",539,662,362,65,"gold",28)
 	else:
-		btn("roll","New world",230,204,211,54)
-		btn("expedition",("Free roam    ON" if g.exploring else "Free roam    OFF"),457,204,253,54,"teal" if g.exploring else "dark")
+		btn("switch_preview", "Worlds" if halls else "Mazes", 204,54,170,48,"dark",23)
+		btn("roll","New maze" if halls else "New world",230,204,211,54)
+		if halls:
+			txt("or enter a number",457,204,253,54,23,PALE,BODY)
+		else:
+			btn("expedition",("Free roam    ON" if g.exploring else "Free roam    OFF"),457,204,253,54,"teal" if g.exploring else "dark")
 		slab(Rect2(732,205,329,56),NAVY,15)
-		txt("World number" if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
+		var prompt := "Maze number" if halls else "World number"
+		txt(prompt if g.seed_input=="" else g.seed_input,744,204,305,56,22,PALE,BODY)
 		btn("apply","Load",1078,204,132,54,"blue",24)
 		if halls:
 			HallHUD.preview(self)

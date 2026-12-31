@@ -84,6 +84,9 @@ var return_page := "lobby"
 var topics_from_classroom := false
 var last_click_page := ""
 var seed_input := ""
+# A preview reserves this number until launch. Outdoor games keep their saved world.
+var next_maze := Halls.fresh_world()
+var _outdoor_mode := "flag"
 var practice_count := 0
 var drag_slot := -1
 var drag_from := Vector2.ZERO
@@ -164,10 +167,11 @@ func preview(selection: String = mode) -> void:
 		return
 	mode = selection
 	map_hint_zone = -1
-	track = Track.new(mode, prefs.route)
+	track = Track.new(mode, next_maze if mode == "halls" else prefs.route)
 	if mode == "halls":
 		travel_seen = []
 		return
+	_outdoor_mode = mode
 	var key = mode + str(prefs.route)
 	if not prefs.discoveries.has(key):
 		prefs.discoveries[key] = []
@@ -263,7 +267,10 @@ func launch(selection: String = mode, roam: bool = exploring) -> void:
 	_dispose()
 	_scenario = request
 	mode = request.mode
-	if not track or track.mode != mode or track.variant != prefs.route:
+	if mode == "halls":
+		preview()
+		next_maze = Halls.fresh_world(track.variant)
+	elif not track or track.mode != mode or track.variant != prefs.route:
 		preview()
 	change("loading")
 	# A cancelled load and its replacement can both see state == "loading".
@@ -1142,7 +1149,13 @@ func action(id: String):
 			change("topics")
 		"worlds":
 			seed_input = ""
+			if mode == "halls":
+				preview()
 			change("worlds")
+		"switch_preview":
+			if state == "worlds":
+				seed_input = ""
+				preview(_outdoor_mode if mode == "halls" else "halls")
 		"map":
 			if sim and sim.halls:
 				if state == "play":
@@ -1155,13 +1168,16 @@ func action(id: String):
 			return_page = state
 			change("map")
 		"roll","apply":
-			if id == "roll":
-				prefs.route = randi_range(1000,9999)
-			elif int(seed_input)>0:
-				prefs.route = int(seed_input)
+			var number := int(seed_input)
 			seed_input = ""
+			if id == "apply" and number <= 0:
+				return
+			if mode == "halls":
+				next_maze = Halls.fresh_world(next_maze) if id == "roll" else number
+			else:
+				prefs.route = randi_range(1000,9999) if id == "roll" else number
+				journal.write()
 			preview()
-			journal.write()
 		"expedition":
 			map_hint_zone = -1
 			exploring = not exploring
