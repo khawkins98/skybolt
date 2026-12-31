@@ -2,22 +2,47 @@ extends Node3D
 
 ## A runner's pose is derived from the distance travelled and the physics
 ## state. Waiting, jumping, landing, turning and carrying all blend together.
+const Runner = preload("res://runner.gd")
+const Match = preload("res://match.gd")
+const Track = preload("res://track.gd")
+const ToolMotion = preload("tool_motion.gd")
 const Kit = preload("kit.gd")
+const Creature = preload("creature.gd")
 const PAINT = preload("paint.gdshader")
 const CLOTH = preload("cloth.gdshader")
 const SHADOW = preload("shadow.gdshader")
 const BUBBLE = preload("bubble.gdshader")
 
-var runner
+class Limb:
+	var sign: int
+	var arm: MeshInstance3D
+	var glove: MeshInstance3D
+	var thigh: MeshInstance3D
+	var boot: MeshInstance3D
+
+	func _init(side: int, upper: MeshInstance3D, hand: MeshInstance3D, leg: MeshInstance3D, foot: MeshInstance3D) -> void:
+		sign = side
+		arm = upper
+		glove = hand
+		thigh = leg
+		boot = foot
+
+
+## How much a giant grows when the camera turns to face it.
+const LOOM := [8.6, 7.9, 4.6]
+
+var runner: Runner
 var torso: MeshInstance3D
 var helmet: MeshInstance3D
 var eyes: MeshInstance3D
-var limbs := []
+var limbs: Array[Limb] = []
 var shadow: MeshInstance3D
 var shield: MeshInstance3D
 var grip: Node3D
 var armor_overlay: MeshInstance3D
 var held_tool: MeshInstance3D
+var _tool_motion := ToolMotion.new()
+var _tool_trail: MeshInstance3D
 var outfit_node: MeshInstance3D
 var hat_node: MeshInstance3D
 var cape_node: MeshInstance3D
@@ -35,6 +60,7 @@ var landing := 0.0
 var incoming := 0.0
 var wind := 0.0
 var _opacity := 1.0
+var _lens_gap := 0.0
 var _last_tier := -1
 var _last_charge := Color(-1, -1, -1)
 var _last_armor_tier := 0
@@ -44,14 +70,26 @@ var _creeper_legs: Array[MeshInstance3D] = []
 var _piglin_root: Node3D
 var _piglin_torso: MeshInstance3D
 var _piglin_head: MeshInstance3D
-var _piglin_limbs: Array = []
+var _piglin_limbs: Array[Limb] = []
 var _dragon_root: Node3D
 var _dragon_wings: Array[Node3D] = []
+var _dragon_face: MeshInstance3D
 var _creeper_base_scale := Vector3.ONE
 var _creeper_lit := false
+## Bodies for the other dimensions' monsters, by look. Zombie Run only.
+var _forms: Dictionary[String, Creature] = {}
+var _guard: MeshInstance3D
+var _slip_lit := false
+var _wind_lit := false
+## Eases a giant along the ground when the match shoves it down the road.
+var _shoved := Vector3.ZERO
+var _last_spot := Vector3.INF
 var sneaking := 0.0
 var foot_beat := 0
 var step := false
+var landed := false
+var wing_beat := false
+var _wing_phase := 0
 static var _overlay_cache: Dictionary = {}
 static var _tool_cache: Dictionary = {}
 static var _outfit_cache: Dictionary = {}
@@ -60,7 +98,7 @@ static var _cape_cache: Dictionary = {}
 static var _clasp_cache: Dictionary = {}
 
 
-func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
+func build(actor: Runner, kit: Kit, gear: Dictionary = {}) -> void:
 	runner = actor
 	scale = kit.body_scale
 	_creeper_base_scale = kit.body_scale
@@ -85,7 +123,7 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 			var glove := kit.make(shoulder, &"glove", Vector3(0,-.289,0), armour, hand)
 			var thigh := kit.make(torso, &"thigh", Vector3(.191*hand,-.285,0), armour)
 			var boot := kit.make(thigh, &"boot", Vector3(0,-.282,0), armour, hand)
-			limbs.append({"arm": shoulder, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+			limbs.append(Limb.new(hand, shoulder, glove, thigh, boot))
 			if hand == 1:
 				grip = Node3D.new()
 				glove.add_child(grip)
@@ -93,11 +131,14 @@ func build(actor, kit: Kit, gear: Dictionary = {}) -> void:
 				held_tool = MeshInstance3D.new()
 				held_tool.material_override = armour
 				held_tool.position = Vector3(0.06, -0.02, -0.04)
-				held_tool.rotation = Vector3(-0.85, 0.0, -0.18)
-				held_tool.scale = Vector3(1.32, 1.32, 1.32)
 				held_tool.visible = false
 				held_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				grip.add_child(held_tool)
+				if not runner.zombie:
+					_tool_trail = MeshInstance3D.new()
+					ToolMotion.dress_trail(_tool_trail)
+					_tool_trail.visible = false
+					add_child(_tool_trail)
 	if runner.giant:
 		_build_giant_forms()
 	armor_overlay = MeshInstance3D.new()
@@ -320,7 +361,7 @@ func _build_giant_forms() -> void:
 		boot.material_override = armour
 		boot.position = Vector3(0, -0.28, 0)
 		thigh.add_child(boot)
-		_piglin_limbs.append({"arm": arm, "glove": glove, "thigh": thigh, "boot": boot, "sign": hand})
+		_piglin_limbs.append(Limb.new(hand, arm, glove, thigh, boot))
 	_dragon_root = Node3D.new()
 	_dragon_root.visible = false
 	_dragon_root.position = Vector3(0, 1.65, 0)
@@ -339,9 +380,31 @@ func _build_giant_forms() -> void:
 		wp.add_child(wing)
 		_dragon_root.add_child(wp)
 		_dragon_wings.append(wp)
+	_dragon_face = MeshInstance3D.new()
+	_dragon_face.mesh = Creature.part_mesh("dragon_face")
+	_dragon_face.material_override = armour
+	_dragon_face.visible = false
+	_dragon_root.add_child(_dragon_face)
 
 
-func _contact(track: RefCounted, p: Vector3) -> void:
+## A small monster changes with the dimension it appears in.
+func add_forms(looks: Array) -> void:
+	for kind: String in looks:
+		var form := Creature.new()
+		add_child(form)
+		form.build(kind, armour)
+		_forms[kind] = form
+
+## A shield on the left arm for Capture the Flag.
+func add_guard() -> void:
+	_guard = MeshInstance3D.new()
+	_guard.mesh = Creature.part_mesh("held_shield")
+	_guard.material_override = armour
+	_guard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guard.visible = false
+	torso.add_child(_guard)
+
+func _contact(track: Track, p: Vector3) -> void:
 	var y: float = track.height_at(p.x,p.z)
 	shadow.visible = y > -80 and p.y >= y-.15
 	if not shadow.visible:
@@ -353,18 +416,47 @@ func _contact(track: RefCounted, p: Vector3) -> void:
 	shadow.global_transform = Transform3D(Basis(Vector3.RIGHT,slope).scaled(Vector3.ONE*radius), Vector3(p.x,y+.056,p.z))
 
 
-func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -> void:
+func pose(dt: float, t: float, sim: Match, camera: Camera3D, first: bool) -> void:
 	var p: Vector3 = runner.pos
 	var lens := camera.global_position
 	var previous := visible
 	position = p
 	step = false
+	landed = false
+	wing_beat = false
 	var jailed_mate: bool = runner.knocked_out and runner.id > 0
 	var dragon_done: bool = runner.giant and sim.defeated_bosses.has("dragon")
-	visible = not jailed_mate and not dragon_done and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
+	var out_of_sight: bool = runner.zombie and p.y < -40.0
+	visible = not jailed_mate and not dragon_done and not out_of_sight and (not first or runner.id > 0) and lens.distance_squared_to(p) < 225.0*225.0
+	if runner.id == 0 and first and not runner.knocked_out and runner.flung <= 0.0:
+		var fp_rising: bool = runner.air > 0.07
+		if incoming < -3.0 and runner.vy >= -0.2 and not fp_rising:
+			landed = true
+		incoming = runner.vy
+		var fp_step_now := floori(runner.stride / PI)
+		step = fp_step_now != foot_beat and not fp_rising and runner.moving
+		foot_beat = fp_step_now
+	if runner.giant:
+		if _last_spot != Vector3.INF and runner.stun > 0.0 and runner.flung <= 0.0:
+			var jump := _last_spot - p
+			if jump.length() > 4.0 and jump.length() < 40.0:
+				_shoved = jump
+		_last_spot = p
+		_shoved = _shoved.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt))
+		position += _shoved + Vector3.UP * minf(2.2, _shoved.length() * 0.14)
 	if not visible:
 		return
 	var who: int = runner.id
+	# A pursuer's long body reaches past the follow camera before it reaches the player.
+	var gap := 0.0 if not runner.giant else (1.4 if first else 5.9)
+	var looming: float = sim.giant_turn() if sim.race != null else 0.0
+	if runner.giant and sim.race != null:
+		# Turned to face its victim, the camera should see all of the giant.
+		gap = 0.0 if looming > 0.0 else gap
+		scale = _creeper_base_scale * lerpf(1.0, LOOM[sim.giant_era()], looming)
+	if gap != _lens_gap:
+		armour.set_shader_parameter("lens_gap", gap)
+		_lens_gap = gap
 	var fade := 1.0
 	var sight: Vector3 = lens - sim.player.pos - Vector3.UP
 	var distance := sight.length()
@@ -377,11 +469,15 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var offset: Vector3 = p - sim.player.pos
 		var dir := sight / distance
 		var along := offset.dot(dir)
-		if along > .0 and along < distance + .45:
+		# The shader clears a giant from the follow camera and leaves the rear view alone.
+		var by_lens: bool = runner.giant and sim.mode != "adventure"
+		if along > .0 and along < distance + .45 and not by_lens:
 			var side := (offset - dir * along).length()
 			fade = .14 + .86 * smoothstep(.49,1.29,side)
 		if first:
 			fade = maxf(.10, smoothstep(.33,1.1,lens.distance_to(p+Vector3.UP*1.5)))
+		elif sim.mode != "adventure" and not runner.zombie:
+			fade = minf(fade, smoothstep(1.3, 3.2, lens.distance_to(p + Vector3.UP * 1.4)))
 	var spawn_fade: float = runner.spawn_fade
 	var emerge := clampf(1.0 - spawn_fade / 0.75, 0.0, 1.0) if spawn_fade > 0.0 else 1.0
 	if spawn_fade > 0.0:
@@ -415,14 +511,32 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var flash_on := int(t * 20.0) % 2 == 0
 		_creeper_lit = true
 		armour.set_shader_parameter("charge", Color(1.45, 1.45, 1.45) if flash_on else Color("2a6620"))
-	elif z and runner.creeper and _creeper_lit:
+	elif _creeper_lit:
 		_creeper_lit = false
 		scale = _creeper_base_scale
 		_last_tier = -1
-	if z and not _creeper_lit and runner.mob_tier != _last_tier:
-		_last_tier = runner.mob_tier
-		var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
-		armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
+	if z and not _creeper_lit and runner.slip_timer > 0.0:
+		_slip_lit = true
+		var slip_sheen := Color("2b6cff").lerp(Color("9d3cff"), 0.5 + 0.5 * sin(t * 14.0)) * 0.85
+		armour.set_shader_parameter("charge", slip_sheen)
+	elif z and _slip_lit:
+		_slip_lit = false
+		_last_tier = -1
+	if z and not _creeper_lit and not _slip_lit and runner.windup > 0.0:
+		_wind_lit = true
+		var warning := Color(1.5, 0.75, 0.10) if runner.look == "blaze" else Color(1.5, 0.12, 0.08)
+		armour.set_shader_parameter("charge", warning * (0.55 + 0.45 * sin(t * 26.0)))
+	elif _wind_lit:
+		_wind_lit = false
+		_last_tier = -1
+	if z and not _creeper_lit and not _slip_lit and not _wind_lit:
+		if runner.hit_flash > 0.0:
+			armour.set_shader_parameter("charge", Color(1.6, 1.45, 1.2) * clampf(runner.hit_flash / 0.22, 0.3, 1.0))
+			_last_tier = -1
+		elif runner.mob_tier != _last_tier:
+			_last_tier = runner.mob_tier
+			var tints := [Color.BLACK, Color("201400"), Color("300a14"), Color("220a3a")]
+			armour.set_shader_parameter("charge", tints[clampi(runner.mob_tier, 0, tints.size() - 1)])
 	elif not z:
 		var a_tier: int = clampi(int(runner.armor_tier), 0, Kit.ARMOR_TIERS.size() - 1)
 		if a_tier != _last_armor_tier:
@@ -439,15 +553,17 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			else:
 				armor_overlay.visible = false
 		if held_tool:
-			var tool_kind := "sword" if runner.sword > 0.0 else ("pickaxe" if runner.pickaxe > 0.0 else "")
-			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(a_tier))
+			var tool_kind: String = runner.held_kind()
+			var tool_tier: int = runner.tool_tier(tool_kind)
+			_tool_motion.sample(tool_kind, runner.swing_progress())
+			var tool_key := "" if tool_kind.is_empty() else (tool_kind + "_" + str(tool_tier))
 			if tool_key != _last_tool_key:
 				_last_tool_key = tool_key
 				if tool_kind.is_empty():
 					held_tool.visible = false
 				else:
 					if not _tool_cache.has(tool_key):
-						_tool_cache[tool_key] = Kit.held_tool_mesh(tool_kind, a_tier)
+						_tool_cache[tool_key] = Creature.part_mesh("held_rod") if tool_kind == "rod" else Kit.held_tool_mesh(tool_kind, tool_tier)
 					held_tool.mesh = _tool_cache[tool_key]
 					held_tool.visible = true
 		if armor_overlay.visible:
@@ -464,6 +580,17 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			var pulse := clampf(float(runner.armor_clad) / 0.9, 0.0, 1.0)
 			armor_glow = armor_glow.lerp(Kit.ARMOR_TIERS[a_tier].trim * 1.35, pulse)
 		var desired_charge := (Color("4ceeff").lerp(Color("ffe85d"), 0.5 + 0.5 * sin(t * 28.0)) * 1.15) if runner.zapped > 0.0 else (Color("66e0ff") * 0.65 if runner.cloak > 0.0 else (Color("28e8a8") * 0.42 if runner.hidden else armor_glow))
+		if runner.oiled > 0.0:
+			var oil_sheen := Color("38e8ff").lerp(Color("c84dff"), 0.5 + 0.5 * sin(t * 8.0)) * 0.80
+			desired_charge = oil_sheen if desired_charge == Color.BLACK else desired_charge.lerp(oil_sheen, 0.78)
+		elif runner.slow_timer > 0.0:
+			var slow_tint := Color("b07320") * (0.62 + 0.12 * sin(t * 5.0))
+			desired_charge = slow_tint if desired_charge == Color.BLACK else desired_charge.lerp(slow_tint, 0.72)
+		if runner.hit_flash > 0.0:
+			desired_charge = Color(1.6, 1.45, 1.2) * clampf(runner.hit_flash / 0.22, 0.3, 1.0)
+		elif runner.windup > 0.0 and sim.runners[runner.windup_at].side == 1:
+			# A rival about to swing at another racer flashes red.
+			desired_charge = Color(1.5, 0.12, 0.08) * (0.55 + 0.45 * sin(t * 26.0))
 		if desired_charge != _last_charge:
 			_last_charge = desired_charge
 			armour.set_shader_parameter("charge", desired_charge)
@@ -474,17 +601,31 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 	sneaking = lerpf(sneaking, 1.0 if (runner.crouch and not ko) else 0.0, blend)
 	if incoming < -3.0 and runner.vy >= -.2 and not rising:
 		landing = minf(1.0, -incoming*.08)
+		landed = true
 	incoming = runner.vy
 	landing = maxf(0.0, landing - dt*5.45)
+	var slipping: bool = z and runner.slip_timer > 0.0 and not flung_now and not ko
+	var slow_heavy: bool = not z and not ko and runner.slow_timer > 0.0 and runner.oiled <= 0.0
+	var slip_side := 1.0 if who % 2 == 0 else -1.0
+	var holding_tool: bool = not z and held_tool.visible
+	var striking: bool = holding_tool and runner.swing > 0.0 and not ko and not flung_now
+	var facing: float = -runner.heading
+	if striking:
+		# Commit to the aim during the cut, then blend back into the stride.
+		facing = lerp_angle(-runner.swing_heading, facing, smoothstep(0.61, 1.0, _tool_motion.phase))
 	if flung_now:
 		rotation.x += dt * 7.5
 		rotation.z += dt * 5.2
 	else:
-		rotation.x = 0.0
-		rotation.z = 0.0
-		var turn: float = angle_difference(rotation.y,-runner.heading)
-		rotation.y += turn * (1.0 - exp(-dt*19.0))
-	var turn_angle: float = 0.0 if flung_now else angle_difference(rotation.y, -runner.heading)
+		var turn: float = angle_difference(rotation.y, facing)
+		rotation.y += turn * (1.0 - exp(-dt * (47.0 if striking else 19.0)))
+		if slipping:
+			rotation.x = -0.10 * sin(t * 11.0 + who)
+			rotation.z = 0.28 * sin(t * 15.0)
+		else:
+			rotation.x = 0.0
+			rotation.z = 0.0
+	var turn_angle: float = 0.0 if flung_now else angle_difference(rotation.y, facing)
 	var phase: float = runner.stride
 	var sway := sin(phase) * running
 	var step_now := floori(phase/PI)
@@ -501,10 +642,22 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		torso.position.y = .91 + bounce
 		torso.rotation = Vector3(-.05 * running, -.06 * sway, -.05 * sway - .14 * tilt)
 		helmet.rotation = Vector3(.04 * breath, .08 * sway + .22 * tilt, .06 * sin(t * 3.8 + who))
+		if slipping:
+			torso.rotation.z += 0.14 * slip_side
+			helmet.rotation.z += 0.22 * sin(t * 18.0 + who)
 	else:
+		var slow_lean := -0.16 if slow_heavy else 0.0
 		torso.position.y = .978 + bounce - .28 * sneaking
-		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking, -.088*sway, -.055*sway - .21*tilt)
+		torso.rotation = Vector3(-.024 - .13*running - .29*diving - .18*landing - .24*sneaking + slow_lean, -.088*sway, -.055*sway - .21*tilt)
 		helmet.rotation = Vector3(-torso.rotation.x*.79 + .026*breath, .09*sway + .28*tilt, .154*sin(t*4.2+who) if z else .027*sway)
+		if slipping:
+			torso.rotation.z += 0.14 * slip_side
+			helmet.rotation.z += 0.22 * sin(t * 18.0 + who)
+	if striking:
+		var twist := _tool_motion.chest()
+		torso.rotation += twist
+		helmet.rotation -= twist * 0.72
+		torso.position.y -= (0.105 if _tool_motion.pick else 0.055) * _tool_motion.follow * (1.0 - leap)
 	if runner.zapped > 0.0:
 		torso.rotation.z += 0.14 * sin(t * 36.0)
 		helmet.rotation.z += 0.36 * sin(t * 24.0)
@@ -529,9 +682,14 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		var leg_swing := s*sway
 		var knee := -.088 - maxf(0,-leg_swing)*.88 - landing*.39
 		var jump_leg := 1.35 if s == 1 else -.56
-		pair.thigh.rotation.x = lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
-		pair.thigh.rotation.z = .04*s*(leap+running)
-		pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
+		if slipping:
+			var flail := sin(t * 22.0 + float(who) * 1.3) * float(s)
+			pair.thigh.rotation = Vector3(0.85 * flail - 0.15, 0.0, 0.22 * float(s) * (0.5 + 0.5 * sin(t * 19.0)))
+			pair.boot.rotation.x = -0.35 - maxf(0.0, -flail) * 0.85
+		else:
+			var thigh_pitch := lerpf(.045 + .90*leg_swing + landing*.36,jump_leg,leap) - torso.rotation.x*.53 + .32*sneaking
+			pair.thigh.rotation = Vector3(thigh_pitch, 0.0, .04*s*(leap+running))
+			pair.boot.rotation.x = lerpf(knee,-.95 if s == 1 else -.44,leap) - .55*sneaking
 		var arm_swing := -.19 - leg_swing*.84 + .08*breath*(1.0-running)
 		var arm_y := .03*s
 		var arm_z := ((.9 if flung_now else .092)+.10*running+.16*leap)*s
@@ -543,35 +701,35 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			arm_swing = -0.35
 			arm_z = 0.55 * s
 			elbow = 0.35
+		elif slipping:
+			arm_swing = 1.15 + 0.95 * sin(t * 20.0 + float(s) * 1.6 + float(who))
+			arm_y = 0.28 * float(s) * cos(t * 16.0)
+			arm_z = (0.72 + 0.34 * sin(t * 18.0 + float(who))) * float(s)
+			elbow = 0.25 + 0.45 * absf(sin(t * 19.0 + float(s)))
+		elif z and runner.windup > 0.0:
+			# Both arms go up before a blow lands.
+			arm_swing = 2.75 + 0.10 * sin(t * 30.0)
+			arm_z = 0.30 * s
+			elbow = 0.42
 		elif z:
 			arm_swing = 1.23 + .20*sway + .15*s
 			elbow = .15 + .09*sin(t*8.0)
-		elif s == 1 and (runner.sword > 0.0 or runner.pickaxe > 0.0):
-			if runner.swing > 0.0:
-				var sp := clampf(1.0 - float(runner.swing) / 0.32, 0.0, 1.0)
-				if sp < 0.25:
-					var k := sp / 0.25
-					arm_swing = lerpf(0.45, 2.05, k)
-					arm_y = lerpf(-0.18, 0.35, k)
-					arm_z = lerpf(0.32, 0.58, k)
-					elbow = lerpf(0.30, 0.72, k)
-				elif sp < 0.72:
-					var k := (sp - 0.25) / 0.47
-					arm_swing = lerpf(2.05, 0.05, k)
-					arm_y = lerpf(0.35, -0.78, k)
-					arm_z = lerpf(0.58, -0.10, k)
-					elbow = lerpf(0.72, 0.14, k)
-				else:
-					var k := (sp - 0.72) / 0.28
-					arm_swing = lerpf(0.05, 0.45, k)
-					arm_y = lerpf(-0.78, -0.18, k)
-					arm_z = lerpf(-0.10, 0.32, k)
-					elbow = lerpf(0.14, 0.30, k)
-			else:
-				arm_swing = 0.45 + 0.07 * breath
-				arm_y = -0.18
-				arm_z = 0.32
-				elbow = 0.30
+		elif s == 1 and holding_tool:
+			var shoulder := _tool_motion.shoulder(breath)
+			arm_swing = shoulder.x
+			arm_y = shoulder.y
+			arm_z = shoulder.z
+			elbow = _tool_motion.elbow()
+		elif striking and _tool_motion.bow:
+			# The free hand draws the string back to the cheek.
+			arm_swing = lerpf(arm_swing, 1.18, _tool_motion.wind)
+			arm_z -= 0.42 * _tool_motion.wind
+			elbow = lerpf(elbow, 1.55, _tool_motion.wind)
+		elif striking:
+			# The free arm braces for a chop and counterbalances a slash.
+			arm_swing = lerpf(arm_swing, 0.54, _tool_motion.wind) - 0.58 * _tool_motion.follow
+			arm_z -= 0.36 * _tool_motion.drive
+			elbow += 0.56 * _tool_motion.drive
 		elif s == 1 and runner.carry:
 			arm_swing = .22 + .02*sway
 			elbow = 1.16
@@ -580,10 +738,40 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			elbow = lerpf(elbow,.51,leap)
 		pair.arm.rotation = Vector3(arm_swing, arm_y, arm_z)
 		pair.glove.rotation.x = elbow
+	if holding_tool:
+		_tool_motion.position_tool(held_tool, grip, self)
+	if striking:
+		var tier: int = runner.tool_tier(runner.swing_kind)
+		var tint: Color = Kit.ARMOR_TIERS[tier].blade_glow
+		if _tool_motion.pick:
+			tint = tint.lerp(Kit.GOLD, 0.8)
+		_tool_motion.draw_trail(_tool_trail, to_local(held_tool.global_position), tint)
+	elif _tool_trail:
+		_tool_trail.visible = false
 	if runner.creeper and _creeper_legs.size() == 4:
 		for li in 4:
 			var s_diag := 1.0 if (li == 0 or li == 3) else -1.0
-			_creeper_legs[li].rotation.x = s_diag * sway * 0.78
+			if slipping:
+				_creeper_legs[li].rotation.x = s_diag * sin(t * 24.0 + float(li) * 0.9) * 0.95
+				_creeper_legs[li].rotation.z = (0.28 if li % 2 == 1 else -0.28) * (0.5 + 0.5 * sin(t * 18.0 + float(li)))
+			else:
+				_creeper_legs[li].rotation.x = s_diag * sway * 0.78
+				_creeper_legs[li].rotation.z = 0.0
+	if not _forms.is_empty():
+		var form: Creature = _forms.get(runner.look)
+		torso.visible = form == null
+		for kind in _forms:
+			_forms[kind].visible = _forms[kind] == form
+		if form != null:
+			form.pose(t, runner, sway, bounce, tilt, breath)
+			step = step and runner.look != "blaze"
+	if runner.giant and looming > 0.0 and sim.giant_era() == 0:
+		_crawl(torso, helmet, limbs, looming, t)
+	if _guard != null:
+		_guard.visible = runner.guard > 0.0 and fade > 0.3 and (runner.guard > 2.0 or fmod(t, 0.3) < 0.2)
+		if _guard.visible:
+			_guard.position = Vector3(-0.44, 0.02, -0.52)
+			_guard.rotation = Vector3(-torso.rotation.x, 0.24, 0.0)
 	if runner.giant and _piglin_root and _dragon_root:
 		var era: int = sim.giant_era()
 		torso.visible = (era == 0)
@@ -591,21 +779,40 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 		_dragon_root.visible = (era == 2)
 		if era == 1:
 			_piglin_torso.position.y = 1.02 + bounce
-			_piglin_torso.rotation = Vector3(-0.08 * running - 0.06, -0.09 * sway, -0.06 * sway - 0.16 * tilt)
+			_piglin_torso.rotation = Vector3(-0.08 * running - 0.06, -0.09 * sway, -0.06 * sway - 0.16 * tilt + (0.14 * slip_side if slipping else 0.0))
 			_piglin_head.rotation = Vector3(0.06 * breath, 0.10 * sway + 0.25 * tilt, 0.06 * sin(t * 3.8))
 			for pair in _piglin_limbs:
 				var s_p: int = pair.sign
-				var l_sw := float(s_p) * sway
-				pair.thigh.rotation.x = 0.05 + 0.85 * l_sw
-				pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
-				pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
-				pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
+				if slipping:
+					var p_flail := sin(t * 20.0 + float(who) * 1.1) * float(s_p)
+					pair.thigh.rotation.x = 0.85 * p_flail - 0.12
+					pair.boot.rotation.x = -0.30 - maxf(0.0, -p_flail) * 0.8
+					pair.arm.rotation = Vector3(1.05 + 0.85 * sin(t * 20.0 + float(s_p) * 1.5), 0.22 * float(s_p), 0.65 * float(s_p))
+					pair.glove.rotation.x = 0.28 + 0.35 * absf(sin(t * 20.0 + float(s_p)))
+				else:
+					var l_sw := float(s_p) * sway
+					pair.thigh.rotation.x = 0.05 + 0.85 * l_sw
+					pair.boot.rotation.x = -0.08 - maxf(0.0, -l_sw) * 0.7
+					pair.arm.rotation = Vector3((0.92 + 0.26 * sin(t * 5.2)) if s_p == 1 else (0.75 + 0.20 * l_sw), 0.05 * s_p, 0.14 * s_p)
+					pair.glove.rotation.x = 0.25 if s_p == 1 else 0.18
+			if looming > 0.0:
+				_crawl(_piglin_torso, _piglin_head, _piglin_limbs, looming, t)
 		elif era == 2:
 			_dragon_root.position.y = 1.65 + 0.34 * sin(t * 2.8)
 			_dragon_root.rotation = Vector3(-0.14 + 0.06 * sin(t * 1.9), 0.0, -0.25 * tilt)
+			_dragon_root.position.y = lerpf(_dragon_root.position.y, 0.56 + 0.03 * sin(t * 2.8), looming)
+			_dragon_face.visible = looming > 0.0
 			var flap := 0.54 * sin(t * 4.4)
+			for wing in _dragon_wings:
+				# Rear up with both wings turned to the camera like sails.
+				wing.rotation.x = -1.05 * looming
 			_dragon_wings[0].rotation.z = flap
 			_dragon_wings[1].rotation.z = -flap
+			step = false
+			var wing_now := floori((t * 4.4 + PI * 0.5) / TAU)
+			if wing_now != _wing_phase:
+				wing_beat = previous
+				_wing_phase = wing_now
 	if flung_now or spawn_fade > 0.35:
 		shadow.visible = false
 	else:
@@ -634,6 +841,18 @@ func pose(dt: float, t: float, sim: RefCounted, camera: Camera3D, first: bool) -
 			stun_spiral.rotation = Vector3(0.22 * sin(t * 7.0), t * 9.5, 0.0)
 			stun_spiral.position.y = 2.32 + 0.09 * sin(t * 10.0)
 
+
+## A giant this size only fits the picture on its hands and knees: the face
+## comes down behind the player and big hands slam the road on both sides.
+func _crawl(chest: Node3D, head: Node3D, pairs: Array, amount: float, t: float) -> void:
+	var beat := t * 7.5
+	chest.position.y = lerpf(chest.position.y, 0.12 + 0.03 * absf(sin(beat)), amount)
+	chest.rotation = chest.rotation.lerp(Vector3(-1.22, 0.10 * sin(beat), 0.09 * sin(beat)), amount)
+	head.rotation = head.rotation.lerp(Vector3(1.26 + 0.07 * sin(t * 5.0), 0.12 * sin(t * 2.6), 0.10 * sin(t * 3.4)), amount)
+	for pair in pairs:
+		var slam := sin(beat + (0.0 if pair.sign == 1 else PI))
+		pair.arm.rotation = pair.arm.rotation.lerp(Vector3(1.95 + 0.75 * slam, 0.0, 0.62 * pair.sign), amount)
+		pair.glove.rotation.x = lerpf(pair.glove.rotation.x, 0.35 - 0.25 * slam, amount)
 
 func pose_preview(t: float, yaw: float) -> void:
 	visible = true

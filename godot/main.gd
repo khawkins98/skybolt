@@ -5,10 +5,25 @@ const Track = preload("track.gd")
 const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
+const Scenario = preload("scenario.gd")
+const Villagers = preload("halls/villagers.gd")
+const Halls = preload("halls/round.gd")
+const Guide = preload("adventure_guide.gd")
 const Kit = preload("actors/kit.gd")
+const ToolMotion = preload("actors/tool_motion.gd")
 const StorePreview = preload("store_preview.gd")
+const WarmUp = preload("warm_up.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const STEP := 1.0 / 60.0
+## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
+## must not choose a subject or answer a puzzle, and each stray one extends it.
+const CALM := 0.7
+const CALM_AGAIN := 0.35
+const ISO_OFFSET := Vector3(19.5, 26.5, 27.0)
+const MAP_PERIOD := 1.0 / 15.0
+const REAR_PERIOD := 1.0 / 30.0
+const STRIKE_BUFFER := 0.10
+const BOW_BUFFER := 0.35
 
 var journal := Journal.new()
 var prefs: Dictionary = journal.data
@@ -16,10 +31,16 @@ var audio := Music.new()
 var ui := Overlay.new()
 var state := "lobby"
 var mode := "flag"
-var exploring := false
+## Keep the lobby selection when a solo scenario overrides Free roam.
+var exploring := false:
+	get: return _scenario.free_roam if _scenario else exploring
 var sim
 var track
 var arena
+var cover_view
+var harvest_target: Dictionary = {}
+var _mouse_mining := false
+var _mine_impact: Dictionary = {}
 var party
 var bosses
 var camera: Camera3D
@@ -27,13 +48,20 @@ var rear_view: SubViewport
 var rear_camera: Camera3D
 var map_view: SubViewport
 var map_camera: Camera3D
+var _inset_delay := 0.0
+var show_fps := false
 var stage: Node3D
 var started := false
 var travel_seen: Array = []
+var map_hint_zone := -1
 var keys := {}
 var jump := false
 var dash := false
 var fire := false
+var _queued_strike := Vector2.INF
+var _queued_harvest := -1
+var bow_held := false
+var _bow_press := 0.0   # A press just before the bow is ready still shoots.
 var yaw := 0.0
 var view := 0.0
 var pitch := -0.22
@@ -47,27 +75,31 @@ var accumulator := 0.0
 var on_pad := false
 var announcement := ""
 var announce_left := 0.0
+## While this runs, routine news cannot replace the message on screen.
+var headline := 0.0
 var active_zone := -1
 var reward := 0
 var record := false
 var frozen_round := false
 var return_page := "lobby"
-var reading_parts: Array[Dictionary] = []
-var reading_index := 0
-var missing_reader := false
+var topics_from_classroom := false
 var last_click_page := ""
 var seed_input := ""
+# A preview reserves this number until launch. Outdoor games keep their saved world.
+var next_maze := Halls.fresh_world()
+var _outdoor_mode := "flag"
 var practice_count := 0
 var drag_slot := -1
 var drag_from := Vector2.ZERO
 var drag_at := Vector2.ZERO
 var quiz_context := {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
 var encounter_banner := ""
-var pending_boss_rush := false
+var _scenario: Scenario
 var editing_name := false
 var name_input := ""
 var freed_mate_name := ""
 var forged_armor_name := ""
+var healed := false
 var store_member := 0
 var store_tab := "sets"
 var store_return := "lobby"
@@ -78,6 +110,20 @@ var store_preview_skin := 0
 var store_dragging := false
 var store_drag_x := 0.0
 var round_tokens := 0
+var _starting_bank := Vector2i.ZERO
+var marked_place := -1
+var _road_guide := Guide.new()
+var iso_zoom := false
+var _boss_framing := 0.0
+var _lookout := 0.0
+var iso_mouse_pos := Vector2(720.0, 405.0)
+var iso_aim_world := Vector3.ZERO
+var iso_aim_valid := false
+var iso_aim_direction := Vector2.ZERO
+var iso_cam_pos := Vector3.ZERO
+var calm := 0.0
+## Short rising labels for loot earned by the player, drawn by the HUD.
+var floaters: Array[Dictionary] = []
 
 func _reset_quiz_context() -> void:
 	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
@@ -113,10 +159,20 @@ func request_quit() -> void:
 		return
 	journal.write()
 	quit_return = "pause" if state == "play" else ("lobby" if state == "loading" else state)
+	if state == "loading":
+		_dispose()
 	change("confirm_quit")
 
-func preview():
-	track = Track.new(mode, prefs.route)
+func preview(selection: String = mode) -> void:
+	if not Mode.SPECS.has(selection):
+		return
+	mode = selection
+	map_hint_zone = -1
+	track = Track.new(mode, next_maze if mode == "halls" else prefs.route)
+	if mode == "halls":
+		travel_seen = []
+		return
+	_outdoor_mode = mode
 	var key = mode + str(prefs.route)
 	if not prefs.discoveries.has(key):
 		prefs.discoveries[key] = []
@@ -133,10 +189,22 @@ func apply_preferences():
 		var full = DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 		if full != prefs.fullscreen:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if prefs.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
-	audio.sync(state not in ["lobby","play"])
+	audio.sync(state not in ["lobby","play"] or (sim != null and mode == "halls"))
 	journal.write()
 
+func _draw_bow() -> void:
+	if mode in ["adventure", "flag"] and sim:
+		started = true
+		bow_held = true
+		_bow_press = BOW_BUFFER
+
+func _rest_bow() -> void:
+	bow_held = false
+	_bow_press = 0.0
+
 func change(page: String) -> void:
+	map_hint_zone = -1
+	_road_guide.cancel()
 	keys.clear()
 	drag_slot = -1
 	if page == "play" and state != "loading":
@@ -144,9 +212,20 @@ func change(page: String) -> void:
 		for code: Key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
 			if Input.is_physical_key_pressed(code):
 				keys[code] = true
+		if mode == "adventure" and Input.is_physical_key_pressed(KEY_Q):
+			keys[KEY_Q] = true
 	dash = false
 	jump = false
 	fire = false
+	_mouse_mining = false
+	_queued_strike = Vector2.INF
+	_rest_bow()
+	if page != "play":
+		if map_view:
+			map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if rear_view:
+			rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_inset_delay = 0.0
 	state = page
 	store_dragging = false
 	if store_preview:
@@ -157,11 +236,14 @@ func change(page: String) -> void:
 	if stage:
 		stage.process_mode = Node.PROCESS_MODE_INHERIT if state=="play" else Node.PROCESS_MODE_DISABLED
 	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if state=="play" else Input.MOUSE_MODE_VISIBLE
-	audio.sync(page not in ["play","lobby"])
+		var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (state == "play" and not is_iso) else Input.MOUSE_MODE_VISIBLE
+	audio.sync(page not in ["play","lobby"] or (sim != null and mode == "halls"))
 
 func _dispose():
+	_scenario = null
 	_reset_quiz_context()
+	audio.unbind_stage()
 	if stage:
 		stage.queue_free()
 	stage = null
@@ -172,17 +254,45 @@ func _dispose():
 	party = null
 	bosses = null
 	arena = null
+	cover_view = null
+	harvest_target = {}
+	_mine_impact = {}
 	camera = null
 	sim = null
 	encounter_banner = ""
 
-func launch():
+func launch(selection: String = mode, roam: bool = exploring) -> void:
+	var request := Scenario.new(selection, roam)
+	if not request.rules or not Mode.SPECS.has(request.mode):
+		return
 	_dispose()
+	_scenario = request
+	mode = request.mode
+	if mode == "halls":
+		preview()
+		next_maze = Halls.fresh_world(track.variant)
+	elif not track or track.mode != mode or track.variant != prefs.route:
+		preview()
 	change("loading")
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var rush_start := pending_boss_rush
-	pending_boss_rush = false
+	# A cancelled load and its replacement can both see state == "loading".
+	for frame in 2:
+		await get_tree().process_frame
+		if _scenario != request:
+			return
+	_reset_round()
+	_build_stage(request)
+	apply_preferences()
+	align_camera()
+	if not await _warm_up(request):
+		return
+	discover()
+	change("play")
+	if request.boss_rush:
+		notify("Deep Warden first!", 3.2)
+	elif not exploring:
+		audio.say(mode)
+
+func _reset_round() -> void:
 	started = false
 	on_pad = false
 	jump = false
@@ -191,93 +301,148 @@ func launch():
 	record = false
 	frozen_round = false
 	announce_left = 0
+	headline = 0.0
 	active_zone = -1
 	accumulator = 0
 	practice_count = 0
 	forged_armor_name = ""
+	healed = false
+	floaters.clear()
+	calm = 0.0
 	round_tokens = 0
+	_starting_bank = Vector2i(prefs.coins, prefs.tokens)
+	danger_flash = 0.0
+	iso_zoom = false
+	marked_place = -1
+	_boss_framing = 0.0
+	iso_aim_valid = false
+	iso_aim_direction = Vector2.ZERO
+	iso_cam_pos = Vector3.ZERO
+
+func _build_stage(request: Scenario) -> void:
+	var spec := Mode.of(request.mode)
 	stage = Node3D.new()
 	add_child(stage)
+	audio.bind_stage(stage)
 	camera = Camera3D.new()
-	camera.far = 590
+	camera.far = 180.0 if spec.isometric else 590.0
 	_update_camera_near()
 	stage.add_child(camera)
 	camera.current = true
-	sim = load("res://match.gd").new(track,prefs.easy)
+	sim = request.start(track, prefs.easy)
 	sim.player.name = prefs.player_name
-	sim.explore = exploring
-	if exploring:
-		sim.runners.resize(1)
-	sim.boosts = prefs.boosts
+	if not sim.halls:
+		sim.boosts = prefs.boosts
 	sim.cue.connect(event)
-	arena = load("res://world.gd").new()
-	stage.add_child(arena)
-	arena.build(track)
+	if sim.halls:
+		arena = load("res://halls/stage.gd").new()
+		stage.add_child(arena)
+		arena.setup(sim.halls)
+	else:
+		arena = load("res://world.gd").new()
+		stage.add_child(arena)
+		arena.build(track)
+	if sim.cover:
+		cover_view = load("res://cover_view.gd").new()
+		stage.add_child(cover_view)
 	party = load("res://actors.gd").new()
 	stage.add_child(party)
 	party.build(sim,prefs.scarf,prefs.skin,prefs.squad_gear)
-	if Mode.of(mode).has_rear_view and not exploring:
+	if not exploring and (sim.has_bosses() or mode == "run"):
 		bosses = load("res://bosses.gd").new()
 		stage.add_child(bosses)
-		bosses.build(track)
+		bosses.build(track, sim.has_bosses())
+	if spec.has_rear_view and not exploring:
 		rear_view = SubViewport.new()
 		rear_view.size = Vector2i(320,180)
-		rear_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(rear_view)
 		rear_camera = Camera3D.new()
 		rear_view.add_child(rear_camera)
 		rear_camera.far = 110
 		rear_camera.fov = 43
 		rear_camera.current = true
-	if exploring or Mode.of(mode).has_minimap:
+	if exploring or spec.has_minimap:
 		map_view = SubViewport.new()
 		map_view.size = Vector2i(360, 360)
-		map_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		map_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		stage.add_child(map_view)
 		map_camera = Camera3D.new()
 		map_camera.fov = 52.0
-		map_camera.far = 380.0
+		map_camera.far = 160.0
 		map_view.add_child(map_camera)
 		map_camera.current = true
-	if rush_start:
-		sim.boss_rush = true
-		sim.player.armor_tier = 3
-		sim.player.armor_plates = 3
-		for gate in Track.BARRIER_GATES:
-			sim.unlocked_gates[gate] = true
-		sim.checkpoint = 14
-		sim.teleport(0, -2982.0)
-		for i in range(1, 4):
-			sim.runners[i].reset_to(track.safe_point(-2978.0 + i))
-		sim._push_zombies_back(18.0)
-	apply_preferences()
-	align_camera()
-	discover()
-	change("play")
-	if rush_start:
-		notify("Boss Battle! Beat Deep Warden & Ender Dragon!", 3.2)
-	elif not exploring:
-		audio.say(mode)
+	party.extra_camera = map_camera if map_camera else rear_camera
+
+## Compile this match's shaders while "Building world" is on screen. The map
+## and mirror draw to their own surfaces, so they need the same warm-up.
+func _warm_up(request: Scenario) -> bool:
+	var cameras: Array[Camera3D] = [camera]
+	var inset := map_view if map_view else rear_view
+	if inset:
+		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+		cameras.append(map_camera if map_camera else rear_camera)
+	if sim.halls:
+		# Present the lighting step before the first expensive 3D draw.
+		stage.visible = false
+		ui.queue_redraw()
+		await get_tree().process_frame
+		if _scenario != request:
+			return false
+		stage.visible = true
+	var trays := WarmUp.rehearse(stage, cameras, sim.halls == null)
+	await get_tree().process_frame
+	if _scenario != request:
+		# The old stage owns the trays and inset. Never touch its replacement.
+		return false
+	for tray in trays:
+		tray.free()
+	if inset:
+		# Its last picture has the specks in it. Replace it before play.
+		inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
 
 func align_camera():
 	yaw = 0
 	view = 0
-	pitch = -0.075 if prefs.first else -0.22
+	pitch = -0.14 if (sim and sim.boss_rush) else (-0.075 if prefs.first else -0.22)
 	pitch_view = pitch
 	boom = 6.1
 	shake = 0.0
+	iso_cam_pos = Vector3.ZERO
 	if camera:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
 	_update_camera_near()
-	arena.focus_on(sim.player.pos)
-	arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
+	if not sim.halls:
+		arena.focus_on(sim.player.pos)
+		arena.update_atmosphere(10.0, track.zone_kind(sim.player.pos.z))
 	follow(0.25)
-	party.update(0.2,camera,prefs.first)
+	party.update(0.2, camera, first_view())
 	if bosses:
 		bosses.update(0.0, sim)
 
+## During a giant moment the camera turns to face the player, even in first person.
+func first_view() -> bool:
+	return prefs.first and not Mode.of(mode).get("isometric", false) and not (sim and sim.giant_turn() > 0.0)
+
+## Opens a screen the player did not ask for.
+func interrupt(page: String) -> void:
+	change(page)
+	calm = CALM
+
+## Heading at the top of the screen. The isometric camera looks across the road.
+func screen_heading() -> float:
+	return atan2(-ISO_OFFSET.x, ISO_OFFSET.z) if bool(Mode.of(mode).get("isometric", false)) else view
+
 func toggle_view():
+	if sim and Mode.of(mode).get("isometric", false):
+		iso_zoom = not iso_zoom
+		follow(0.25)
+		party.update(0.0, camera, false)
+		notify("Close view" if iso_zoom else "Wide view", 1.2)
+		ui.queue_redraw()
+		return
 	prefs.first = not prefs.first
 	pitch = -0.075 if prefs.first else -0.22
 	pitch_view = pitch
@@ -288,17 +453,70 @@ func toggle_view():
 	_update_camera_near()
 	if sim:
 		follow(0.25)
-		party.update(0.0,camera,prefs.first)
+		party.update(0.0, camera, first_view())
 		notify("First person" if prefs.first else "Third person",1.3)
 	journal.write()
 
 func notify(message: String, life := 2.2):
 	announcement = message
 	announce_left = life
+	headline = 1.6 if life > 2.2 else 0.0
+
+# The simulation awards a break immediately. Keep the wall in view until
+# the pick reaches it, then drop the mesh, debris and impact sound together.
+func _show_breaks() -> void:
+	if _mine_impact.is_empty() and sim.recent_smashes.is_empty():
+		return
+	var mining: bool = mode == "adventure" and sim.player.swing_kind == "pickaxe"
+	var contact := ToolMotion.PICK_CONTACT if mining else ToolMotion.SWORD_DRAW + 0.14
+	if (mining or not _mine_impact.is_empty()) and sim.player.dash <= 0.0 and sim.player.swing_progress() < contact:
+		# Both manual and automatic breaks open the path immediately. Clear
+		# the mesh early if the runner reaches it during the wind-up.
+		var clearance: float = 0.65 + sim.player.velocity.length() * STEP
+		# Several simulation steps can put the runner past the struck face.
+		var approaching: bool = not _mine_impact.is_empty() and sim.smashed_blocks.has(_mine_impact.id) \
+			and sim._inside(sim.player.pos.x, sim.player.pos.z, _mine_impact)
+		for point in sim.recent_smashes:
+			if sim.player.flat().distance_to(Vector2(point.x, point.z)) <= clearance:
+				approaching = true
+				break
+		if not approaching:
+			return
+	if not _mine_impact.is_empty():
+		arena.hit_harvest(_mine_impact)
+		if not sim.smashed_blocks.has(_mine_impact.id):
+			audio.fx("hit")
+		elif not mining:
+			audio.fx("smash")
+		shake = maxf(shake, 0.12)
+		_mine_impact = {}
+	if sim.recent_smashes.is_empty():
+		return
+	arena.sync_smashed(sim.smashed_blocks)
+	for point in sim.recent_smashes:
+		party.burst_at(point, 26, Color("ff9e38"))
+	sim.recent_smashes.clear()
+	if mining:
+		audio.fx("smash")
+		shake = maxf(shake, 0.22)
 
 func event(key: String, message: String, actor):
+	if key == "mine":
+		_mine_impact = sim.workshop.last_hit
+		return
+	if key == "gather":
+		var block: Dictionary = sim.workshop.last_hit
+		var at: Vector3 = sim.workshop.face(block, actor.pos)
+		floaters.append({"pos": at + Vector3.UP * 1.6, "text": message, "left": 0.9, "gather": true})
+		return
+	if key == "smash" and mode == "adventure" and actor == sim.player and not sim.recent_smashes.is_empty():
+		return # _show_breaks plays the contact cue.
+	var is_other: bool = actor != null and sim != null and actor != sim.player
 	if key in ["star","dash","tag","jumpFX","splash","bolt","shock","cloak","slash","smash","forge","armor_block","sword_get","pickaxe_get","shield_bump"]:
-		audio.fx(key)
+		if is_other:
+			audio.play_3d(key, actor.pos, 0.0 if key == "shock" else -2.5, 1.0, 46.0 if key == "shock" else 38.0, 6.5 if key == "shock" else 5.5)
+		else:
+			audio.fx(key)
 		if key == "shield_bump" and sim and (actor == sim.player or actor.pos.distance_to(sim.player.pos) < 8.0):
 			shake = maxf(shake, 0.14)
 		elif key == "shock":
@@ -317,7 +535,10 @@ func event(key: String, message: String, actor):
 		elif key == "armor_block":
 			shake = maxf(shake, 0.32)
 	elif key == "blast":
-		audio.fx("tag")
+		if is_other:
+			audio.play_3d("tag", actor.pos, -3.0, 1.0, 38.0, 5.5)
+		else:
+			audio.fx("tag")
 	elif key == "hit_player":
 		audio.fx("hit")
 		danger_flash = maxf(danger_flash, 0.78)
@@ -329,18 +550,125 @@ func event(key: String, message: String, actor):
 		if party and actor:
 			party.burst(actor, 32)
 	elif key == "creeper_hiss":
-		audio.fx("creeper_hiss")
+		if is_other:
+			audio.play_3d("creeper_hiss", actor.pos, 0.5, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("creeper_hiss")
 	elif key == "creeper_boom":
-		audio.fx("creeper_boom")
+		if is_other:
+			audio.play_3d("creeper_boom", actor.pos, 0.5, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("creeper_boom")
 		shake = maxf(shake, 0.48)
 		if party and actor:
 			party.shockwave_ring(actor.pos, 8.5, Color("66ff66"))
 			party.burst(actor, 36)
 	elif key == "stage_shift":
+		# Boss Battle starts in the last district. Keep the Warden as the first target.
+		if sim and sim.boss_rush:
+			return
 		audio.fx("stage_shift")
 		shake = maxf(shake, 0.25)
 		if party and sim:
 			party.burst(sim.player, 34)
+	elif key == "stage_start":
+		audio.fx("stage_shift")
+		shake = maxf(shake, 0.20)
+		if party and sim:
+			party.burst(sim.player, 28)
+	elif key == "bow":
+		if is_other:
+			audio.play_3d("bow", actor.pos, -6.0, 1.12, 34.0, 5.0)
+		else:
+			audio.fx("bow")
+	elif key == "bow_empty":
+		_rest_bow()
+		audio.fx("retry", -10.0)
+	elif key == "quiver":
+		audio.fx("reward")
+		if party:
+			party.burst(actor, 22)
+	elif key == "eat":
+		if actor == sim.player:
+			audio.fx("eat")
+			if party:
+				party.burst_at(_just_ahead(actor) + Vector3.UP * 1.3, 14, Color("6bff8a"))
+	elif key == "guard_get":
+		audio.fx("armor_block")
+		if party:
+			party.burst_at(_just_ahead(actor) + Vector3.UP * 1.0, 18, Kit.CYAN)
+	elif key == "rod_get":
+		audio.fx("reward")
+		if party:
+			party.burst_at(_just_ahead(actor) + Vector3.UP * 1.2, 18, Kit.GOLD)
+	elif key == "fireball":
+		if is_other:
+			audio.play_3d("fireball", actor.pos, -1.0, 1.0, 46.0, 7.0)
+		else:
+			audio.fx("fireball")
+	elif key == "fire_hit":
+		audio.play_3d("creeper_boom", actor.pos, -9.0, 1.6, 38.0, 5.5)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.1, 24, Color("ff8a2a"))
+	elif key == "blink":
+		audio.play_3d("blink", actor.pos, -4.0, 1.0, 34.0, 5.0)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.4, 18, Color("c65cff"))
+	elif key == "rival_hit":
+		audio.play_3d("hit", actor.pos, -1.0, 1.15, 38.0, 5.5)
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 1.1, 16, Color.WHITE)
+	elif key == "rival_out":
+		audio.play_3d("ko", actor.pos, 0.0, 1.0, 46.0, 7.0)
+		if party:
+			party.burst(actor, 34)
+	elif key == "giant_moment":
+		audio.fx("roar", -1.0, [1.0, 1.22, 0.82][clampi(sim.giant_era(), 0, 2)])
+		shake = maxf(shake, 0.5)
+		# Face the finish again, so the camera swings back to an open road.
+		yaw = roundf(view / TAU) * TAU
+		fire = false
+		jump = false
+		dash = false
+	elif key == "giant_lost":
+		audio.fx("reward")
+	elif key == "mate_back":
+		if party:
+			party.burst_at(actor.pos + Vector3.UP * 0.9, 24, Kit.CYAN)
+	elif key == "discovery":
+		audio.fx("reward")
+		if party:
+			party.shockwave_ring(actor.pos, 5.0, Kit.GOLD)
+			party.burst_at(actor.pos + Vector3.UP, 32, Kit.GOLD)
+	elif key == "chest_open":
+		audio.fx("chest_open")
+		if party:
+			var cpos: Vector3 = actor.pos if actor else (sim.player.pos if sim else Vector3.ZERO)
+			party.burst_at(cpos + Vector3.UP * 0.9, 36, Kit.GOLD)
+	elif key == "anvil_buy":
+		audio.fx("anvil_buy")
+		shake = maxf(shake, 0.20)
+		if party and actor:
+			party.clad_burst(actor)
+	elif key == "slow_grab":
+		audio.fx("slow_grab", -11.0 if sim.halls else -4.5)
+		if not sim.halls:
+			danger_flash = maxf(danger_flash, 0.45)
+			shake = maxf(shake, 0.25)
+	elif key == "villager":
+		audio.fx("villager")
+	elif key == "mate_save":
+		audio.fx("reward")
+		if party and actor:
+			party.burst_at(actor.pos + Vector3.UP * 0.9, 32, Kit.CYAN)
+	elif key == "stall_open":
+		audio.fx("villager")
+		encounter_banner = ""
+		return_page = "play"
+		if message != "":
+			notify(message)
+		interrupt("stall")
+		return
 	elif key == "ko_player":
 		audio.fx("ko")
 		danger_flash = 0.92
@@ -349,31 +677,49 @@ func event(key: String, message: String, actor):
 			party.burst(actor, 40)
 		if prefs.turn:
 			yaw = 0.0
+	elif key == "hit_mob":
+		if is_other:
+			audio.play_3d("hit", actor.pos, -1.5, 1.18, 36.0, 5.5)
+		else:
+			audio.fx("hit")
+		shake = maxf(shake, 0.14)
+	elif key == "ko_mob":
+		audio.fx("hit")
+		floaters.append({"pos": actor.pos + Vector3.UP * 2.2, "text": "+3 Gold", "left": 0.9})
+		if party:
+			party.burst(actor, 22)
 	elif key == "ko_rival":
 		audio.fx("ko")
 		shake = maxf(shake, 0.26)
 		if party and actor:
 			party.burst(actor, 44)
-	elif key in ["jailed", "jailbreak"]:
+	elif key in ["jailed", "jailbreak", "checkpoint_rally"]:
 		audio.fx("retry")
+		# The red flash belongs to the player's own hearts. A caught teammate
+		# gets the message and the Sky Jail panel instead.
 		if key == "jailed":
-			danger_flash = maxf(danger_flash, 0.65)
-			shake = maxf(shake, 0.30)
+			shake = maxf(shake, 0.18)
 		elif key == "jailbreak":
 			danger_flash = 0.95
 			shake = maxf(shake, 0.55)
+		elif key == "checkpoint_rally":
+			danger_flash = maxf(danger_flash, 0.85)
+			shake = maxf(shake, 0.45)
 	elif key in ["revive", "rescue"]:
 		audio.fx("reward")
 	elif key in ["grab","score","checkpoint"]:
 		audio.say(key)
 	elif key=="pad":
-		audio.fx("dash")
+		if is_other:
+			audio.play_3d("dash", actor.pos, -2.5, 1.0, 38.0, 5.5)
+		else:
+			audio.fx("dash")
 	if key in ["tag", "hit_player", "blast"] and actor and actor.zapped > 0.0:
 		audio.fx("zap")
 		if party:
 			party.zap_burst(actor)
-	if message != "":
-		notify(message)
+	if message != "" and not (headline > 0.0 and key in ["pad", "notice", "checkpoint"]):
+		notify(message, 2.5 if key == "armor_block" else 2.2)
 	if actor and party:
 		if key == "shock":
 			party.shockwave_ring(actor.pos, 18.0, Kit.GOLD)
@@ -381,15 +727,17 @@ func event(key: String, message: String, actor):
 			party.shockwave_ring(actor.pos, 10.0 if mode == "flag" else 20.0, Kit.CYAN)
 		if key == "forge":
 			party.clad_burst(actor)
-		elif key in ["slash", "smash"]:
+		elif key == "slash":
 			party.slash_arc(actor)
 		elif key in ["star","tag","blast","score","grab","checkpoint","pad","splash","jailed","jailbreak","rescue","revive","shock","cloak","hit_player","armor_block","sword_get","pickaxe_get","shield_bump"]:
 			party.burst(actor,9 if key == "star" else (48 if key == "shock" else 36 if key == "armor_block" else 22 if key == "shield_bump" else 28 if key in ["cloak","hit_player","sword_get","pickaxe_get"] else 36))
-	if key in ["barrier", "boss", "jailbreak", "rescue"]:
+	if key in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"]:
 		encounter_banner = message
+		if key == "boss" and sim.boss_rush and sim.defeated_bosses.has("warden"):
+			encounter_banner = "Deep Warden is beaten! Now " + message
 		return_page = "play"
 		audio.say("classroom")
-		change("encounter")
+		interrupt("encounter")
 		return
 	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
 		if key == "grab":
@@ -398,6 +746,14 @@ func event(key: String, message: String, actor):
 			yaw = 0.0
 
 func discover():
+	if sim.halls:
+		return
+	if marked_place >= 0:
+		var pos: Vector3 = track.places[marked_place].pos
+		if sim.player.flat().distance_to(Vector2(pos.x, pos.z)) <= Track.SITE_RADIUS:
+			# Wait for a fresh Q press before setting off for the road again.
+			keys.erase(KEY_Q)
+			marked_place = -1
 	var n = track.zone_index(sim.player.pos.z)
 	if n == active_zone:
 		return
@@ -408,60 +764,110 @@ func discover():
 		prefs.xp += 5
 		journal.write()
 		if started and announce_left <= 0.0:
-			notify("Discovered " + place + "    +5 XP",2.5)
+			notify("Discovered " + place + "    +5 Level XP", 2.5)
 
-func finish():
-	if frozen_round:
+func finish() -> void:
+	if frozen_round or not sim or (sim.halls and not sim.done):
 		return
 	frozen_round = true
-	reward = sim.coins + 2*sim.tags + 5*sim.player.score
-	if not exploring:
-		reward += 10
-		prefs.xp += 35
+	var result := _scenario.score(sim)
+	reward = result.coins
+	if not _scenario.free_roam:
+		prefs.xp += result.xp
 		prefs.rounds += 1
-		prefs.tokens += 2
-		round_tokens += 2
-		if Mode.of(mode).has_records:
-			var id = str(prefs.route)
-			record = prefs.records.get(id,INF) > sim.elapsed
+		prefs.tokens += result.tokens
+		round_tokens += result.tokens
+		if not result.record_key.is_empty():
+			record = prefs.records.get(result.record_key, INF) > sim.elapsed
 			if record:
-				prefs.records[id] = sim.elapsed
-			if sim.caught == 0:
-				reward += 10
-		audio.say("victory")
+				prefs.records[result.record_key] = sim.elapsed
+		audio.say("halls_exit" if sim.halls else "victory")
 	prefs.coins += reward
+	if sim.halls:
+		# Puzzle credits were already saved at the door. Show the total
+		# earned on this trip without adding the credits a second time.
+		sim.halls.exit_coins = result.coins - sim.coins
+		reward = prefs.coins - _starting_bank.x
+		round_tokens = prefs.tokens - _starting_bank.y
 	journal.write()
 	change("finish")
 
+func _use_halls(strike := false) -> void:
+	var halls: Halls = sim.halls
+	if halls.opening >= 0:
+		return
+	started = true
+	var interact := halls.near_door >= 0 or halls.finds.nearby != "" or (halls.near_picture and not halls.walking)
+	if strike and (halls.battle.click_to_fight() or not interact):
+		halls.battle.swing(halls, sim)
+	elif halls.seeking():
+		notify("Hold Q to reach the " + halls.finds.NAMES[halls.finds.target].to_lower(), 1.8)
+	elif halls.finds.nearby != "" and halls.near_door < 0:
+		Villagers.visit(self)
+	elif halls.near_picture and not halls.walking:
+		halls.reveal_item()
+		audio.fx("star", -11.0)
+	elif halls.near_door < 0:
+		halls.show_trail()
+		notify("Hold Q to follow the trail", 1.8)
+	elif halls.plan.finale:
+		halls.enter_door(true)
+	else:
+		return_page = "play"
+		announce_left = 0.0
+		start_quiz(halls.plan.doors[halls.near_door].subject, {"kind": "door"})
+
 func classroom() -> void:
+	if sim and sim.halls:
+		if state == "play":
+			_use_halls()
+		return
+	# A paused challenge already has a puzzle goal. Keep its hit or rescue.
+	if state == "pause" and sim and not sim.active_encounter.is_empty():
+		back()
+		return
 	_reset_quiz_context()
 	freed_mate_name = ""
 	forged_armor_name = ""
+	encounter_banner = ""
 	return_page = state
 	audio.say("classroom")
 	change("classroom")
 
-func return_label() -> String:
-	return {"pause":"Back to pause","play":"Back to game","lobby":"Back to lobby"}[return_page]
-
 func back() -> void:
 	match state:
+		"trade", "riddle":
+			change("play")
+		"craft":
+			encounter_banner = ""
+			change("play" if sim.active_stall.is_empty() else "stall")
 		"play":
 			change("pause")
+		"stall":
+			if sim:
+				sim.close_stall()
+			encounter_banner = ""
+			change("play")
 		"pause":
-			change("encounter" if (sim and not sim.active_encounter.is_empty()) else "play")
+			if sim and not sim.active_encounter.is_empty():
+				change("encounter")
+			elif sim and not sim.active_stall.is_empty():
+				change("stall")
+			else:
+				change("play")
 		"encounter":
 			change("pause")
 		"map":
 			change(return_page)
 		"classroom","question","success":
 			audio.stop()
-			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			var in_encounter: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
+			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
 			_reset_quiz_context()
-			change("encounter" if in_encounter else return_page)
-		"topics","read":
+			change("encounter" if in_encounter else ("stall" if in_stall else return_page))
+		"topics":
 			audio.stop()
-			change("question")
+			change("classroom" if topics_from_classroom else "question")
 		"quit":
 			change("pause")
 		"confirm_quit":
@@ -484,7 +890,7 @@ func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
 		"on_correct": context.get("on_correct", Callable()),
 		"on_wrong": context.get("on_wrong", Callable()),
 	}
-	journal.begin(power_kind)
+	journal.begin(power_kind, quiz_context.kind == "door")
 	open_puzzle()
 
 func open_puzzle():
@@ -493,11 +899,23 @@ func open_puzzle():
 	audio.hear_question(journal.target_word())
 
 func submit(slot: int):
-	if state != "question" or slot < 0 or journal.task.missed.has(slot):
+	if state != "question" or slot < 0 or slot >= journal.task.order.size() or journal.task.missed.has(slot):
 		return
 	audio.stop()
 	freed_mate_name = ""
 	forged_armor_name = ""
+	if quiz_context.kind == "door":
+		# Keep the journal's pending diagram and hint for the next visit.
+		# A turn never announces a miss or displays a retry screen.
+		var solved := journal.answer(slot, false)
+		if solved and not journal.task.missed.is_empty():
+			sim.halls.solved_topic = journal.question.topic
+		journal.task.preview = -1
+		_reset_quiz_context()
+		sim.halls.enter_door(solved)
+		audio.fx("blink", -13.0, 0.76)
+		change("play")
+		return
 	var word := journal.target_word()
 	var award_boost: bool = quiz_context.kind == "boost"
 	if journal.answer(slot, award_boost):
@@ -509,11 +927,19 @@ func submit(slot: int):
 			on_correct.call(journal.question, word)
 		else:
 			audio.cheer(word, journal.power)
-			if award_boost and not exploring and mode == "run" and sim:
+			if award_boost and journal.power == "shield" and sim and mode == "flag" and sim.player.stun > 0.0:
+				# The stun finishes normally. Don't replay the old hit over the new shield.
+				announce_left = 0.0
+				headline = 0.0
+				danger_flash = 0.0
+			if award_boost and not exploring and mode in ["run", "adventure"] and sim:
+				healed = sim.player.hp < sim.player.max_hp
 				sim.player.hp = mini(sim.player.max_hp, sim.player.hp + 1)
-				var freed: String = sim.free_jailed_mate()
-				if freed != "":
-					freed_mate_name = freed
+				# The screen promises to free everyone it names.
+				var freed: Array[String] = sim.jailed_names()
+				if not freed.is_empty():
+					sim._revive_all_mates()
+					freed_mate_name = ", ".join(freed)
 					prefs.coins += 5
 					journal.write()
 					if party:
@@ -528,7 +954,7 @@ func submit(slot: int):
 		journal.task.preview = -1
 		ui.selected = ""
 		audio.fx("retry")
-		audio.encourage(word, journal.task.missed.size() >= 2)
+		audio.encourage(word, journal.task.missed.size() >= 2, journal.speech(journal.clue()))
 		var on_wrong: Callable = quiz_context.on_wrong
 		if on_wrong.is_valid():
 			on_wrong.call(journal.question, journal.task.missed.size())
@@ -538,6 +964,7 @@ func _on_encounter_correct(_q, word := "") -> void:
 		change("lobby")
 		return
 	var was_kind: String = sim.active_encounter.get("kind", "")
+	var encounter_name: String = sim.active_encounter.get("name", "")
 	var res: Dictionary = sim.encounter_correct()
 	if res.bonus_coins > 0:
 		prefs.coins += res.bonus_coins
@@ -546,27 +973,21 @@ func _on_encounter_correct(_q, word := "") -> void:
 		encounter_banner = ""
 		audio.cheer(word, "victory" if was_kind == "boss" else "")
 		if was_kind == "barrier":
-			notify("Gate unlocked! Zombies blasted away!", 2.5)
+			notify("Gate open! All your hearts are back!" if mode == "run" else "Gate unlocked! Zombies blasted away!", 2.5)
 		elif was_kind == "rescue":
 			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
 		elif was_kind == "jailbreak":
-			notify("Broke free from Sky Jail! Zombies blasted away!", 2.8)
-		elif res.boss_defeated == "warden":
+			notify("You broke free from Sky Jail! Run!", 2.8)
+		elif was_kind == "checkpoint_rally":
+			notify("Rallied with all your gear! Push on!", 2.8)
+		elif res.boss_defeated != "":
 			prefs.tokens += 2
 			round_tokens += 2
 			journal.write()
-			notify("Deep Warden defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.0)
-			if sim.boss_rush:
-				sim.teleport(0, -3578.0)
-				for i in range(1, 4):
-					sim.runners[i].reset_to(track.safe_point(-3574.0 + i))
-				sim._push_zombies_back(22.0)
+			var duration := 3.0 if res.boss_defeated == "warden" else 3.5
+			notify("%s defeated! +%d coins, +2 tokens!" % [encounter_name, res.bonus_coins], duration)
+			if _scenario.after_boss(sim, res.boss_defeated):
 				align_camera()
-		elif res.boss_defeated == "dragon":
-			prefs.tokens += 2
-			round_tokens += 2
-			journal.write()
-			notify("Ender Dragon defeated! +%d coins, +2 tokens!" % res.bonus_coins, 3.5)
 		if sim.done:
 			finish()
 		else:
@@ -574,33 +995,119 @@ func _on_encounter_correct(_q, word := "") -> void:
 	else:
 		audio.cheer(word)
 		var extra := (" %s revived!" % res.revived_name) if res.revived_name != "" else ""
-		encounter_banner = "Direct hit! %d left to beat %s.%s" % [int(sim.active_encounter.hp), sim.active_encounter.name, extra]
+		encounter_banner = "Direct hit! %d left.%s" % [int(sim.active_encounter.hp), extra]
 		change("encounter")
 
 func _on_encounter_wrong(_q, miss_count: int) -> void:
 	if not sim or sim.active_encounter.get("kind", "") != "boss":
 		return
 	if miss_count == 1:
-		var victim: String = sim.encounter_wrong()
-		if victim != "":
-			danger_flash = maxf(danger_flash, 0.60)
-			encounter_banner = "%s sent %s to Sky Jail! Use the hint — a hit frees them!" % [sim.active_encounter.name, victim]
-		else:
-			encounter_banner = "All teammates are in Sky Jail! Use the hint — a hit frees everyone!"
+		sim.encounter_wrong()
+		var jailed: Array[String] = sim.jailed_names()
+		if not jailed.is_empty():
+			encounter_banner = "One hit frees %s!" % jailed[0]
 		ui.queue_redraw()
+
+func _on_blacksmith_quiz_correct(_q, word: String, item_kind: String) -> void:
+	if not sim:
+		change("lobby")
+		return
+	var res: Dictionary = sim.buy_blacksmith(item_kind, true)
+	audio.cheer(word)
+	encounter_banner = str(res.get("msg", "Forged %s for free!" % item_kind.capitalize())) if bool(res.get("ok", false)) else str(res.get("msg", "Already at max tier!"))
+	change("stall")
+
+func _on_trader_quiz_correct(_q, word := "") -> void:
+	if not sim:
+		change("lobby")
+		return
+	var res: Dictionary = sim.buy_trader("arrows", true)
+	audio.cheer(word)
+	encounter_banner = str(res.get("msg", "Free arrows!")) if bool(res.get("ok", false)) else str(res.get("msg", "Your quiver is already full!"))
+	change("stall")
+
+func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
+	if not sim:
+		change("lobby")
+		return
+	var earned: int = int(sim.complete_scout_riddle(camp))
+	audio.cheer(word)
+	var why_txt: String = str(q.get("why", "")) if q is Dictionary else ""
+	if earned > 0:
+		encounter_banner = ("Scout Riddle solved! +%d Gold — %s" % [earned, why_txt]) if not why_txt.is_empty() else ("Scout Riddle solved! +%d Run Gold!" % earned)
+	else:
+		encounter_banner = "Riddle already solved for this camp!"
+	change("stall")
 
 func action(id: String):
 	if state == "loading":
 		return
-	audio.fx("click")
+	var ui_sound := "click"
+	if id in ["close", "dismiss", "cancel_name", "close_stall", "home", "quit"]:
+		ui_sound = "back"
+	elif id in ["music", "voice", "muted", "easy", "turn", "quality", "fullscreen", "sensitivity", "expedition", "view", "year3", "year4", "tab_sets", "tab_outfits", "tab_hats", "tab_capes", "spin_left", "spin_right", "reset_preview"] or id.begins_with("skin") or id.begins_with("scarf") or id.begins_with("preview_skin") or id.begins_with("member") or id.begins_with("pick_item"):
+		ui_sound = "toggle"
+	if id != "muted":
+		audio.play_ui(ui_sound)
+	if id.begins_with("hall_") and sim and sim.halls:
+		Villagers.choose(self, id.trim_prefix("hall_").to_int())
+		return
+	if id.begins_with("play_"):
+		launch(id.trim_prefix("play_"))
+		return
 	match id:
-		"flag","run":
-			mode = id
-			preview()
-		"play_flag","play_run":
-			mode = id.substr(5)
-			preview()
-			launch()
+		"craft":
+			if sim and sim.workshop and state in ["play", "stall"]:
+				encounter_banner = ""
+				change("craft")
+		"craft_sword","craft_armor","craft_pickaxe","craft_arrows":
+			if state == "craft":
+				var made: Dictionary = sim.workshop.craft(sim, id.trim_prefix("craft_"))
+				encounter_banner = made.msg
+				if not made.ok:
+					audio.fx("retry")
+		"close_stall":
+			if sim:
+				sim.close_stall()
+			encounter_banner = ""
+			change("play")
+		"buy_bs_armor","buy_bs_sword","buy_bs_pickaxe":
+			if sim:
+				var bs_kind: String = id.substr(7)
+				var res: Dictionary = sim.buy_blacksmith(bs_kind, false)
+				if not bool(res.get("ok", false)):
+					audio.fx("retry")
+				encounter_banner = str(res.get("msg", ("Upgraded %s!" % bs_kind.capitalize()) if bool(res.get("ok", false)) else "Need more Run Gold or try a Free Forge puzzle!"))
+		"quiz_bs_armor","quiz_bs_sword","quiz_bs_pickaxe":
+			if sim:
+				var item_kind: String = id.substr(8)
+				var subj_map := {"armor": "shield", "sword": "speed", "pickaxe": "jump"}
+				return_page = "stall"
+				start_quiz(subj_map.get(item_kind, "shield"), {
+					"kind": "blacksmith",
+					"on_correct": _on_blacksmith_quiz_correct.bind(item_kind),
+				})
+		"buy_tr_arrows","buy_tr_heart","buy_tr_shield":
+			if sim:
+				var tr_kind: String = id.substr(7)
+				var res: Dictionary = sim.buy_trader(tr_kind, false)
+				audio.fx("reward" if bool(res.get("ok", false)) else "retry")
+				encounter_banner = str(res.get("msg", "Bought %s!" % tr_kind.capitalize() if bool(res.get("ok", false)) else "Need more Run Gold!"))
+		"quiz_tr_arrows":
+			if sim:
+				return_page = "stall"
+				start_quiz("jump", {
+					"kind": "trader",
+					"on_correct": _on_trader_quiz_correct,
+				})
+		"quiz_scout_riddle":
+			if sim:
+				var camp: int = int(sim.active_stall.get("camp", maxi(0, track.camp_index(sim.player.pos.z))))
+				return_page = "stall"
+				start_quiz("shield", {
+					"kind": "scout_riddle",
+					"on_correct": _on_scout_riddle_correct.bind(camp),
+				})
 		"home":
 			audio.stop()
 			journal.write()
@@ -644,28 +1151,56 @@ func action(id: String):
 				store_preview.spin_by(0.68)
 		"topics":
 			audio.stop()
+			# From a reward the previous puzzle is complete. Back goes to the year picker.
+			topics_from_classroom = state == "success"
 			change(id)
+		"browse_speed", "browse_shield", "browse_jump":
+			# Browse before starting a puzzle. Keep pending attempts and the match return page.
+			audio.stop()
+			journal.browse(id.trim_prefix("browse_"))
+			topics_from_classroom = true
+			change("topics")
 		"worlds":
 			seed_input = ""
+			if mode == "halls":
+				preview()
 			change("worlds")
+		"switch_preview":
+			if state == "worlds":
+				seed_input = ""
+				preview(_outdoor_mode if mode == "halls" else "halls")
 		"map":
+			if sim and sim.halls:
+				if state == "play":
+					started = true
+					if sim.halls.plan.finale:
+						sim.halls.show_trail()
+					else:
+						sim.halls.switch_door()
+				return
 			return_page = state
 			change("map")
 		"roll","apply":
-			if id == "roll":
-				prefs.route = randi_range(1000,9999)
-			elif int(seed_input)>0:
-				prefs.route = int(seed_input)
+			var number := int(seed_input)
 			seed_input = ""
+			if id == "apply" and number <= 0:
+				return
+			if mode == "halls":
+				next_maze = Halls.fresh_world(next_maze) if id == "roll" else number
+			else:
+				prefs.route = randi_range(1000,9999) if id == "roll" else number
+				journal.write()
 			preview()
-			journal.write()
 		"expedition":
+			map_hint_zone = -1
 			exploring = not exploring
 		"view":
 			toggle_view()
 		"music","voice","muted","easy","turn","quality","fullscreen":
 			prefs[id] = not prefs[id]
 			apply_preferences()
+			if id == "muted" and not prefs.muted:
+				audio.play_ui("toggle")
 		"sensitivity":
 			var steps: Array[float] = [0.4, 0.7, 1.0, 1.3]
 			var next_sens: float = steps[0]
@@ -677,12 +1212,11 @@ func action(id: String):
 			apply_preferences()
 		"play":
 			launch()
-		"boss_battle":
-			mode = "run"
-			exploring = false
-			pending_boss_rush = true
-			preview()
-			launch()
+		Scenario.BOSS_BATTLE:
+			launch(id)
+		"replay":
+			if state == "finish":
+				launch(_scenario.id, _scenario.free_roam)
 		"edit_name":
 			editing_name = true
 			name_input = prefs.player_name
@@ -708,12 +1242,26 @@ func action(id: String):
 		"classroom":
 			classroom()
 		"forge_armor":
-			if sim and not exploring and mode == "run" and sim.player.armor_tier < 4 and prefs.coins >= sim.FORGE_COST:
-				prefs.coins -= sim.FORGE_COST
-				sim.upgrade_armor()
-				journal.write()
-				var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
-				audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+			if sim and not exploring and mode in ["run", "adventure"] and sim.player.armor_tier < 4:
+				if mode == "adventure":
+					var res: Dictionary = sim.buy_blacksmith("armor", false)
+					if bool(res.get("ok", false)):
+						encounter_banner = str(res.get("msg", "Forged armor!"))
+						var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+						audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+					else:
+						audio.fx("retry")
+						encounter_banner = str(res.get("msg", "Need more Run Gold!"))
+				elif prefs.coins >= sim.FORGE_COST:
+					prefs.coins -= sim.FORGE_COST
+					sim.upgrade_armor()
+					journal.write()
+					encounter_banner = ""
+					var armor_clips := ["", "iron_armor", "gold_armor", "diamond_armor", "netherite_armor"]
+					audio.say(armor_clips[clampi(int(sim.player.armor_tier), 0, 4)])
+				else:
+					audio.fx("retry")
+					encounter_banner = "Need %d more Bank coins to forge!" % (int(sim.FORGE_COST) - int(prefs.coins))
 		"year3","year4":
 			prefs.year = int(id[-1])
 			journal.write()
@@ -721,6 +1269,9 @@ func action(id: String):
 			start_quiz(journal.power if id=="another" else id)
 		"model":
 			journal.task.step += 1
+			if journal.question.subject == "Maths":
+				# After Reset an example should reveal the first worked step again.
+				journal.task.step %= ui.MODELS.Maths.actions_for(journal.question).size()
 			if journal.task.support == "Solo":
 				journal.task.support = "Model"
 		"hear_question":
@@ -729,41 +1280,31 @@ func action(id: String):
 			audio.sound_out()
 		"hear_word":
 			audio.pronounce(journal.target_word())
-		"hear_mine":
-			if journal.task.preview >= 0:
+		"hear_preview":
+			if state == "question" and journal.is_tiles() and journal.task.preview >= 0:
 				audio.pronounce(journal.word_for(journal.task.preview))
 		"check_word":
 			submit(journal.task.preview)
+		"help":
+			action(ui.next_help())
 		"Hint","Example":
 			journal.help(id)
 			audio.stop()
-		"Listen":
-			audio.stop()
-			reading_parts = journal.reading_parts()
-			reading_index = 0
-			missing_reader = false
-			change("read")
-		"read_part":
-			if not audio.read(journal.narration(reading_index)):
-				missing_reader = true
-				ui.selected = "next_part"
-		"prev_part":
-			audio.stop()
-			reading_index = maxi(0,reading_index-1)
-			ui.selected = "next_part"
-		"next_part":
-			audio.stop()
-			if reading_index + 1 == reading_parts.size():
-				back()
-			else:
-				reading_index += 1
+			audio.read(journal.speech(journal.clue()))
+		"hear_clue":
+			audio.read(journal.speech(journal.clue()))
 		"subjects":
 			audio.stop()
-			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue"] and sim != null and not sim.active_encounter.is_empty()
+			var in_enc: bool = quiz_context.kind in ["barrier", "boss", "jailbreak", "rescue", "checkpoint_rally"] and sim != null and not sim.active_encounter.is_empty()
+			var in_stall: bool = quiz_context.kind in ["blacksmith", "trader", "scout_riddle"] and sim != null and not sim.active_stall.is_empty()
 			_reset_quiz_context()
-			change("encounter" if in_enc else "classroom")
+			change("encounter" if in_enc else ("stall" if in_stall else "classroom"))
 		_:
-			if id.begins_with("answer"):
+			if id.begins_with("hear_answer"):
+				var heard := int(id[-1])
+				if journal.can_read_answer(heard):
+					audio.read(journal.speech(journal.answer_text(heard)))
+			elif id.begins_with("answer"):
 				var slot = int(id[-1])
 				if journal.task.missed.has(slot):
 					return
@@ -794,10 +1335,23 @@ func action(id: String):
 				_sync_store_preview(false)
 			elif id.begins_with("pick_item"):
 				_pick_store_item(int(id.substr(9)))
-			elif id.begins_with("warp") and exploring:
-				var zone = track.zones[int(id.substr(4))]
+			elif id.begins_with("pin_") and state == "map" and mode == "adventure" and sim:
+				var entry := id.substr(4)
+				if entry.is_valid_int() and int(entry) >= -1 and int(entry) < track.places.size():
+					marked_place = int(entry)
+					back()
+			elif id.begins_with("directions_") and state in ["map", "worlds"]:
+				var index := id.trim_prefix("directions_")
+				if index.is_valid_int() and int(index) >= 0 and int(index) < track.zones.size():
+					map_hint_zone = int(index)
+			elif id.begins_with("warp") and exploring and state == "map" and sim:
+				var index := id.trim_prefix("warp")
+				if not index.is_valid_int() or int(index) < 0 or int(index) >= track.zones.size():
+					return
+				var zone = track.zones[int(index)]
 				if travel_seen.has(zone.name):
 					var dest: Vector3 = sim.player.spawn if zone == track.zones[0] else track.safe_point(zone.z)
+					marked_place = -1
 					sim.teleport(dest.x,dest.z)
 					align_camera()
 					discover()
@@ -908,8 +1462,13 @@ func _input(e):
 		var key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
 		if not e.pressed:
 			keys.erase(key)
+			if key == KEY_R:
+				bow_held = false
 			return
 		if e.echo:
+			return
+		if calm > 0.0 and key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_F, KEY_1, KEY_2, KEY_3]:
+			calm = maxf(calm, CALM_AGAIN)
 			return
 		if key == KEY_F11 or (key == KEY_F and e.meta_pressed and e.ctrl_pressed):
 			action("fullscreen")
@@ -930,28 +1489,63 @@ func _input(e):
 					name_input += ch
 					ui.queue_redraw()
 		elif key == KEY_ESCAPE:
+			audio.play_ui("back")
+			back()
+		elif key == KEY_C and state == "craft":
 			back()
 		elif state=="play":
 			match key:
+				KEY_C:
+					if mode == "adventure":
+						action("craft")
+					else:
+						keys[key] = true
+				KEY_B:
+					if mode == "flag" and sim.cover.place(sim, Vector2(sin(view), -cos(view))):
+						started = true
+						audio.fx("smash")
 				KEY_E: classroom()
 				KEY_M: action("map")
 				KEY_V: toggle_view()
-				KEY_Q: yaw += PI
+				KEY_F3: show_fps = not show_fps
+				KEY_Q:
+					if sim.halls:
+						# A quick tap can start and end between simulation frames.
+						sim.halls.press_guide()
+						keys[key] = true
+					elif Mode.of(mode).get("isometric", false):
+						keys[key] = true
+					elif not sim.giant_moment():
+						yaw += PI
 				KEY_P: change("pause")
 				KEY_SPACE: jump = true
 				KEY_SHIFT: dash = true
+				KEY_T:
+					if sim.halls:
+						started = true
+						sim.halls.seek()
+				KEY_R:
+					if sim.halls:
+						sim.halls.finds.drink(sim)
+					else:
+						_draw_bow()
 				KEY_F:
-					if mode in ["flag", "run"]:
-						fire = true
+					if sim.halls:
+						started = true
+						sim.halls.battle.swing(sim.halls, sim)
+						return
+					fire = true
+					if mode == "adventure":
+						keys[key] = true
 				_: keys[key] = true
-		elif state=="read" and key in [KEY_LEFT,KEY_RIGHT]:
-			action("prev_part" if key==KEY_LEFT else "next_part")
+		elif state in ["trade", "riddle"] and key >= KEY_1 and key <= KEY_5:
+			action("hall_" + str(key - KEY_1))
 		elif state=="question" and key in [KEY_1,KEY_2,KEY_3]:
 			action("answer"+str(key-KEY_1))
 		elif state=="question" and key in [KEY_ENTER,KEY_KP_ENTER] and journal.is_tiles() and ui.selected == "":
 			action("check_word")
 		elif state=="question" and key==KEY_B:
-			action("hear_word" if journal.is_tiles() else "model")
+			action(ui.picture_action())
 		elif state=="worlds" and ((key>=KEY_0 and key<=KEY_9) or (key>=KEY_KP_0 and key<=KEY_KP_9)):
 			if seed_input.length()<6:
 				var digit: int = key - KEY_0 if key <= KEY_9 else key - KEY_KP_0
@@ -974,7 +1568,9 @@ func _input(e):
 			ui.keyboard(key,e.shift_pressed)
 	elif e is InputEventMouseMotion:
 		if state=="play":
-			if mouse_settle <= 0.0:
+			if Mode.of(mode).get("isometric", false):
+				iso_mouse_pos = e.position
+			elif mouse_settle <= 0.0 and not sim.giant_moment():
 				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
 				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
 				yaw += dx * 0.00105 * prefs.sensitivity
@@ -988,8 +1584,11 @@ func _input(e):
 			if drag_slot >= 0:
 				ui.queue_redraw()
 	elif e is InputEventMouseButton and not e.pressed:
+		if e.button_index == MOUSE_BUTTON_RIGHT:
+			bow_held = false
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			store_dragging = false
+			_mouse_mining = false
 		if e.button_index == MOUSE_BUTTON_LEFT and drag_slot >= 0:
 			var id := "answer"+str(drag_slot)
 			drag_slot = -1
@@ -998,26 +1597,34 @@ func _input(e):
 			if ui.drop_zone().grow(20).has_point(point) or ui.targets.get(id,Rect2()).has_point(point):
 				action(id)
 	elif e is InputEventMouseButton and e.pressed:
-		# Keep a double-click on a subject from answering the question beneath it.
-		if e.double_click and last_click_page != state:
+		if calm > 0.0:
+			calm = maxf(calm, CALM_AGAIN)
+			return
+		# Allow repeat swings, but charge only once for a double-click.
+		if e.double_click and (last_click_page != state or state in ["craft", "trade", "stall", "classroom", "store"]):
 			return
 		last_click_page = state
 		if state == "play":
 			if e.button_index == MOUSE_BUTTON_RIGHT:
-				dash = true
-			elif e.button_index == MOUSE_BUTTON_LEFT:
-				if mode == "flag" or (sim and (sim.player.sword > 0.0 or sim.player.pickaxe > 0.0)):
-					fire = true
+				if mode == "adventure":
+					iso_mouse_pos = e.position
+					_draw_bow()
 				else:
 					dash = true
+			elif e.button_index == MOUSE_BUTTON_LEFT:
+				if sim.halls:
+					_use_halls(true)
+					return
+				if mode == "adventure":
+					iso_mouse_pos = e.position
+					_mouse_mining = true
+				fire = true
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			ui.hover(e.position)
 			if state=="question" and journal.is_tiles() and ui.pointed.begins_with("answer"):
 				drag_slot = int(ui.pointed[-1])
 				drag_from = e.position-ui.margin
 				drag_at = drag_from
-			elif state=="question" and ui.BOARD.has_point(e.position-ui.margin):
-				action("hear_word" if journal.is_tiles() else "model")
 			elif state=="store" and STORE_PREVIEW_RECT.has_point(e.position-ui.margin) and not (ui.pointed in ["spin_left", "spin_right"]):
 				store_dragging = true
 				store_drag_x = e.position.x
@@ -1032,8 +1639,16 @@ func _process(dt):
 	mouse_settle = maxf(0.0, mouse_settle - dt)
 	danger_flash = maxf(0.0, danger_flash - dt * 1.4)
 	shake = maxf(0.0, shake - dt * 1.8)
+	if calm > 0.0:
+		calm = maxf(0.0, calm - dt)
+		ui.queue_redraw()
+	for i in range(floaters.size() - 1, -1, -1):
+		floaters[i].left -= dt
+		if floaters[i].left <= 0.0:
+			floaters.remove_at(i)
 	if state=="play" or state=="question":
 		announce_left = maxf(0,announce_left-dt)
+		headline = maxf(0.0, headline - dt)
 	if state=="play":
 		advance(minf(dt,0.12))
 	elif state=="store" and store_preview:
@@ -1043,44 +1658,204 @@ func _process(dt):
 		ui.queue_redraw()
 
 func advance(dt: float):
-	yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
-	view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
-	pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
-	var motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
-	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
-	var aim_vec := Vector2(sin(view), -cos(view))
-	started = started or motion.length_squared()>0.0 or jump or dash or fire
+	var is_iso: bool = bool(Mode.of(mode).get("isometric", false))
 	var p = sim.player
+	var motion := Vector2.ZERO
+	var aim_vec := Vector2.ZERO
+	if is_iso:
+		var cam_fwd := Vector2(-camera.global_basis.z.x, -camera.global_basis.z.z)
+		cam_fwd = cam_fwd.normalized() if cam_fwd.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+		var cam_right := Vector2(camera.global_basis.x.x, camera.global_basis.x.z)
+		cam_right = cam_right.normalized() if cam_right.length_squared() > 0.0001 else Vector2(1.0, 0.0)
+		motion = (cam_right * float(axis(KEY_D, KEY_A) + axis(KEY_RIGHT, KEY_LEFT)) + cam_fwd * float(axis(KEY_W, KEY_S) + axis(KEY_UP, KEY_DOWN))).limit_length()
+		if motion.is_zero_approx() and keys.has(KEY_Q):
+			motion = _road_guide.follow_road(sim, marked_place)
+		else:
+			_road_guide.cancel()
+		var ray_o := camera.project_ray_origin(iso_mouse_pos)
+		var ray_d := camera.project_ray_normal(iso_mouse_pos)
+		iso_aim_valid = absf(ray_d.y) > 0.001
+		if iso_aim_valid:
+			var t_hit: float = (float(p.pos.y) + 0.5 - ray_o.y) / ray_d.y
+			if t_hit > 0.0 and t_hit < 200.0:
+				iso_aim_world = ray_o + ray_d * t_hit
+			else:
+				iso_aim_valid = false
+		if iso_aim_valid:
+			var delta_aim := Vector2(iso_aim_world.x - p.pos.x, iso_aim_world.z - p.pos.z)
+			if delta_aim.length_squared() > 0.05:
+				aim_vec = delta_aim.normalized()
+		if aim_vec == Vector2.ZERO and motion.length_squared() > 0.01:
+			aim_vec = motion.normalized()
+		iso_aim_direction = aim_vec if not aim_vec.is_zero_approx() else Vector2(sin(p.heading), -cos(p.heading))
+		harvest_target = sim.workshop.target(sim, iso_aim_direction, ray_o, ray_d)
+	else:
+		if not sim.giant_moment():
+			yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
+		view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
+		pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
+		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
+		aim_vec = Vector2(sin(view), -cos(view))
+	if sim.halls:
+		sim.halls.forward = Vector3(aim_vec.x, 0, aim_vec.y)
+		sim.halls.assist(keys.has(KEY_Q), not motion.is_zero_approx())
+		started = started or sim.halls.guiding
+	var crouch_now: bool = keys.has(KEY_C) and mode == "flag"
+	started = started or motion.length_squared()>0.0 or jump or dash or fire
 	accumulator += dt
 	while accumulator >= STEP:
-		if started:
-			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,aim_vec)
+		if started and state == "play":
+			# Buffer one late press with its original aim. A reset, pause or
+			# stun cancels it, and release is tied to the simulation clock.
+			var strike_aim := aim_vec
+			var harvest_id := -1
+			if is_iso:
+				# A hold may start before we arrive. Only a fresh press or
+				# a buffered press can hit an enemy.
+				if fire or (not bow_held and (_mouse_mining or keys.has(KEY_F))):
+					harvest_id = harvest_target.get("id", -1)
+				if p.swing <= 0.0 or p.knocked_out or p.stun > 0.0:
+					_queued_strike = Vector2.INF
+				elif fire and p.swing <= STRIKE_BUFFER + STEP:
+					_queued_strike = aim_vec
+					_queued_harvest = harvest_id
+				if _queued_strike.is_finite() and p.swing <= STEP + 0.00001:
+					fire = true
+					strike_aim = _queued_strike
+					harvest_id = _queued_harvest
+					_queued_strike = Vector2.INF
+			sim.tick(STEP,motion.limit_length(),jump,dash,fire,crouch_now,strike_aim,harvest_id)
+			# The tick can end the round or open a stall.
+			if (bow_held or _bow_press > 0.0) and state == "play" and not sim.done:
+				_bow_press = maxf(0.0, _bow_press - STEP)
+				if sim.shoot(aim_vec):
+					_bow_press = 0.0
 			dash = false
 			jump = false
 			fire = false
 		accumulator -= STEP
+	if sim.halls:
+		arena.sync(self, dt)
+		follow(dt)
+		party.update(dt, camera, first_view(), audio)
+		if sim.done:
+			finish()
+		return
 	arena.focus_on(p.pos)
+	if cover_view:
+		cover_view.sync(sim.cover.blocks)
+	if is_iso:
+		if not harvest_target.is_empty() and sim.smashed_blocks.has(harvest_target.id):
+			harvest_target = {}
+		arena.focus_harvest(harvest_target)
 	arena.update_atmosphere(dt, track.zone_kind(p.pos.z))
-	if mode == "run" and not sim.smashed_blocks.is_empty():
-		arena.sync_smashed(sim.smashed_blocks)
+	_show_breaks()
 	follow(dt)
-	party.update(dt,camera,prefs.first)
+	party.update(dt, camera, first_view(), audio)
 	if bosses:
 		bosses.update(dt, sim)
 	discover()
 	if sim.done:
 		finish()
 		return
-	var touching := false
+	if state != "play":
+		return
+	# Books only prompt. E still pauses play anywhere, including mid-dash.
+	on_pad = false
 	for pad in track.pads_near(p.pos.z):
-		if pad.kind=="classroom" and p.pos.distance_to(Vector3(pad.x,pad.y,pad.z))<2.65:
-			touching = true
-	if touching and not on_pad:
-		classroom()
-	on_pad = touching
+		if pad.kind == "classroom" and p.pos.distance_squared_to(Vector3(pad.x, pad.y, pad.z)) <= Track.BOOK_PROMPT_RADIUS ** 2:
+			on_pad = true
+			break
+
+# Refresh a small 3D view less often than the main scene. The HUD still
+# updates every frame against the camera that produced the cached texture.
+func _update_inset(dt: float) -> bool:
+	var inset := map_view if map_view else rear_view
+	if not inset or state not in ["play", "loading"]:
+		return false
+	var period := MAP_PERIOD if map_view else REAR_PERIOD
+	if _inset_delay > 0.0:
+		_inset_delay -= dt
+	if _inset_delay > 0.000001:
+		return false
+	# Carry fractional time across frames, without catching up missed renders
+	# after a teleport, hitch or opening the map.
+	_inset_delay = period if dt >= period else period + _inset_delay
+	inset.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
+
+## Sparkles for something the runner picks up on the move. Starting them a
+## little ahead keeps them out of the chase camera that follows.
+func _just_ahead(actor) -> Vector3:
+	return actor.pos + Vector3(actor.velocity.x, 0.0, actor.velocity.y) * 0.3
+
+## Swings the chase camera round to the front, so the player sees themself
+## running with the giant filling the picture behind them.
+func _face_giant(turned: float, dt: float) -> void:
+	var p = sim.player
+	var ahead: Vector3 = camera.position - camera.global_basis.z * 8.0
+	var angle := view + PI * turned
+	var out := Vector3(-sin(angle), 0.0, cos(angle))
+	var spot: Vector3 = p.pos + out * lerpf(0.4 if prefs.first else boom, 5.6, turned)
+	var above := maxf(0.0, track.height_at(spot.x, spot.z) - p.pos.y)
+	for b in track.blocks_at(spot.x, spot.z):
+		if not sim.smashed_blocks.has(b.get("id", -1)) and absf(spot.x - b.x) < b.w * 0.5 + 0.5 and absf(spot.z - b.z) < b.d * 0.5 + 0.9:
+			above = maxf(above, minf(b.y + b.h - p.pos.y, 3.6))
+	_lookout = lerpf(_lookout, above, 1.0 - exp(-9.0 * dt))
+	spot.y = p.pos.y + lerpf(camera.position.y - p.pos.y, 1.05 + _lookout, turned) + 0.9 * sin(PI * turned)
+	camera.position = spot
+	camera.look_at(ahead.lerp(p.pos + Vector3(0.0, 2.75, 1.5), turned))
 
 func follow(dt: float):
+	if sim.halls:
+		arena.follow(self, dt)
+		return
+	var refresh_inset := _update_inset(dt)
 	var p = sim.player
+	if bool(Mode.of(mode).get("isometric", false)):
+		# Ease up the screen as the boss comes into view. Keep the same
+		# camera axes for steering and aiming, including at the closer zoom.
+		var approach := 0.0
+		if bosses:
+			var finish: float = track.gate_z(track.finish_gate())
+			var gate: float = track.gate_z(track.warden_gate())
+			if not sim.defeated_bosses.has("warden"):
+				approach = 1.0 - smoothstep(21.0, 47.0, absf(p.pos.z - gate))
+			if not sim.defeated_bosses.has("dragon"):
+				approach = maxf(approach, 1.0 - smoothstep(21.0, 47.0, absf(p.pos.z - finish)))
+			approach *= 1.0 - smoothstep(8.0, 20.0, absf(p.pos.x))
+		_boss_framing = approach if dt >= 0.2 else lerpf(_boss_framing, approach, 1.0 - exp(-6.0 * dt))
+		var dist_scale := (0.72 if iso_zoom else 1.0) + _boss_framing * 0.16
+		# The HUD stays in an 810-unit band when a narrower window expands
+		# vertically. Leave room inside that band for both the hero and boss.
+		var screen_height := camera.get_viewport().get_visible_rect().size.y
+		var framing_scale := maxf(1.0, screen_height / (810.0 * 1.15))
+		dist_scale *= lerpf(1.0, framing_scale, _boss_framing)
+		var iso_offset := ISO_OFFSET * dist_scale
+		var lead := Vector3(p.velocity.x, 0.0, p.velocity.y) * 0.14
+		if lead.length() > 2.5:
+			lead = lead.normalized() * 2.5
+		var look_target: Vector3 = p.pos + Vector3.UP * 0.9 + lead
+		var target_cam: Vector3 = look_target + iso_offset
+		iso_cam_pos = target_cam if (dt >= 0.2 or iso_cam_pos == Vector3.ZERO) else iso_cam_pos.lerp(target_cam, 1.0 - exp(-8.0 * dt))
+		camera.position = iso_cam_pos
+		camera.near = 0.5
+		camera.look_at(look_target)
+		camera.position += camera.global_basis.y * _boss_framing * 7.8
+		camera.fov = lerpf(camera.fov, 43.0 if iso_zoom else 41.0, 1.0 - exp(-10.0 * dt))
+		if shake > 0.0:
+			var s2_i: float = shake * shake
+			camera.h_offset = sin(timer * 58.0) * s2_i * 0.28
+			camera.v_offset = cos(timer * 49.0) * s2_i * 0.22
+		else:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+		if refresh_inset and map_camera:
+			# Turn the overview with the main view, so up means up on both.
+			var turn := -screen_heading()
+			map_camera.position = p.pos + Vector3(0.0, 62.0, 20.0).rotated(Vector3.UP, turn)
+			map_camera.look_at(p.pos + Vector3(0.0, 0.0, -6.0).rotated(Vector3.UP, turn))
+		return
 	var forward := Vector3(sin(view),0,-cos(view))
 	var look := forward*cos(pitch_view)+Vector3.UP*sin(pitch_view)
 	var eye: Vector3 = p.pos + Vector3.UP * (1.26 if p.crouch else 1.60)
@@ -1095,7 +1870,7 @@ func follow(dt: float):
 			var d = i*0.25
 			var pos = target-look*d
 			var blocked = pos.y < track.height_at(pos.x,pos.z)+0.4 or pos.y > arena.camera_limit(pos.x,pos.z)
-			for b in track.around(pos.z):
+			for b in sim.blocks_at(pos.x, pos.z):
 				if pos.y<b.y+b.h+0.32 and absf(pos.x-b.x)<b.w/2+0.34 and absf(pos.z-b.z)<b.d/2+0.34:
 					blocked=true
 					break
@@ -1111,6 +1886,12 @@ func follow(dt: float):
 		fov += 10.0
 	elif p.rush > 0.0 or sim.boosts.speed > 0.0:
 		fov += 8.0
+	var turned: float = sim.giant_turn()
+	if turned > 0.0:
+		_face_giant(turned, dt)
+		fov = lerpf(fov, 68.0, turned)
+	else:
+		_lookout = 0.0
 	camera.fov = lerpf(camera.fov,fov,1-exp(-11*dt))
 	if shake > 0.0:
 		var s2: float = shake * shake
@@ -1120,6 +1901,8 @@ func follow(dt: float):
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
 
+	if not refresh_inset:
+		return
 	if rear_camera:
 		var target_pos: Vector3 = p.pos + Vector3(0, 0, 14.0)
 		var best_gap := INF
@@ -1146,9 +1929,13 @@ func follow(dt: float):
 		avg_x = (avg_x / float(active_count)) if active_count > 0 else p.pos.x
 		var rear_g: float = track.height_at(avg_x, target_pos.z)
 		var front_y: float = rear_g if rear_g > Track.VOID else p.pos.y
-		var front := Vector3(avg_x, front_y, target_pos.z)
+		var front_z: float = minf(target_pos.z, 6.0) if active_count == 0 else target_pos.z
+		var front := Vector3(avg_x, front_y, front_z)
 		var is_dragon: bool = tracked_giant and sim.giant_era() == 2
 		var rear_z: float = front.z - (15.5 if is_dragon else (12.2 if tracked_giant else 7.2))
+		if active_count == 0:
+			rear_z = minf(front.z - 10.0, 2.0)
+			front = Vector3(p.pos.x, p.pos.y, minf(p.pos.z - 6.0, -2.0))
 		var rear_ground: float = track.height_at(avg_x, rear_z)
 		var lift := 5.6 if is_dragon else (4.8 if tracked_giant else 3.8)
 		var cam_y: float = maxf(front.y + lift, (rear_ground + 3.2) if rear_ground > Track.VOID else front.y + lift)

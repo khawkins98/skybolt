@@ -81,3 +81,53 @@ All four atlases below are stored in `public/art/` and mirrored to `godot/assets
   - Row 2: `apple`, `apple_cut`, `berries`, `grass`, `snail`, `seeds`, `leaves`, `bell`.
   - Row 3: `shield`, `bag`, `boot`, `keys`, `map`, `tent`, `cap`, `badge`.
   - `Spider` and `Beetle` stay vector-drawn in `godot/lessons/science.gd` so the interactive leg-counting clue aligns with each limb, and character expressions, clocks, gates, bridges and geometric diagrams remain vector-drawn in `science.gd` and `english.gd`.
+
+## Adventure & Dungeons environment concept plates
+
+Four 16:9 elevated 3/4 isometric environment concept plates (generated with Nano Banana referencing `public/art/hero.webp` and *Minecraft Dungeons* environment principles: stepped cliffs, organic curved paths, clustered prop vignettes, warm/cool value separation and framed foreground canopies) live under `docs/concept-art/` as visual targets for the shared `dungeons` world style (`godot/world/style_dungeons.gd` and the kits listed under [Build the Dungeons world](#build-the-dungeons-world)):
+
+- `docs/concept-art/concept-01-oakhearth-village.jpg`: Oakhearth Village safe camp hub (inspired by *The Camp*): tiered mossy cliffs, twin waterfall brook and timber bridges, radial cobblestone fountain square, Blacksmith smithy, Oil Trader alchemy wagon, Scout watchtower, lantern-lit Stage Gate, campfire nooks and blossom trees.
+- `docs/concept-art/concept-02-overworld-dungeon.jpg`: Overworld Woodland Dungeon (inspired by *Creeper Woods* and *Pumpkin Pastures*): vine-draped stepped cliffs, sunken stream and wooden bridge, mossy ruins and watchtower, campfire nook, fissured secret-chest wall, iridescent oil splash, zombies and Creeper.
+- `docs/concept-art/concept-03-nether-fortress.jpg`: Crimson Bastion & Magma Crossing (inspired by *Flames of the Nether*): ash-grey basalt combat bridges over molten lava channels, gilded blackstone bastion gate with portcullis teeth and braziers, contrasting red Crimson and teal Warped giant fungi, quartz clusters and Big Piglin.
+- `docs/concept-art/concept-04-end-sanctuary.jpg`: Obsidian Sanctuary & End Wilds (inspired by *Echoing Void*): stepped cream-gold End-stone floating islands over starry indigo-violet cosmic space, lavender Purpur brick temple ruins and End-Rod bridge, obsidian crystal spires, Chorus trees, flanking cracked treasure vault and swooping Ender Dragon.
+
+These plates are reference targets for the live procedural 3D renderer and are not packed into runtime atlases or synced by `npm run bank:sync`.
+
+## Build the Dungeons world
+
+[style_dungeons.gd](../godot/world/style_dungeons.gd) places scenery for Adventure Mode and Zombie Run. It draws everything from coloured blocks at run time, using these files:
+
+| File | Contents |
+| --- | --- |
+| [terrain_kit.gd](../godot/world/terrain_kit.gd) | Ground, roads, plazas, brooks, lava channels, cliffs, waterfalls and floating islets |
+| [countryside.gd](../godot/world/countryside.gd) | Lanes, clearings and cottage gardens of the open Adventure valley |
+| [build_kit.gd](../godot/world/build_kit.gd) | Cottages, smithy, wagon, bridges, ruins, arches, lamps, campfires and small props |
+| [flora_kit.gd](../godot/world/flora_kit.gd) | Trees, fungi, Chorus Trees, hedges, vines, flowers and grass |
+| [realm_kit.gd](../godot/world/realm_kit.gd) | Stage gates, Nether bastions and lava crossings, End temples and crystal spires |
+
+[props.gd](../godot/world/props.gd) keeps the pads, chests and oil shared with other modes, plus the Capture the Flag props.
+
+### Colour and light
+
+- Set block colours in the `SCENE` table of [biome_palette.gd](../godot/world/biome_palette.gd). `of()` belongs to Capture the Flag. Changing it alters that mode.
+- Set fog, ambient light and sunlight for each biome in `MOODS`. Keep the two light energies near a combined 1.0. Pale ground such as snow and End-stone needs less, or it burns out to white.
+- The Compatibility renderer lights colours in sRGB. The Dungeons layers therefore use palette colours as written. Do not convert them with `srgb_to_linear()`, which darkens them and makes them too vivid. Capture the Flag still converts its colours because its palette was balanced that way.
+- Windows prefers the Mobile renderer, which lights in linear space. The scenery shaders convert their colours there, and `mood()` in the style adjusts the light energies to match. Give any new shader the same `OUTPUT_IS_SRGB` step.
+- Use `light_pool()` for firelight. It draws a soft glow on the ground and has no count limit. `add_light()` creates a real light, and each 200 m district can have six.
+- Add `fog_disabled` to any shader that uses `blend_add`. Without it, fog fills the whole quad and shows as a pale square.
+
+### Blocks and textures
+
+[voxel.gdshader](../godot/world/voxel.gdshader) rounds block edges and adds pixel textures, moss and wear. [voxel_atlas.gd](../godot/world/voxel_atlas.gd) paints the textures when the game starts, so there are no image files to sync. Choose a material from `Bld.Mat` in [builder.gd](../godot/world/builder.gd). Water, lava, flames, embers, smoke and petals move in their shaders and need no per-frame script work. The same shader opens a window through trees and buildings that hide the runner in Adventure Mode.
+
+### Day and night villages
+
+`is_night()` in [track.gd](../godot/track.gd) picks day or night for each village from the layout number, so a replayed or shared route always looks the same. Night applies to villages in Adventure Mode and Zombie Run. Keep it bright enough to read the road, pads and characters.
+
+### Check a scenery change
+
+1. Follow `height_at()` for anything a player can walk on. Brooks and bridges change the floor in `track.gd`, so the simulation and the picture agree. Lava channels are covered by grates and leave the floor level.
+2. Keep other scenery outside the walkable edge, or low enough not to hide the road. In Zombie Run, call `sky_block_clear()` before placing anything near a jump platform.
+3. Add new work to `queue_features()` in short steps. Streaming allows about 2.4 ms per frame. New layers in `layer_specs()` join the [shader warm-up](maintenance.md#check-frame-pacing) automatically. Other new materials need a hidden sample.
+4. Look at both cameras on a real graphics card, then again with `--rendering-method mobile` for Windows. Headless tests do not draw the scene.
+5. Run `npm run test:native -- --full`. For Adventure, also run the [frame benchmark](maintenance.md#check-frame-pacing) before and after.

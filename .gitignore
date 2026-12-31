@@ -8,3 +8,5 @@ test-results/
 /build/
 /godot/.godot/
 /godot/export_credentials.cfg
+/native/target/
+/godot/native/bin/

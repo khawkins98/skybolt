@@ -7,6 +7,7 @@ mkdir -p build
 work=$(mktemp -d build/bank.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 node tools/sync-bank.mjs --check
+bash tools/build-rust.sh
 "$engine" --headless --path godot --import >"$work/import.log" 2>&1 || { cat "$work/import.log"; exit 1; }
 if grep -E 'SCRIPT ERROR:|^ERROR:' "$work/import.log"; then exit 1; fi
 "$engine" --path godot --audio-driver Dummy --resolution 320x180 --disable-vsync \

@@ -20,32 +20,62 @@ func _quad(a: int, b: int, c: int, d: int) -> void:
 	indices.append_array(PackedInt32Array([a, d, b, d, c, b]))
 
 
-## Sample the six faces of a unit cube and project their bevels onto the
-## rounded hull. Matching normals across the seams keep highlights continuous.
+# Every rounded box shares one of two topologies. Build the bevel directions
+# and index order once. Neighbouring faces meet at the same smooth vertex.
+class BoxTemplate:
+	var corners := PackedVector3Array()
+	var directions := PackedVector3Array()
+	var triangles := PackedInt32Array()
+
+	func _init(segments: int) -> void:
+		var width := segments * 2 + 2
+		var grid := PackedInt32Array()
+		grid.resize(width * width)
+		var unique := {}
+		for n: Vector3 in [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN]:
+			var u := Vector3.RIGHT if n.y else Vector3.UP.cross(n)
+			var v := n.cross(u)
+			for j in width:
+				var sy := -1.0 if j <= segments else 1.0
+				var ty := sy * (1.0 - float(mini(j, width - 1 - j)) / segments)
+				for i in width:
+					var sx := -1.0 if i <= segments else 1.0
+					var tx := sx * (1.0 - float(mini(i, width - 1 - i)) / segments)
+					var corner := n + u * sx + v * sy
+					var direction := n + u * tx + v * ty
+					# Each component has a separate negative or positive half
+					# of the box and a bevel coordinate from -1 to 1.
+					var key := corner * 2.0 + direction
+					if not unique.has(key):
+						unique[key] = corners.size()
+						corners.append(corner)
+						directions.append(direction.normalized())
+					var k := j * width + i
+					grid[k] = unique[key]
+					if i and j:
+						triangles.append_array(PackedInt32Array([grid[k-width-1], grid[k-1], grid[k-width],
+								grid[k-1], grid[k], grid[k-width]]))
+
+
+static var _small_box := BoxTemplate.new(1)
+static var _round_box := BoxTemplate.new(2)
+
+
 func box(pos: Vector3, size: Vector3, colour: Color, radius := 0.035,
 		rough := 0.36, glow := 0.0, rotation := Vector3.ZERO) -> void:
 	var basis := Basis.from_euler(rotation)
 	var r := minf(radius, minf(size.x, minf(size.y, size.z)) * 0.48)
 	var extent := size * 0.5 - Vector3.ONE * r
-	var segments := 2 if r >= 0.10 else 1
-	var width := segments * 2 + 2
+	var template := _round_box if r >= 0.10 else _small_box
 	var finish := Vector2(rough, glow)
-	for n in [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN]:
-		var u: Vector3 = Vector3.RIGHT if n.y else Vector3.UP.cross(n)
-		var v: Vector3 = n.cross(u)
-		for j in width:
-			var sy := -1.0 if j <= segments else 1.0
-			var ty := sy * (1.0 - float(mini(j, width - 1 - j)) / segments)
-			for i in width:
-				var sx := -1.0 if i <= segments else 1.0
-				var tx := sx * (1.0 - float(mini(i, width - 1 - i)) / segments)
-				var local: Vector3 = (n + u * tx + v * ty).normalized()
-				var p: Vector3 = (n + u * sx + v * sy) * extent + local * r
-				var tint := colour * (0.945 + p.y / size.y * 0.11)
-				var idx := vertices.size()
-				vertex(pos + basis * p, basis * local, tint, finish)
-				if i and j:
-					_quad(idx - width - 1, idx - width, idx, idx - 1)
+	var start := vertices.size()
+	for i in template.corners.size():
+		var local := template.directions[i]
+		var p := template.corners[i] * extent + local * r
+		var tint := colour * (0.945 + p.y / size.y * 0.11)
+		vertex(pos + basis * p, basis * local, tint, finish)
+	for index in template.triangles:
+		indices.append(start + index)
 
 
 ## Bevelled cylinder with local axis pointing along +Z.
@@ -55,9 +85,15 @@ func disc(pos: Vector3, radius: float, thickness: float, colour: Color, rotation
 	var finish := Vector2(rough, glow)
 	var h := thickness * 0.5
 	var bevel := minf(radius * 0.20, h * 0.46)
-	var radii := [0.0, radius - bevel, radius, radius, radius - bevel, 0.0]
-	var z := [h, h, h - bevel, -h + bevel, -h, -h]
-	var forward := [1.0, 0.86, 0.18, -0.18, -0.86, -1.0]
+	var radii := [radius - bevel, radius, radius, radius - bevel]
+	var z := [h, h - bevel, -h + bevel, -h]
+	var forward := [0.86, 0.18, -0.18, -0.86]
+	# One centre per cap. Collapsing a full ring onto the axis would leave
+	# one degenerate triangle per side and cap in every rendered instance.
+	var front := vertices.size()
+	var back := front + 1
+	vertex(pos + basis.z * h, basis.z, colour, finish)
+	vertex(pos - basis.z * h, -basis.z, colour, finish)
 	var start := vertices.size()
 	for j in radii.size():
 		for i in sides:
@@ -66,10 +102,14 @@ func disc(pos: Vector3, radius: float, thickness: float, colour: Color, rotation
 			var nz: float = forward[j]
 			var normal := ray * sqrt(1.0 - nz * nz) + Vector3.BACK * nz
 			vertex(pos + basis * (ray * radii[j] + Vector3.BACK * z[j]), basis * normal, colour, finish)
+			var idx := start + j * sides + i
+			var next := idx + 1 if i + 1 < sides else idx + 1 - sides
 			if j:
-				var idx := start + j * sides + i
-				var next := idx + 1 if i + 1 < sides else idx + 1 - sides
 				_quad(idx - sides, idx, next, next - sides)
+			else:
+				indices.append_array(PackedInt32Array([front, next, idx]))
+			if j == radii.size() - 1:
+				indices.append_array(PackedInt32Array([idx, next, back]))
 
 
 ## Raised badges with vertical side walls. Polygon faces along +Z.

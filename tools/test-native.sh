@@ -32,11 +32,12 @@ run_godot() {
   fi
 }
 
+bash tools/build-rust.sh
 run_godot --import
-for suite in profile journey visual match; do
+for suite in profile journey halls_plan halls halls_shifts halls_battle halls_finds visual actor terrain_native spatial_native world harvest_world warm_up flag_ai field_cover race workshop match route home; do
   # Bound a run that never reaches quit(). A frame limit alone is not success.
   args=(--script "tests/${suite}_test.gd" --quit-after 10000)
-  if [[ $suite == match && $# -gt 0 ]]; then args+=(-- "$@"); fi
+  if [[ ( $suite == match || $suite == route || $suite == home ) && $# -gt 0 ]]; then args+=(-- "$@"); fi
   run_godot "${args[@]}"
   if ! grep -E '^Skybolt .* 0 failures\.[[:space:]]*$' "$log"; then
     echo "Missing success summary from ${suite}_test.gd" >&2

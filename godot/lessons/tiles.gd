@@ -11,14 +11,15 @@ const TEAL := Color("087f82")
 static func box(index: int) -> Rect2:
 	return Rect2(95+147*index,202,136,85)
 
-static func render(u, j) -> void:
+static func render(u, j, listen_buttons := false) -> void:
 	var q = j.question
 	var slot: int = j.task.preview
 	u.slab(Rect2(19, 12, 582, 178), Color("112f62") if q.target == "light" else SKY, 18)
 	var idx: int = int(TILE_SLOT.get(q.target, 0))
 	var src := Rect2(float(idx % 2) * 512.0, float(floori(float(idx) / 2.0)) * 288.0, 512.0, 288.0)
-	u.slab(Rect2(156, 13, 308, 176), INK, 16)
-	u.draw_texture_rect_region(TILES_ART, Rect2(159, 16, 302, 170), src)
+	var photo_x := 30 if listen_buttons else 156
+	u.slab(Rect2(photo_x, 13, 308, 176), INK, 16)
+	u.draw_texture_rect_region(TILES_ART, Rect2(photo_x+3, 16, 302, 170), src)
 	for i in q.tiles.size():
 		var r := box(i)
 		var gap: bool = q.tiles[i]=="_"
@@ -34,4 +35,4 @@ static func render(u, j) -> void:
 	if slot<0:
 		u.txt("One sound in each box",24,293,572,48,25,INK,u.TITLE,1,false)
 	else:
-		u.txt(j.word_for(slot),24,289,572,55,37,TEAL,u.BODY,1,false)
+		u.txt(j.word_for(slot),24,289,316 if listen_buttons else 572,55,37,TEAL,u.BODY,1,false)

@@ -16,6 +16,8 @@ var power := "speed"
 var question: Dictionary
 var task: Dictionary
 var topics: Array = []
+var _door_slots := {}
+var _last_door_answer := {}
 
 func _init():
 	bank = JSON.parse_string(FileAccess.get_file_as_string("res://assets/visuals.json"))
@@ -32,7 +34,8 @@ func choose_topic(index: int):
 	focus[topic_key()] = "" if index < 0 else topics[index]
 	begin(power)
 
-func begin(kind: String):
+## Listing topics must not start a puzzle or shuffle a new set of answers.
+func browse(kind: String) -> Array:
 	power = kind
 	var options := []
 	topics.clear()
@@ -43,20 +46,61 @@ func begin(kind: String):
 			var chosen = focus.get(topic_key(),"")
 			if chosen == q.topic or (chosen == "" and not q.get("bonus",false)):
 				options.append(q)
-	question = _next(options)
+	return options
+
+func begin(kind: String, maze_door: bool = false) -> void:
+	question = _next(browse(kind), maze_door)
 	if not pending.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
+		if maze_door:
+			var correct := int(question.correct)
+			order.erase(correct)
+			order.insert(_next_door_slot(str(question.choices[correct])), correct)
 		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
 	task = pending[question.id]
+	if maze_door:
+		task.door = true
 
-func _next(options: Array):
+func _next_door_slot(answer: String) -> int:
+	# Each three-question window can rule out at most one slot, leaving at least one free.
+	var mixed: Array = _door_slots.get_or_add("all", [])
+	var subject: Array = _door_slots.get_or_add(power, [])
+	var allowed: Array[int] = []
+	for slot in 3:
+		if mixed.count(slot) < 2 and subject.count(slot) < 2:
+			allowed.append(slot)
+	# A related pair such as 5 × 4 and 4 × 5 can have the same answer.
+	if answer == _last_door_answer.get(power) and allowed.size() > 1:
+		allowed.erase(subject.back())
+	if answer == _last_door_answer.get("all") and allowed.size() > 1:
+		allowed.erase(mixed.back())
+	_last_door_answer[power] = answer
+	_last_door_answer["all"] = answer
+	var chosen: int = allowed.pick_random()
+	for recent in [mixed, subject]:
+		recent.append(chosen)
+		if recent.size() > 3:
+			recent.pop_front()
+	return chosen
+
+func _next(options: Array, maze_door := false):
 	var ids := {}
 	var last := {}
 	var log_items := []
 	var last_review := -4
+	var unfinished: Dictionary = {}
 	for q in options:
+		# Returning to Mixed can bring back several doors. A retry with a
+		# hint takes priority over a door left without making a guess.
+		if maze_door and pending.has(q.id) and pending[q.id].get("door", false):
+			if not pending[q.id].missed.is_empty():
+				return q
+			if unfinished.is_empty():
+				unfinished = q
 		ids[q.id] = q
+	if not unfinished.is_empty():
+		return unfinished
 	for item in data.history:
 		if ids.has(item.id):
 			var old = last.get(item.id,-1)
@@ -79,10 +123,22 @@ func _next(options: Array):
 		for q in options:
 			if last.has(q.id) and n - last[q.id] >= 4 and log_items[last[q.id]].support != "Solo":
 				return q
+	# Vary fresh door topics after independent success. An unfinished
+	# attempt, a related retry and a due review all take precedence.
+	if maze_door and n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
+		var previous: Dictionary = ids[log_items.back().id]
+		for q in options:
+			if last.has(q.id):
+				break
+			if q.topic != previous.topic and q.choices[int(q.correct)] != previous.choices[int(previous.correct)]:
+				return q
 	return options.front()
 
 func help(key: String):
 	task.show = key
+	if key=="Example" and question.subject=="Maths":
+		# Start the worked example on its first step, even after comparing columns.
+		task.step = 1
 	if task.support in ["Solo","Model"] or (task.support == "Hint" and key == "Example"):
 		task.support = key
 
@@ -102,7 +158,7 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 	if choice != int(question.correct):
 		task.missed.append(slot)
 		task.support = "Retry"
-		task.show = "Hint" if task.missed.size() == 1 else "Example"
+		help("Hint" if task.missed.size() == 1 else "Example")
 		return false
 	data.history.append({"topic":question.topic,"year":data.year, "subject":question.subject, "id":question.id,"support":task.support})
 	if data.history.size() > Profile.HISTORY_LIMIT:
@@ -117,19 +173,16 @@ func answer(slot: int, award_boost: bool = true) -> bool:
 	write()
 	return true
 
-func reading_parts() -> Array[Dictionary]:
-	# Preserve the shuffled answer numbers and skip choices already ruled out.
-	var parts: Array[Dictionary] = [{"label":"Question","text":question.prompt}]
-	if task.show != "":
-		parts.append({"label":task.show,"text":question[task.show.to_lower()]})
-	# Only pronounce real words. Tile fragments and erroneous spellings
-	# can mislead readers if passed to system speech.
-	if target_word() != "":
-		return parts
-	for slot in task.order.size():
-		if not task.missed.has(slot):
-			parts.append({"label":"Choice %d" % (slot+1),"text":question.choices[task.order[slot]]})
-	return parts
+## The clue on screen, if any.
+func clue() -> String:
+	return "" if task.show == "" else str(question[task.show.to_lower()])
+
+## Tile previews have a separate control for hearing the complete word.
+func can_read_answer(slot: int) -> bool:
+	return target_word() == "" and not task.missed.has(slot)
+
+func answer_text(slot: int) -> String:
+	return question.choices[task.order[slot]]
 
 # Speech engines can interpret a slash as a date. Expand mathematical
 # fractions only for narration, preserving the notation on the board.
@@ -144,6 +197,10 @@ const ORDINAL_DENOMINATORS := {
 	7:"seventh", 8:"eighth", 9:"ninth", 10:"tenth", 12:"twelfth",
 	100:"hundredth"
 }
+const SYMBOLS := {
+	"___":" blank ", "×":" times ", "÷":" divided by ", "−":" minus ",
+	"+":" plus ", "=":" equals ", "→":", then "
+}
 static var _fraction_re: RegEx
 
 static func _speak_fraction(num: int, den: int) -> String:
@@ -154,14 +211,9 @@ static func _speak_fraction(num: int, den: int) -> String:
 		word = "halves" if den == 2 else word + "s"
 	return "%d %s" % [num, word]
 
-func narration(index := -1) -> String:
-	var result := ""
-	var parts := reading_parts()
-	for i in parts.size():
-		if index >= 0 and index != i:
-			continue
-		var part := parts[i]
-		result += part.label + ". " + part.text + ". "
+## Spell out symbols that a speech engine skips or misreads.
+static func speech(text: String) -> String:
+	var result := text
 	for fraction in READ_FRACTIONS:
 		result = result.replace(fraction,READ_FRACTIONS[fraction])
 	if _fraction_re == null:
@@ -172,4 +224,6 @@ func narration(index := -1) -> String:
 		var m := matches[i]
 		var spoken := _speak_fraction(int(m.get_string(1)), int(m.get_string(2)))
 		result = result.left(m.get_start()) + spoken + result.substr(m.get_end())
-	return result.replace("×"," times ").replace("÷"," divided by ").replace("___"," blank ").replace("−"," minus ")
+	for symbol in SYMBOLS:
+		result = result.replace(symbol, SYMBOLS[symbol])
+	return result

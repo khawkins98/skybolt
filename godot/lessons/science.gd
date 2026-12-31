@@ -59,9 +59,16 @@ var changed: bool
 
 static func action_label(q: Dictionary, step: int) -> String:
 	var keys: PackedStringArray = q.id.split("-")
-	return ACTIONS[keys[1]][int(keys[2])-1] if step%2==0 else "Show the start"
+	return ACTIONS[keys[1]][int(keys[2])-1] if step%2==0 else "Reset"
 
-static func render(canvas, q: Dictionary, step: int) -> void:
+static func has_animal_choices(q: Dictionary) -> bool:
+	return q.id in ["s4-sort-1","s4-sort-3"]
+
+static func animal_card(slot: int, count: int) -> Rect2:
+	var pitch := 568.0/count
+	return Rect2(26+pitch*(slot+0.04),43,pitch*0.92,211)
+
+static func render(canvas, q: Dictionary, step: int, order: Array = []) -> void:
 	var model := new()
 	model.u = canvas
 	var keys: PackedStringArray = q.id.split("-")
@@ -77,7 +84,7 @@ static func render(canvas, q: Dictionary, step: int) -> void:
 		"shade": model.shadow()
 		"magnets": model.magnets()
 		"fair": model.rolling()
-		"sort": model.classify()
+		"sort": model.classify(order)
 		"homes": model.homes()
 		"teeth": model.teeth()
 		"states": model.states()
@@ -273,6 +280,20 @@ func bones() -> void:
 ## Compact field-guide portraits, all centred on a common anchor.
 ## Keep Spider and Beetle vector so the interactive leg-count clue stays exact.
 func portrait(kind:String,x:float,y:float) -> void:
+	if kind == "Snail":
+		# Flat borderless vector snail matching Spider and Beetle in Year 4 sorting.
+		line(x - 36, y + 20, x + 36, y + 20, Color("e6c28f"), 16)
+		dot(x + 30, y + 12, 11, Color("e6c28f"))
+		line(x + 34, y + 4, x + 42, y - 16, Color("c99e67"), 3)
+		line(x + 28, y + 4, x + 32, y - 18, Color("c99e67"), 3)
+		dot(x + 42, y - 17, 4, INK)
+		dot(x + 32, y - 19, 4, INK)
+		dot(x - 6, y - 1, 29, Color("c96f32"))
+		dot(x - 6, y - 1, 24, Color("e8924f"))
+		u.draw_arc(Vector2(x - 6, y - 1), 16, 0.2, TAU - 0.5, 22, Color("8a4116"), 4.0, true)
+		u.draw_arc(Vector2(x - 6, y - 1), 8, 1.0, TAU + 0.2, 16, Color("8a4116"), 3.5, true)
+		dot(x - 6, y - 1, 3.5, Color("8a4116"))
+		return
 	if ICON_CELL.has(kind):
 		art_icon(kind, x, y, 96.0)
 		return
@@ -394,16 +415,19 @@ func earth(past:bool) -> void:
 				label("%d ml" % (2+i*4),x+94,173,63,22)
 		tip("Same tool. Same push." if item==2 else "Each blue mark stands for 1 ml of water.")
 
-func classify() -> void:
+func classify(order: Array) -> void:
 	var kinds: Array = [["Spider","Beetle","Snail"],["Eagle","Bat"],["Robin","Frog","Rabbit"]][item-1]
 	var clues: Array = [["8 legs","6 legs","No legs"],["Feathers","Skin between fingers"],["Feathers","Smooth skin","Fur"]][item-1]
-	var pitch_x := 568.0/kinds.size()
-	for i in kinds.size():
-		var x := 26+pitch_x*(i+0.5)
-		box(x-pitch_x*0.46,43,pitch_x*0.92,211,SKY,19)
+	# The offline board export has no player shuffle. Always pair each clue
+	# with the same animal, including after a missed answer.
+	for slot in kinds.size():
+		var i: int = slot if order.is_empty() else order[slot]
+		var card := animal_card(slot,kinds.size())
+		var x := card.get_center().x
+		u.slab(card,SKY,19)
 		portrait(kinds[i],x,133)
 		label(kinds[i],x,202)
-		if changed: label(clues[i],x,232,pitch_x*0.8,21,SEA)
+		if changed: label(clues[i],x,232,card.size.x-8,21,SEA)
 	tip(["Count both sides of each body.","Both can fly. How do their wings differ?","Look at what covers each animal."][item-1])
 
 func homes() -> void:
