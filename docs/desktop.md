@@ -17,7 +17,7 @@ Choose the purple **Turning Halls** card for a solo maze. Help the clockwork mot
 - Tap **Q** to light a trail. Hold **Q** to walk to the named door. **M** switches the trail to a different door. You can still walk up to any door yourself.
 - Press **T** to pick a chest, villager or back door. Press it again to cycle through secrets. Hold **Q** to follow the trail, then use **E** when you arrive. **M** returns to the doors.
 - A Bramble creeper or clockwork zombie can pop out of a cupboard. Swing with **F** or click when it gets close. You can also run past. A hit slows you briefly. Armour blocks hits. You keep your loot and your place in the maze.
-- Chests hold gems and gear. Press **R** to drink a speed potion. Sell gems to the wandering trader for five coins each, buy gear or trade two gems for a mystery charm. Only coins from this maze can be spent. See if you can find the Sun, Moon and Star charms in one trip.
+- Chests hold gems and gear. Press **R** to drink a speed potion. Sell gems to the wandering trader for five coins each, buy gear or trade two gems for a mystery charm. Hover to hear an offer, select it, then press the gold button or **Enter**. Only coins from this maze can be spent. See if you can find the Sun, Moon and Star charms in one trip.
 - Look back as you explore. A wall may have moved. Once per trip the purple **Back** door takes you to a changed hall called Echo. You keep your progress. Try the passage keeper’s picture riddle to open a hidden passage. You can try again or leave at any time.
 - A moth gives you fast feet. Press **Space** to jump over the pink gum or it will stick to your shoes for a couple of seconds. Look for a sun coin worth five coins or a blue shield that blocks gum once. The first pickup of each kind shows a tip in a speech bubble. If a staircase picture offers a secret trail, press **E** and follow the arrows to the prize. The trail then returns to your chosen door.
 - When you see the garden, walk through the open arch. The moths fly out with you. You bank your unspent maze coins, one coin per leftover gem, ten more coins and two tokens. Gear and charms are for this trip. Solved puzzles pay separately, even if you leave early.
@@ -105,7 +105,7 @@ Zombie Run is a 3.6 km race against Pip, Nova and Jet. It crosses 18 districts i
 - Sky Jail: If you lose your last heart, solve one untimed puzzle to break out with full hearts.
 - Gates: Gates 4, 8 and 12 are locked. Solve one untimed puzzle to open each one, refill your hearts and improve your armor. Deep Warden guards Gate 15 (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles).
 - Pickups: Turbo Cells make you faster, Blast Shields protect you, and Coin Magnets pull in coins and give a heart back. Swords reach further and Pickaxes smash crates, hedges and hurdles, each for 16 seconds. Rivals can take pickups before you do.
-- Armor: Move up through Iron, Gold, Diamond and Netherite with Classroom puzzles, gates, Armor Forge pickups or the Forge button in the Classroom (15 coins). Better armor blocks more hits and makes you a little faster.
+- Armor: Move up through Iron, Gold, Diamond and Netherite with Classroom puzzles, gates, Armor Forge pickups or the Forge button in the Classroom (15 coins). Select it to hear the armor and price, then press **Buy** or **Enter**. Better armor blocks more hits and makes you a little faster.
 - Floating side blocks: Golden arrows on open stretches point to blocks over the void. Jump across them for coins and gear.
 
 A small camera shows what is behind you. If you get turned around, press Q to face forward.
@@ -138,7 +138,7 @@ The blue arrow points to your pin. Without a pin, it leads to the next gate, vil
 2. Mine the grey rock across the road for two stone blocks. You can mine with a sword or even empty hands. A stronger pickaxe takes fewer swings. If a monster gets close, fight it off and finish the cut afterwards.
 3. Press **C** and choose **Craft** under Gold Sword. Your new sword is equipped right away. You can also make a pickaxe, armor or arrows. These recipes use blocks and leave your coins and Run Gold alone.
 
-**C** pauses the game and shows what you have. Craft in a village, at the Blacksmith, or within 12 metres of a checkpoint along the road every 100 metres. Between stops you can still check recipes in your backpack. In Free roam you can craft anywhere.
+**C** pauses the game and shows what you have. Craft in a village, at the Blacksmith, or within 12 metres of a checkpoint along the road every 100 metres. Between stops you can still check recipes in your backpack. In Free roam you can craft anywhere. Select a recipe to hear its cost, then press **Make** or **Enter**.
 
 Each tree, rock, ruin or cottage you clear earns 1 Craft XP. Making something earns 2 more. At **6 XP**, look for orange copper in rocks beyond the first village. At **14 XP**, use iron from rocks with blue seams around Emberwatch and beyond. The first copper is about 224 metres down the road and iron starts around 624 metres. Travel off the road to find more.
 
@@ -146,7 +146,7 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 #### Travel with your squad
 
-- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows, mend your armor for 15 Run Gold or refresh your shield to 35 seconds. Check how many arrows will fit before you pay, or earn them with a puzzle.
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows, mend your armor for 15 Run Gold or refresh your shield to 35 seconds. Hover to hear an offer, select it, then press **Buy** or **Enter** to pay. Check how many arrows will fit before you pay, or earn them with a puzzle.
 - **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead. In Free roam every chest pays 5 coins, and some still hold a better Pickaxe.
 - **Read the fight.** Zombies and giants rear up under a red **!** before they strike. Slash them to stop the blow, dodge with **Shift** or step out of reach. Creepers hiss and flash white, so slash them or move away. Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them.
 - **Shoot from far away.** Press **R** or right-click to fire your bow at a monster across the road. A rough aim is enough if nothing is in the way. Your quiver holds 30 arrows. Villages top it up to 12, and you can find more in quivers and chests.

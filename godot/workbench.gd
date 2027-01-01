@@ -30,8 +30,11 @@ static func render(u) -> void:
 	var message: String = u.g.encounter_banner
 	if message.is_empty():
 		message = "Mine for Craft XP. Gear lasts this run." if nearby else shop.rest_hint(sim.player.pos.z)
-	u.slab(Rect2(158, 680, 839, 62), INK, 16)
-	u.txt(message, 175, 680, 805, 62, 22, u.PALE if u.g.encounter_banner == "" else u.GOLD, u.BODY)
+	var width := 479 if nearby else 839
+	u.slab(Rect2(158, 680, width, 62), INK, 16)
+	u.paragraph(message, 170, 681, width - 24, 60, 21, u.PALE if u.g.encounter_banner == "" else u.GOLD)
+	if nearby:
+		u.confirm_deal(Rect2(653, 680, 344, 62), "Make", "Choose a recipe")
 	u.btn("close", "Back", 1013, 680, 269, 62, "blue", 24)
 
 static func _recipe(u, recipe: Dictionary, nearby: bool, x: float) -> void:
@@ -59,7 +62,8 @@ static func _recipe(u, recipe: Dictionary, nearby: bool, x: float) -> void:
 	var action := "craft_" + str(recipe.id)
 	var focus: bool = u.selected == action or u.pointed == action
 	var edge: Color = u.GOLD if ready else Color("3674c6")
-	u.slab(card, Color.TRANSPARENT, 22, u.WHITE if focus else edge, 3)
+	var chosen: bool = u.g.deal == action
+	u.slab(card, Color.TRANSPARENT, 22, u.WHITE if focus or chosen else edge, 7 if chosen else 3)
 	if recipe.maxed:
 		var badge := Vector2(x + 134.5, 499)
 		u.draw_circle(badge, 32, INK, true, -1, true)

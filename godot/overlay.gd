@@ -1,6 +1,7 @@
 extends "res://interface.gd"
 const Villagers = preload("halls/villagers.gd")
 const HUD = preload("hud.gd")
+const Offers = preload("offers.gd")
 const HudLayers = preload("hud_layers.gd")
 const Workbench = preload("workbench.gd")
 const AdventureMap = preload("adventure_map.gd")
@@ -244,9 +245,13 @@ func classroom():
 		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
 		var max_p: int = int(t_spec.plates)
 		var rim_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else CYAN)
-		slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
-		var status_txt: String = "Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit"
-		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
+		if g.deal == "forge_armor":
+			# Takes over the armor label until the player buys or leaves.
+			confirm_deal(Rect2(288, 628, 296, 58), "Buy", "")
+		else:
+			slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
+			var status_txt: String = "Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit"
+			txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
 		if a_tier < 4:
 			var adv_forge: bool = g.mode == "adventure"
 			var forge_price: int = int(g.sim.camp.blacksmith_price("armor")) if adv_forge else int(g.sim.FORGE_COST)
@@ -272,6 +277,16 @@ func _stall_banner() -> void:
 	var r := Rect2(256, 591, 928, 52) if wraps else Rect2(256, 598, 928, 38)
 	slab(r, Color("0a3f4a"), 12, CYAN, 2)
 	paragraph(g.encounter_banner, 270, r.position.y, 900, r.size.y, 19, GOLD)
+
+## The chosen card gets a bold white edge to match the confirm button.
+func _offer_card(id: String, r: Rect2, accent: Color) -> void:
+	var chosen: bool = g.deal == id
+	slab(r, Color("15346e"), 22, WHITE if chosen else accent, 7 if chosen else 3)
+
+func confirm_deal(r: Rect2, verb: String, prompt: String) -> void:
+	var chosen: bool = g.deal != ""
+	btn("confirm_deal", "%s %s    Enter" % [verb, Offers.name(g.sim, g.deal)] if chosen else prompt,
+		r.position.x, r.position.y, r.size.x, r.size.y, "gold" if chosen else "dark", 23)
 
 func stall_panel() -> void:
 	if not g.sim or g.sim.active_stall.is_empty():
@@ -299,7 +314,7 @@ func stall_panel() -> void:
 			var cy := 244.0
 			var tier: int = int(item.tier)
 			var accent: Color = Color("ff6b2b") if tier == 4 else item.color
-			slab(Rect2(cx, cy, 296, 342), Color("15346e"), 22, accent, 3)
+			_offer_card("buy_bs_" + str(item.id), Rect2(cx, cy, 296, 342), accent)
 			txt(str(item.title), cx + 14, cy + 16, 268, 38, 30, WHITE)
 			var t_names: Array = item.names
 			txt("Tier %d / 4  •  %s" % [tier, str(t_names[tier])], cx + 14, cy + 56, 268, 30, 20, accent, BODY)
@@ -316,8 +331,9 @@ func stall_panel() -> void:
 				slab(Rect2(cx + 28, cy + 224, 240, 62), Color("3c1d59"), 16, Color("ff6b2b"), 3)
 				txt("MAX TIER", cx + 28, cy + 224, 240, 62, 26, GOLD)
 		_stall_banner()
-		btn("craft", "Craft", 389, 648, 320, 56, "teal", 24)
-		btn("close_stall", "Back", 731, 648, 320, 56, "dark", 24)
+		btn("craft", "Craft", 256, 648, 220, 56, "teal", 24)
+		btn("close_stall", "Back", 492, 648, 220, 56, "dark", 24)
+		confirm_deal(Rect2(728, 648, 456, 56), "Buy", "Choose an upgrade")
 	elif kind == "trader":
 		panel(str(stall.get("name", "Arrow Trader")), 1020, 650, "close_stall")
 		var arrows: int = p.arrows
@@ -336,7 +352,7 @@ func stall_panel() -> void:
 		# Card 1: Arrows
 		var cx0 := 256.0
 		var cy := 244.0
-		slab(Rect2(cx0, cy, 296, 342), Color("15346e"), 22, GOLD, 3)
+		_offer_card("buy_tr_arrows", Rect2(cx0, cy, 296, 342), GOLD)
 		var bundle := counted(g.sim.camp.arrow_refill(), "Arrow") if arrows < quiver else "Arrows"
 		txt(bundle, cx0 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt("%d / %d carried" % [arrows, quiver], cx0 + 14, cy + 56, 268, 30, 20, GOLD, BODY)
@@ -353,7 +369,7 @@ func stall_panel() -> void:
 		var plates: int = p.armor_plates
 		var armor: int = p.armor_tier
 		var amber := Color("ff9f43")
-		slab(Rect2(cx1, cy, 296, 342), Color("15346e"), 22, amber, 3)
+		_offer_card("buy_tr_heart", Rect2(cx1, cy, 296, 342), amber)
 		txt("Mend armor", cx1 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt("%d / %d plates" % [plates, armor] if armor > 0 else "No armor yet", cx1 + 14, cy + 56, 268, 30, 20, amber, BODY)
 		for pip in armor:
@@ -368,7 +384,7 @@ func stall_panel() -> void:
 		# Card 3: Shield 35s
 		var cx2 := 888.0
 		var sh_s := ceili(float(g.sim.boosts.get("shield", 0.0)))
-		slab(Rect2(cx2, cy, 296, 342), Color("15346e"), 22, CYAN, 3)
+		_offer_card("buy_tr_shield", Rect2(cx2, cy, 296, 342), CYAN)
 		txt("Shield 35s", cx2 + 14, cy + 16, 268, 38, 28, WHITE)
 		txt(("Active: %ds left" % sh_s) if sh_s > 0 else "Ready to equip", cx2 + 14, cy + 56, 268, 30, 20, CYAN, BODY)
 		paragraph("Blocks zombie tags & grabs for 35 seconds.", cx2 + 18, cy + 108, 260, 68, 19, PALE)
@@ -379,7 +395,8 @@ func stall_panel() -> void:
 			var p_shield: int = int(g.sim.camp.trader_price("shield"))
 			btn("buy_tr_shield", "Shield 35s • %d Gold" % p_shield, cx2 + 18, cy + 216, 260, 62, "gold" if gold >= p_shield else "dark", 20)
 		_stall_banner()
-		btn("close_stall", "Back", 546, 648, 348, 56, "dark", 24)
+		btn("close_stall", "Back", 256, 648, 296, 56, "dark", 24)
+		confirm_deal(Rect2(572, 648, 612, 56), "Buy", "Choose an offer")
 	else:
 		var camp: int = int(stall.get("camp", maxi(0, g.track.camp_index(p.pos.z))))
 		var tips: Array[String] = [
