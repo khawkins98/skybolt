@@ -22,6 +22,7 @@ func _exercise() -> void:
 	app.set_process(false)
 	app.set_process_input(false)
 	app.prefs.route = 1248
+	app.next_maze = 1248
 	app.prefs.easy = true
 	app.prefs.muted = true
 	app.prefs.quality = high

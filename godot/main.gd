@@ -981,8 +981,7 @@ func _update_answer_hover(dt: float) -> void:
 		_answer_hover_left = ANSWER_HOVER_DELAY
 	if slot < 0 or drag_slot >= 0 or _answer_hover_left <= 0.0:
 		return
-	# Give the recorded question time to finish before reading a choice.
-	if audio.speaker.playing and audio.speaker.stream == audio.prompt_clip:
+	if audio.narration_busy():
 		return
 	_answer_hover_left -= dt
 	if _answer_hover_left <= 0.0:
@@ -1668,12 +1667,16 @@ func _input(e):
 			if Mode.of(mode).get("isometric", false):
 				iso_mouse_pos = e.position
 			elif mouse_settle <= 0.0 and not sim.giant_moment() and not needs_mouse_capture():
-				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
-				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
-				var sensitivity: float = prefs.sensitivity * (HALL_TURN_MULTIPLIER if mode == "halls" else 1.0)
+				var motion: Vector2 = e.screen_relative
+				var sensitivity: float = prefs.sensitivity
+				if mode == "halls":
+					# Godot can combine several mouse events into this delta.
+					sensitivity *= HALL_TURN_MULTIPLIER
+				else:
+					motion = motion.clamp(Vector2(-38.0, -30.0), Vector2(38.0, 30.0))
 				var first := prefers_first_view()
-				yaw += dx * 0.00105 * sensitivity
-				pitch = clampf(pitch - dy * 0.00095 * sensitivity, -1.0 if first else -0.75, 0.9 if first else 0.22)
+				yaw += motion.x * 0.00105 * sensitivity
+				pitch = clampf(pitch - motion.y * 0.00095 * sensitivity, -1.0 if first else -0.75, 0.9 if first else 0.22)
 		else:
 			if state == "store" and store_dragging and store_preview:
 				store_preview.spin_by((e.position.x - store_drag_x) * 0.012)

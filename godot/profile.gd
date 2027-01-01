@@ -25,42 +25,57 @@ var data := {
 ## A protected file remains read-only. A transient write error can be retried.
 var writable := true
 var saved := false
+var conflict := false
 var _path: String
+var _last_save: Variant
 
 func _init(path: String) -> void:
 	_path = path
 	if OS.has_feature("web"):
 		data.quality = false
-	writable = _read()
+	var lock := _lock()
+	writable = lock != null and _read()
+	if OS.has_feature("web") and not OS.is_userfs_persistent():
+		writable = false
 	if not writable:
 		push_warning("Unreadable or unsupported Skybolt profile. Playing without saving. Original file preserved.")
 	if data.route == 0:
 		data.route = randi_range(1000,9999)
 
 func _read() -> bool:
-	var file := FileAccess.open(_path, FileAccess.READ)
-	if file:
-		return _restore(_parse(file))
-	if FileAccess.get_open_error() != ERR_FILE_NOT_FOUND:
-		return false
+	_last_save = _disk_text(_path)
+	if _last_save != null:
+		return _last_save is String and _restore(_parse(_last_save))
 	# Windows removes the old save before renaming its replacement. If the game
 	# stopped in between, finish that rename.
-	var staged := FileAccess.open(_path + ".new", FileAccess.READ)
-	if not staged:
-		return FileAccess.get_open_error() == ERR_FILE_NOT_FOUND
+	var staged: Variant = _disk_text(_path + ".new")
+	if not staged is String:
+		return staged == null
 	var stored: Variant = _parse(staged)
 	if _restore(stored):
-		DirAccess.rename_absolute(_path + ".new", _path)
-		return true
+		if DirAccess.rename_absolute(_path + ".new", _path) == OK:
+			_last_save = staged
+			return true
+		return false
 	# Start again over a half-written copy, but protect one from a newer version.
 	return not stored is Dictionary
 
-static func _parse(file: FileAccess) -> Variant:
-	var json := JSON.new()
-	var result := json.parse(file.get_as_text())
+func _lock() -> SkyboltProfileLock:
+	return SkyboltProfileLock.acquire(ProjectSettings.globalize_path(_path + ".lock"))
+
+## Null is an absent file and false is a read error. Empty files are still files.
+static func _disk_text(path: String) -> Variant:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file:
+		return null if FileAccess.get_open_error() == ERR_FILE_NOT_FOUND else false
+	var text := file.get_as_text()
 	var ok := file.get_error() == OK
 	file.close()
-	return json.data if ok and result == OK else null
+	return text if ok else false
+
+static func _parse(text: String) -> Variant:
+	var json := JSON.new()
+	return json.data if json.parse(text) == OK else null
 
 static func _number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(value) and value >= 0
@@ -172,18 +187,34 @@ func write() -> void:
 	saved = false
 	if not writable:
 		return
+	var lock := _lock()
+	if not lock:
+		push_warning("Skybolt could not lock the save for writing.")
+		return
+	var current: Variant = _disk_text(_path)
+	if current is bool:
+		push_warning("Skybolt could not read the save before writing.")
+		return
+	if current != _last_save:
+		conflict = true
+		writable = false
+		push_warning("Skybolt found a newer save. Restart to open it.")
+		return
 	# Keep the previous save intact if a write is interrupted.
 	var temp := _path + ".new"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if not file:
 		push_warning("Could not open the Skybolt save folder.")
 		return
-	var ok := file.store_string(JSON.stringify(data))
+	var snapshot := JSON.stringify(data)
+	var ok := file.store_string(snapshot)
 	file.flush()
 	ok = ok and file.get_error() == OK
 	file.close()
 	saved = ok and DirAccess.rename_absolute(temp,_path) == OK
-	if not saved:
+	if saved:
+		_last_save = snapshot
+	else:
 		# On Windows a failed rename can leave the new file as the only copy.
 		if FileAccess.file_exists(temp) and FileAccess.file_exists(_path):
 			DirAccess.remove_absolute(temp)

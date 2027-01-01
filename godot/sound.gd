@@ -408,8 +408,16 @@ func pronounce(word: String) -> void:
 func read(text: String) -> bool:
 	if settings.muted or not settings.voice:
 		return false
+	_find_reader()
+	if not can_read():
+		return false
 	stop()
 	return _speak(text)
+
+func narration_busy() -> bool:
+	return speaker.playing or not _queue.is_empty() or (
+		can_read() and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+		and DisplayServer.tts_is_speaking())
 
 func _speak(text: String) -> bool:
 	reading = text

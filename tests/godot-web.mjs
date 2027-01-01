@@ -14,7 +14,8 @@ const server = process.argv[2]
     })
 const url = process.argv[2] ?? `http://127.0.0.1:${server.httpServer.address().port}/skybolt/`
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
-const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
+const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
+const page = await context.newPage()
 const errors = []
 page.on('pageerror', (err) => errors.push(err.message))
 page.on('console', (message) => {
@@ -58,6 +59,11 @@ const lobby = () =>
     return b > 140 && r > 65 && r < 130 && g < 110
   })
 
+async function goldAt(x, y) {
+  const [r, g, b] = await pixel(x, y)
+  return r > 235 && g > 185 && b < 100
+}
+
 function pointerLocked() {
   return page.evaluate(() => document.pointerLockElement === document.querySelector('#canvas'))
 }
@@ -65,8 +71,7 @@ function pointerLocked() {
 async function paused(name) {
   await until(`${name} to pause after loading`, async () => {
     await page.keyboard.press('p')
-    const [r, g, b] = await pixel(520, 223)
-    return r > 235 && g > 185 && b < 100
+    return goldAt(520, 223)
   })
 }
 
@@ -106,7 +111,37 @@ try {
   await click(1151, 54)
   await until('the persisted mute setting to toggle off', async () => (await savedMute()) === false)
   await click(1151, 54)
+  await until('mute to be saved again', async () => (await savedMute()) === true)
   console.log('The browser saved settings and restored them after reload.')
+
+  const duplicate = await context.newPage()
+  try {
+    await duplicate.goto(url)
+    await duplicate
+      .getByText('Skybolt is already open in another tab.', { exact: false })
+      .waitFor({ timeout: 30_000 })
+  } finally {
+    await duplicate.close()
+  }
+  await page.bringToFront()
+  assert.equal(await savedMute(), true, 'A duplicate tab keeps the saved settings')
+  console.log('A second tab cannot start a second copy of the profile.')
+
+  await click(1255, 755)
+  await until('the Classroom year buttons', () => goldAt(535, 285))
+  await click(425, 428)
+  await until('the question and first choice', async () => {
+    const [r, g, b] = await pixel(1240, 380)
+    return r > 200 && g > 215 && b > 225
+  })
+  assert.equal(await goldAt(900, 590), false, 'Check waits for a selection')
+  await page.keyboard.press('1')
+  await until('the Check answer button', () => goldAt(840, 588))
+  await click(1030, 589)
+  await until('the checked choice to clear', async () => !(await goldAt(840, 588)))
+  await page.keyboard.press('Escape')
+  await lobby()
+  console.log('The exported Classroom lets a player select and then check an answer.')
 
   for (const [mode, x, y] of [
     ['Capture the Flag', 196, 511],
