@@ -121,7 +121,9 @@ var practice_count := 0
 var drag_slot := -1
 var drag_from := Vector2.ZERO
 var drag_at := Vector2.ZERO
-var quiz_context := {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+var quiz_context := {"kind": "boost", "on_correct": Callable()}
+const BossStrike = preload("boss_strike.gd")
+var boss_strike: BossStrike
 var encounter_banner := ""
 var _scenario: Scenario
 var editing_name := false
@@ -155,7 +157,7 @@ var calm := 0.0
 var floaters: Array[Dictionary] = []
 
 func _reset_quiz_context() -> void:
-	quiz_context = {"kind": "boost", "on_correct": Callable(), "on_wrong": Callable()}
+	quiz_context = {"kind": "boost", "on_correct": Callable()}
 
 func _update_camera_near() -> void:
 	if camera:
@@ -285,6 +287,9 @@ func needs_mouse_capture() -> bool:
 	return OS.has_feature("web") and state == "play" and not Mode.of(mode).get("isometric", false) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 
 func _dispose():
+	if boss_strike:
+		boss_strike.queue_free()
+		boss_strike = null
 	_scenario = null
 	_reset_quiz_context()
 	audio.unbind_stage()
@@ -802,7 +807,11 @@ func event(key: String, message: String, actor):
 		if key == "boss" and sim.boss_rush and sim.defeated_bosses.has("warden"):
 			encounter_banner = "Deep Warden is beaten! Now " + message
 		return_page = "play"
-		audio.say("classroom")
+		if key == "boss":
+			journal.reset_boss()
+			audio.read(BossStrike.INTRO)
+		else:
+			audio.say("classroom")
 		interrupt("encounter")
 		return
 	if actor == sim.player and prefs.turn and Mode.of(mode).has_auto_turn:
@@ -832,7 +841,7 @@ func discover():
 		if started and announce_left <= 0.0:
 			notify("Discovered " + place + "    +5 Level XP", 2.5)
 
-func finish() -> void:
+func finish(show_results := true) -> void:
 	if frozen_round or not sim or (sim.halls and not sim.done):
 		return
 	frozen_round = true
@@ -845,7 +854,8 @@ func finish() -> void:
 			record = prefs.records.get(result.record_key, INF) > sim.elapsed
 			if record:
 				prefs.records[result.record_key] = sim.elapsed
-		audio.say("halls_exit" if sim.halls else "victory")
+		if show_results:
+			audio.say("halls_exit" if sim.halls else "victory")
 	prefs.coins += result.coins
 	# Puzzle, boss and race prizes were banked as they were won. Show what the
 	# whole round earned without adding them a second time.
@@ -854,7 +864,8 @@ func finish() -> void:
 	if sim.halls:
 		sim.halls.exit_coins = result.coins - sim.coins
 	journal.write()
-	change("finish")
+	if show_results:
+		change("finish")
 
 func _use_halls(strike := false) -> void:
 	var halls: Halls = sim.halls
@@ -923,6 +934,8 @@ func back() -> void:
 				change("play")
 		"encounter":
 			change("pause")
+		"boss_strike":
+			_continue_boss()
 		"map":
 			change(return_page)
 		"classroom","question","success":
@@ -962,9 +975,8 @@ func start_quiz(power_kind: String, context: Dictionary = {}) -> void:
 	quiz_context = {
 		"kind": context.get("kind", "boost"),
 		"on_correct": context.get("on_correct", Callable()),
-		"on_wrong": context.get("on_wrong", Callable()),
 	}
-	journal.begin(power_kind, quiz_context.kind == "door")
+	journal.begin(power_kind, quiz_context.kind == "door", quiz_context.kind == "boss")
 	open_puzzle()
 
 func open_puzzle():
@@ -1092,6 +1104,9 @@ func submit(slot: int):
 		notify(DOOR_LINES[line_index], 2.2)
 		audio.read(DOOR_LINES[line_index])
 		return
+	if quiz_context.kind == "boss":
+		_boss_answer(slot)
+		return
 	var word := journal.target_word()
 	var award_boost: bool = quiz_context.kind == "boost"
 	if journal.answer(slot, award_boost):
@@ -1131,62 +1146,81 @@ func submit(slot: int):
 		ui.selected = ""
 		audio.fx("retry")
 		audio.encourage(word, journal.task.missed.size() >= 2, journal.speech(journal.clue()))
-		var on_wrong: Callable = quiz_context.on_wrong
-		if on_wrong.is_valid():
-			on_wrong.call(journal.question, journal.task.missed.size())
 
 ## Screens that wait for the player have room for the reason after the reward.
 func _explained(message: String, q) -> String:
 	var why := str(q.get("why", "")) if q is Dictionary else ""
 	return message if why.is_empty() else message + " " + why
 
-func _on_encounter_correct(q, word := "") -> void:
+func _on_encounter_correct(_q, word := "") -> void:
 	if not sim:
 		change("lobby")
 		return
 	var was_kind: String = sim.active_encounter.get("kind", "")
-	var encounter_name: String = sim.active_encounter.get("name", "")
 	var res: Dictionary = sim.encounter_correct()
 	if res.bonus_coins > 0:
 		prefs.coins += res.bonus_coins
 		journal.write()
-	if sim.active_encounter.is_empty():
-		encounter_banner = ""
-		audio.cheer(word, "victory" if was_kind == "boss" else "")
-		if was_kind == "barrier":
+	encounter_banner = ""
+	audio.cheer(word)
+	match was_kind:
+		"barrier":
 			notify("Gate open! All your hearts are back!" if mode == "run" else "Gate unlocked! Zombies blasted away!", 2.5)
-		elif was_kind == "rescue":
+		"rescue":
 			notify("Freed the whole squad! +%d coins!" % res.bonus_coins, 2.8)
-		elif was_kind == "jailbreak":
+		"jailbreak":
 			notify("You broke free from Sky Jail! Run!", 2.8)
-		elif was_kind == "checkpoint_rally":
+		"checkpoint_rally":
 			notify("Rallied with all your gear! Push on!", 2.8)
-		elif res.boss_defeated != "":
+	change("play")
+
+func _boss_answer(slot: int) -> void:
+	# The final hit clears active_encounter. Keep the pre-hit hearts for the shot.
+	var enc: Dictionary = sim.active_encounter.duplicate()
+	var hit := journal.answer(slot, false)
+	journal.rotate_boss_question()
+	_reset_quiz_context()
+	var detail: String
+	if hit:
+		practice_count += 1
+		var res: Dictionary = sim.encounter_correct()
+		detail = journal.question.why
+		encounter_banner = "One correct answer takes one heart."
+		if res.revived_name != "":
+			encounter_banner = "%s is free! Pick another puzzle." % res.revived_name
+		if res.boss_defeated != "":
+			prefs.coins += res.bonus_coins
 			prefs.tokens += 2
 			journal.write()
-			var duration := 3.0 if res.boss_defeated == "warden" else 3.5
-			notify("%s defeated! +%d coins, +2 tokens!" % [encounter_name, res.bonus_coins], duration)
+			notify("%s defeated! +%d coins, +2 tokens!" % [enc.name, res.bonus_coins], 3.0 if enc.boss == "warden" else 3.5)
 			if _scenario.after_boss(sim, res.boss_defeated):
 				align_camera()
-		if sim.done:
-			finish()
-		else:
-			change("play")
+			if sim.done:
+				# Bank the win now, even if the player quits during the last shot.
+				finish(false)
 	else:
-		audio.cheer(word)
-		var extra := (" %s revived!" % res.revived_name) if res.revived_name != "" else ""
-		encounter_banner = _explained("Direct hit! %d left.%s" % [int(sim.active_encounter.hp), extra], q)
-		change("encounter")
-
-func _on_encounter_wrong(_q, miss_count: int) -> void:
-	if not sim or sim.active_encounter.get("kind", "") != "boss":
-		return
-	if miss_count == 1:
+		detail = journal.clue()
 		sim.encounter_wrong()
 		var jailed: Array[String] = sim.jailed_names()
-		if not jailed.is_empty():
-			encounter_banner = "One hit frees %s!" % jailed[0]
-		ui.queue_redraw()
+		encounter_banner = "One hit frees %s!" % jailed[0] if not jailed.is_empty() else "Try a new puzzle!"
+	boss_strike = BossStrike.new(enc, hit, detail, prefs.calm_motion)
+	boss_strike.word = journal.target_word()
+	if not hit:
+		boss_strike.spoken_hint = journal.speech(detail)
+	add_child(boss_strike)
+	change("boss_strike")
+	audio.fx("bolt")
+
+func _continue_boss() -> void:
+	if state != "boss_strike" or boss_strike.elapsed < BossStrike.READY:
+		return
+	audio.stop()
+	boss_strike.queue_free()
+	boss_strike = null
+	if sim.done:
+		change("finish")
+	else:
+		change("play" if sim.active_encounter.is_empty() else "encounter")
 
 func _on_blacksmith_quiz_correct(q, word: String, item_kind: String) -> void:
 	if not sim:
@@ -1220,6 +1254,10 @@ func _on_scout_riddle_correct(q, word: String, camp: int) -> void:
 	change("stall")
 
 func action(id: String):
+	if state == "boss_strike" and id != "fullscreen":
+		if id == "continue_boss":
+			_continue_boss()
+		return
 	if state == "loading":
 		return
 	var ui_sound := "click"
@@ -1408,7 +1446,6 @@ func action(id: String):
 				start_quiz(id.substr(4), {
 					"kind": sim.active_encounter.kind,
 					"on_correct": _on_encounter_correct,
-					"on_wrong": _on_encounter_wrong,
 				})
 		"collect":
 			finish()
@@ -1644,6 +1681,8 @@ func _input(e):
 		elif key == KEY_ESCAPE:
 			audio.play_ui("back")
 			back()
+		elif state == "boss_strike" and key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			_continue_boss()
 		elif key == KEY_C and state == "craft":
 			back()
 		elif state=="play":
@@ -1805,7 +1844,10 @@ func axis(plus,minus):
 	return int(keys.has(plus))-int(keys.has(minus))
 
 func _process(dt):
-	if state in ["question", "riddle", "trade"]:
+	if state == "boss_strike":
+		boss_strike.step(dt, audio)
+		ui.queue_redraw()
+	elif state in ["question", "riddle", "trade"]:
 		_update_answer_hover(dt)
 	elif state in ["stall", "craft", "classroom"] and sim:
 		_update_offer_hover(dt)

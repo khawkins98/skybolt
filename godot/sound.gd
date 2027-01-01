@@ -18,6 +18,7 @@ var _last_hover_ms := -100
 var effects := {}
 var clips := {}
 var reader := ""
+var _checked_reader := false
 var narration: Dictionary = {}
 ## Last requested line, whether recorded or spoken by the system.
 var reading := ""
@@ -303,7 +304,7 @@ func stop():
 # A changed prompt must never play the old wording, even with a stable ID.
 func prepare_question(question: Dictionary) -> void:
 	stop()
-	_find_reader()
+	_checked_reader = false
 	prompt_clip = null
 	blend_clip = null
 	if prompt_texts.get(question.id) == question.prompt:
@@ -418,9 +419,14 @@ func _narration_path(text: String) -> String:
 	return path if ResourceLoader.exists(path) else ""
 
 func can_read(text: String) -> bool:
-	return reader != "" or _narration_path(text) != ""
+	if _narration_path(text) != "":
+		return true
+	if not _checked_reader:
+		_checked_reader = true
+		_find_reader()
+	return reader != ""
 
-func read(text: String) -> bool:
+func read(text: String, word := "", clue := "") -> bool:
 	if settings.muted or not settings.voice:
 		return false
 	var path := _narration_path(text)
@@ -428,6 +434,10 @@ func read(text: String) -> bool:
 		var clip := load(path) as AudioStream
 		if clip:
 			_play(clip)
+			if not word.is_empty():
+				_queue.append({"kind": "word", "key": word})
+			if not clue.is_empty():
+				_queue.append({"kind": "speech", "key": clue})
 			reading = text
 			return true
 	# Leave existing narration alone if neither source is available.

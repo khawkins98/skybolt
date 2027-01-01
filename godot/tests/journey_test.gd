@@ -1,6 +1,7 @@
 extends SceneTree
 
 ## Exercise the same handlers as the live menu, with a scratch profile.
+const BossStrike = preload("res://boss_strike.gd")
 const Journal = preload("res://journal.gd")
 const Match = preload("res://match.gd")
 const Mode = preload("res://mode.gd")
@@ -39,7 +40,25 @@ func _double_click(id: String) -> InputEventMouseButton:
 		await process_frame
 	return click
 
+func _check_boss_rotation():
+	var journal := Journal.new()
+	journal.bank = journal.browse("speed").slice(0, 3)
+	journal.begin("speed")
+	var classroom: Dictionary = journal.task
+	var seen := []
+	for i in 3:
+		journal.begin("speed", false, true)
+		check(not seen.has(journal.question.id), "A boss miss gives each puzzle a turn")
+		seen.append(journal.question.id)
+		var correct: int = journal.task.order.find(int(journal.question.correct))
+		journal.answer((correct + 1) % 3, false)
+		journal.rotate_boss_question()
+	journal.begin("speed", false, true)
+	check(journal.question.id == seen.front() and journal.task.missed.is_empty() and journal.task.support == "Retry", "When all puzzles have been tried, the oldest returns with all answers available")
+	check(classroom.missed.is_empty() and classroom.support == "Solo", "Boss attempts leave classroom puzzles alone")
+
 func exercise():
+	_check_boss_rotation()
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -384,39 +403,64 @@ func exercise():
 	check(app.sim.player.pos.z > -2965.0,"Boss Battle leaves room to see Deep Warden first")
 	app.event("stage_shift", "Ender Dragon is chasing you!", app.sim.player)
 	check(app.announcement.contains("Deep Warden") and not app.announcement.contains("Dragon"), "Boss Battle introduces only the current boss")
+	app.action("muted")
 	app.sim.teleport(0, -2992.0)
 	app._process(0.05)
 	check(app.state == "encounter" and app.sim.active_encounter.get("boss", "") == "warden","Deep Warden triggers encounter UI")
-	app.action("enc_speed")
+	check(app.audio.reading == BossStrike.INTRO, "The boss introduces answers as weapons")
+	for line in [BossStrike.INTRO, BossStrike.MISS] + BossStrike.HITS.warden + BossStrike.HITS.dragon:
+		check(app.audio._narration_path(line) != "", "Boss call has an offline recording " + line)
+	var tile_key := "shield" + str(j.data.year)
+	var previous_focus: String = j.focus.get(tile_key, "")
+	j.focus[tile_key] = "Sound tiles"
+	app.action("enc_shield")
 	var w_slot: int = j.task.order.find(int(j.question.correct))
 	var w_wrong: int = (w_slot + 1) % 3
 	app.action("answer" + str(w_wrong))
 	app.action("check_word")
-	check(app.sim.jailed_names().size() == 1 and j.task.show == "Hint" and app.danger_flash == 0.0,"Boss miss offers a hint without a damage flash")
+	check(app.state == "boss_strike" and app.sim.jailed_names().size() == 1 and app.danger_flash == 0.0, "A boss miss pauses on the shot, without a player damage flash")
 	var waiting: String = app.sim.jailed_names()[0]
 	var retry_id: String = j.question.id
-	var speed_before: float = app.sim.boosts.speed
-	key(KEY_ESCAPE)
+	var shield_before: float = app.sim.boosts.shield
+	app.action("check_word")
+	app.action("continue_boss")
+	check(app.state == "boss_strike" and app.boss_strike.detail.contains(j.question.hint), "Extra checks cannot skip the miss or its hint")
+	app._process(1.2)
+	check(app.boss_strike.hearts() == 3 and app.sim.active_encounter.hp == 3 and app.prefs.coins == pre_boss_coins, "Miss keeps all hearts without paying a reward")
+	check(app.audio.reading == BossStrike.MISS, "The miss is announced at impact")
+	app.audio._after_clip()
+	check(j.is_tiles() and app.audio.speaker.stream == app.audio.clips[j.target_word()], "A missed tile replays the target before the hint")
+	app.audio._after_clip()
+	check(app.audio.reading == j.speech(j.question.hint), "The recorded hint follows the miss")
+	key(KEY_ENTER)
 	key(KEY_ESCAPE)
 	await process_frame
 	await process_frame
 	check(app.state == "pause" and app.ui.targets.has("year3") and app.ui.targets.has("year4") and not app.ui.targets.has("classroom"), "A paused challenge offers year choices without a second reward path")
 	key(KEY_E)
 	check(app.state == "encounter" and app.sim.jailed_names() == [waiting], "E returns to the paused Warden with the rescue pending")
-	app.action("enc_speed")
-	check(j.question.id == retry_id and j.task.missed == [w_wrong] and app.quiz_context.kind == "boss", "The same puzzle keeps its miss and boss goal")
-	app.action("answer" + str((w_slot + 2) % 3))
+	app.action("enc_shield")
+	check(j.question.id != retry_id and j.task.missed.is_empty() and j.task.preview == -1 and app.quiz_context.kind == "boss", "A miss rotates the puzzle even after pausing")
+	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	app.action("check_word")
-	check(app.sim.jailed_names() == [waiting] and j.task.show == "Example" and app.danger_flash == 0.0, "Second miss offers an example with no extra penalty")
-	app.action("answer" + str(w_slot))
-	app.action("check_word")
+	check(app.state == "boss_strike" and app.boss_strike.hearts() == 3, "The shot starts with the old heart count")
+	app._process(0.55)
+	check(app.boss_strike.hearts() == 2, "Impact removes exactly one heart")
+	check(j.is_tiles() and app.audio.following_word == j.target_word(), "A hit also replays the spelling word")
+	app._process(0.65)
+	app.action("continue_boss")
 	check(app.state == "encounter" and int(app.sim.active_encounter.hp) == 2 and app.sim.jailed_names().is_empty(),"First hit damages Warden and frees jailed teammate")
-	check(app.sim.boosts.speed == speed_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
+	check(app.sim.boosts.shield == shield_before and app.sim.player.armor_tier == 3, "A paused boss retry gives a hit without a timed boost or armor")
+	j.focus[tile_key] = previous_focus
 	for hit_num in 2:
 		app.action("enc_shield")
 		var c_slot: int = j.task.order.find(int(j.question.correct))
 		app.action("answer" + str(c_slot))
 		app.action("check_word")
+		app._process(1.2)
+		check(app.audio.reading == BossStrike.HITS.warden[hit_num], "Warden hit and victory each have a recording")
+		check(app.boss_strike.hearts() == 1 - hit_num, "Warden shows the remaining hearts including zero")
+		app.action("continue_boss")
 	check(app.state == "play" and app.sim.defeated_bosses.has("warden"),"Defeating Warden resumes play toward Dragon")
 	check(app.prefs.coins >= pre_boss_coins + 40,"Boss defeat banks puzzle and Warden bonus coins")
 	check(app.sim.player.pos.z > -3560.0 and app.announcement.contains("Deep Warden defeated"),"The Warden win is announced on the way to the Dragon")
@@ -433,11 +477,20 @@ func exercise():
 	app._process(0.05)
 	check(app.state == "encounter" and app.encounter_banner.contains("Deep Warden is beaten"),"The Dragon screen confirms the Warden win")
 	var race_records: Dictionary = app.prefs.records.duplicate()
+	app.prefs.calm_motion = true
 	var dragon_coins: int = app.prefs.coins
 	for hit_num in 4:
 		app.action("enc_speed")
 		app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 		app.action("check_word")
+		app._process(1.2)
+		check(app.state == "boss_strike" and app.boss_strike.hearts() == 3 - hit_num, "Four shots visibly empty the Dragon's hearts")
+		check(app.boss_strike.calm and app.audio.reading == BossStrike.HITS.dragon[int(hit_num == 3)], "Calm motion keeps the dragon hit and victory calls")
+		if hit_num == 3:
+			check(app.frozen_round and app.sim.done, "The last heart banks the win before leaving the close-up")
+		app.action("continue_boss")
+	app.prefs.calm_motion = false
+	app.action("muted")
 	check(app.state == "finish" and app.sim.defeated_bosses.has("dragon"), "Four correct answers defeat the Dragon and end Boss Battle")
 	app.finish()
 	var payout: Dictionary = app._scenario.score(app.sim)

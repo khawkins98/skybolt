@@ -171,3 +171,27 @@ func update(dt: float, sim: RefCounted) -> void:
 			var flap := 0.42 * sin(_time * 3.8)
 			_wings[0].rotation.z = flap
 			_wings[1].rotation.z = -flap
+
+
+## Reuse the gate geometry in the answer close-up without the course or pursuers.
+func build_portrait(boss: String) -> void:
+	_armour.shader = PAINT
+	if boss == "dragon":
+		_build_dragon(Vector3.ZERO)
+	else:
+		_build_warden(Vector3(0, -5.2, 0))
+
+
+func pose_portrait(t: float, hit: bool, calm: bool) -> void:
+	var recoil := sin(PI * clampf(t / 0.56, 0.0, 1.0)) if hit and not calm else 0.0
+	var flash := maxf(0.0, 1.0 - t / 0.32) if hit and t >= 0.0 and not calm else 0.0
+	_armour.set_shader_parameter("charge", Color(1.0, 0.44, 0.08) * flash)
+	position = Vector3(0, 0.62, -1.6) * recoil
+	rotation.x = -0.22 * recoil
+	if _dragon:
+		var flap := 0.35 if calm else 0.34 + 0.24 * sin(t * 3.5) + recoil * 0.27
+		_wings[0].rotation.z = flap
+		_wings[1].rotation.z = -flap
+	else:
+		for arm in _warden_arms:
+			arm.rotation.x = -0.2 - recoil * 0.85

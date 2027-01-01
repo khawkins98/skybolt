@@ -73,6 +73,7 @@ func _draw():
 		"stall": stall_panel()
 		"craft": Workbench.render(self)
 		"encounter": encounter_panel()
+		"boss_strike": _boss_strike()
 		"question": quiz()
 		"topics": topic_list()
 		"success": earned()
@@ -440,6 +441,58 @@ func _squad_strip(x: float, y: float, w: float, h: float) -> void:
 		txt(actor.name, rx + 64.0, y + 7.0, cell - 72.0, 28.0, 21, WHITE, TITLE, 0)
 		txt("JAILED" if down else (HUD.PLACES[i] if racing else "OK"), rx + 64.0, y + 33.0, cell - 72.0, 24.0, 17, GOLD if down else GREEN, BODY, 0)
 
+func _boss_hearts(hp: int, maximum: int, x: float, y: float, radius: float, lost := -1.0) -> void:
+	for i in maximum:
+		var cx := x + (i - (maximum - 1) * 0.5) * radius * 2.65
+		HUD._draw_heart(self, cx, y, radius, i < hp, 1.0)
+		if i == hp and lost >= 0.0 and lost < 0.46:
+			var t := lost / 0.46
+			HUD._draw_heart(self, cx, y - 52 * t, radius * (1.0 - t * 0.85), true, 1.0 - t)
+
+func _boss_strike() -> void:
+	var shot = g.boss_strike
+	var t: float = shot.elapsed - shot.IMPACT
+	var hp: int = shot.hearts()
+	var color: Color = POWER_COLORS[journal.power]
+	panel(shot.title, 1040, 758, "")
+	slab(Rect2(232, 130, 976, 408), NAVY, 24)
+	draw_circle(Vector2(720, 344), 180, Color("102b61"))
+	draw_arc(Vector2(720, 344), 180, 0, TAU, 96, Color("245796"), 3, true)
+	draw_texture_rect(shot.get_texture(), Rect2(400, 163, 640, 380), false)
+	_boss_hearts(hp, shot.maximum, 720, 171, 27, t if shot.hit and not shot.calm else -1.0)
+	var source := Vector2(307, 453)
+	var target := Vector2(720, 350) if shot.hit else Vector2(477, 152)
+	var subject: int = journal.POWERS.keys().find(journal.power)
+	draw_texture_rect_region(SUBJECT_ART, Rect2(source - Vector2(44,44), Vector2(88,88)), Rect2(subject*256,0,256,256))
+	txt(journal.SUBJECTS[journal.power], 237, 495, 140, 32, 23, color)
+	if not shot.calm:
+		if t < 0.0:
+			var pos := source.lerp(target, shot.elapsed / shot.IMPACT)
+			draw_line(source.lerp(pos, 0.58), pos, color, 9, true)
+			draw_circle(pos, 25, Color(color, 0.35))
+			draw_circle(pos, 15, color)
+			draw_circle(pos, 9, WHITE)
+		elif shot.hit and t < 0.48:
+			var f := t / 0.48
+			for i in 12:
+				var ray := Vector2.RIGHT.rotated(TAU * i / 12)
+				draw_line(target + ray * (25 + f * 132), target + ray * (73 + f * 95), Color(color, 1.0 - f), 8, true)
+	var result := "Your answer fires a shot!"
+	if t >= 0.0:
+		if shot.defeated():
+			result = "Last heart gone! %s defeated!" % shot.title
+		elif shot.hit:
+			result = "Direct hit! One heart down!"
+		else:
+			result = "Miss! No hearts lost."
+		txt("%d / %d" % [hp, shot.maximum], 1000, 281, 175, 76, 52, WHITE)
+		txt("hearts left", 1000, 351, 175, 44, 26, PALE, BODY)
+	txt(result, 245, 544, 950, 58, 42, GOLD if shot.hit else CYAN)
+	paragraph(shot.detail, 250, 604, 940, 74, 24, WHITE)
+	if shot.elapsed >= shot.READY:
+		var label := "See results" if g.sim.done else ("Continue" if shot.defeated() else "Next puzzle")
+		btn("continue_boss", label, 525, 697, 390, 62, "gold", 30)
+
 func encounter_panel() -> void:
 	var enc: Dictionary = g.sim.active_encounter if g.sim else {}
 	if enc.is_empty():
@@ -452,8 +505,8 @@ func encounter_panel() -> void:
 	if kind == "boss":
 		var hp: int = enc.hp
 		var max_hp: int = maxi(1, int(enc.max_hp))
-		txt("Boss HP   %d / %d" % [hp, max_hp], 288, 158, 290, 36, 25, Color("ff7ef8"), TITLE, 0)
-		progress(float(hp) / float(max_hp), 580, 162, 568, 28, Color("ff3af2"))
+		_boss_hearts(hp, max_hp, 395, 172, 18)
+		txt("Each correct answer takes one heart.", 530, 148, 622, 49, 29, WHITE)
 	else:
 		var goal: String = {
 			"barrier": "Solve one to open the gate.",
@@ -478,7 +531,7 @@ func encounter_panel() -> void:
 		i += 1
 	var hint := "No timer. Hints are free."
 	if kind == "boss":
-		hint = "No timer. Pick the same subject as often as you like."
+		hint = "Miss a shot? Try a new puzzle. Hints are free."
 	txt(hint, 270, 576, 900, 36, 22, PALE, BODY)
 	btn("pause", "Pause", 546, 626, 348, 56, "dark")
 
@@ -533,7 +586,7 @@ func quiz():
 		slab(Rect2(86, 40, 268, 56), NAVY, 16, Color("ff3af2") if enc.kind == "boss" else CYAN, 2)
 		if enc.kind == "boss":
 			txt("%s   %d/%d" % [enc.name, int(enc.hp), int(enc.max_hp)], 96, 40, 248, 30, 18, Color("ff9df8"), TITLE)
-			progress(float(enc.hp) / float(maxi(1, int(enc.max_hp))), 100, 72, 240, 14, Color("ff3af2"))
+			_boss_hearts(enc.hp, enc.max_hp, 220, 80, 10)
 		else:
 			txt(enc.name, 96, 40, 248, 56, 21, CYAN, TITLE)
 		var together: bool = g.mode != "run" or enc.kind == "boss"
