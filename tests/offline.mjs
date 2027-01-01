@@ -122,6 +122,27 @@ async function checkNarration(q) {
       ),
       'Clue and available choices follow visible numbering, preferring recordings',
     )
+    if (choices.length && parts.every(lessonClip)) {
+      // A broken example must not silence the recorded choices that follow.
+      for (const hasReader of [true, false]) {
+        await test.evaluate((reader) => {
+          window.spoken = []
+          if (reader) {
+            window.speechSynthesis.speak = (utterance) => utterance.onerror?.({ error: 'voice-unavailable' })
+          } else {
+            Object.defineProperty(window, 'speechSynthesis', { value: undefined })
+          }
+          const play = HTMLMediaElement.prototype.play
+          HTMLMediaElement.prototype.play = function () {
+            HTMLMediaElement.prototype.play = play
+            return Promise.reject(new Error('Example unavailable'))
+          }
+        }, hasReader)
+        await test.click('#read-more')
+        await test.waitForFunction(() => window.spoken.length >= 2)
+        assert.ok(await test.evaluate((url) => window.spoken[1] === url, expectedParts[2]))
+      }
+    }
   }
   await test.click('#read')
   await test.click('#close')

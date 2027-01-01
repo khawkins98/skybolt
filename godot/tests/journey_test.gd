@@ -708,19 +708,17 @@ func exercise():
 	check(app.deal == "" and app.sim.run_gold == 5 and app.encounter_banner.contains("Need"), "A short purse is explained on the first click")
 	app.action("muted")
 	app.audio.stop()
-	var reader: String = app.audio.reader
-	if DisplayServer.get_name() == "headless":
-		app.audio.reader = "test"
 	app.ui.pointed = "buy_bs_armor"
 	app._process(0.05)
 	app._process(0.5)
 	check(app.audio.reading == "Gold Armor, for 25 gold." and app.deal == "", "Hover reads an upgrade without selecting it")
+	check(app.audio.speaker.playing and app.audio.speaker.stream.resource_path == app.audio._narration_path(app.audio.reading), "The matching recording plays without system speech")
 	app.audio.stop()
 	app.ui.pointed = "quiz_bs_sword"
 	app._update_offer_hover(0.5)
 	check(app.audio.reading == "Solve a puzzle to forge Gold Sword.", "Hover reads the puzzle offer")
+	check(app.audio.speaker.playing and app.audio.speaker.stream.resource_path == app.audio._narration_path(app.audio.reading), "The matching recording plays without system speech")
 	app.ui.pointed = ""
-	app.audio.reader = reader
 	app.action("muted")
 	app.action("quiz_bs_sword")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))

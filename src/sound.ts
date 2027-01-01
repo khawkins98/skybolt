@@ -74,7 +74,7 @@ export function audio(prefs: AudioPrefs) {
     const active = session
     const cancelled = () => active !== session || prefs.muted || !prefs.voice || document.hidden
     let index = 0
-    function next() {
+    function next(): void {
       if (cancelled() || index === parts.length) return
       const text = parts[index++]
       if (!Object.hasOwn(lessons, text)) return fallback(text)
@@ -82,9 +82,10 @@ export function audio(prefs: AudioPrefs) {
       vo.onended = next
       void vo.play().catch(() => fallback(text))
     }
-    function fallback(text: string) {
-      if (cancelled() || !window.speechSynthesis) return
+    function fallback(text: string): void {
+      if (cancelled()) return
       vo.onended = null
+      if (!window.speechSynthesis) return next()
       const utterance = new SpeechSynthesisUtterance(
         text
           .replaceAll('×', ' times ')
@@ -97,6 +98,7 @@ export function audio(prefs: AudioPrefs) {
       const local = window.speechSynthesis.getVoices().find((v) => v.localService && v.lang === 'en-GB')
       if (local) utterance.voice = local
       utterance.onend = next
+      utterance.onerror = next
       window.speechSynthesis.speak(utterance)
     }
     next()
