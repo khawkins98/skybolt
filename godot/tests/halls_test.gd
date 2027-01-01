@@ -122,10 +122,13 @@ func _exercise() -> void:
 	var old_yaw: float = app.yaw
 	app._input(motion)
 	_check(is_equal_approx(app.yaw - old_yaw, 30 * 0.00105 * 1.65), "Maze mouse turns are quicker at the default sensitivity")
+	for i in 3:
+		app._input(motion)
+	var split_yaw: float = app.yaw
 	app.yaw = old_yaw
 	motion.screen_relative = Vector2(120, 0)
 	app._input(motion)
-	_check(is_equal_approx(app.yaw - old_yaw, 120 * 0.00105 * 1.65), "A fast flick turns the full distance")
+	_check(is_equal_approx(app.yaw, split_yaw), "Maze turns match across different mouse event sizes")
 	app._process(0.1)
 	_check(absf(angle_difference(app.view, app.yaw)) < 0.03, "The maze view keeps up with the mouse")
 	app.yaw = old_yaw
@@ -155,9 +158,13 @@ func _exercise() -> void:
 	app._input(click)
 	_check(j.question.id == question and app.state == "question", "Click reopens the same question")
 	var coins: int = app.prefs.coins
+	var reader: String = app.audio.reader
+	if DisplayServer.get_name() == "headless":
+		app.audio.reader = "test"
 	_answer(false)
 	_check(halls.route.remaining() == 6 and halls.opened == 1, "First wrong turn adds a step")
 	_check(app.prefs.coins == coins and app.audio.reading == app.DOOR_LINES[0], "A detour has the same narration as an opening")
+	app.audio.reader = reader
 	app._process(0.1)
 	var before_pause := halls.amount
 	_key(KEY_ESCAPE)

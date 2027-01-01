@@ -11,6 +11,8 @@ var profile := Profile.new(save_path)
 var data := profile.data
 var bank: Array
 var pending := {}
+var _door_attempts := {}
+var _attempts := pending
 var focus := {}
 var power := "speed"
 var question: Dictionary
@@ -49,18 +51,17 @@ func browse(kind: String) -> Array:
 	return options
 
 func begin(kind: String, maze_door: bool = false) -> void:
+	_attempts = _door_attempts if maze_door else pending
 	question = _next(browse(kind), maze_door)
-	if not pending.has(question.id):
+	if not _attempts.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
 		if maze_door:
 			var correct := int(question.correct)
 			order.erase(correct)
 			order.insert(_next_door_slot(str(question.choices[correct])), correct)
-		pending[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
-	task = pending[question.id]
-	if maze_door:
-		task.door = true
+		_attempts[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
+	task = _attempts[question.id]
 
 func _next_door_slot(answer: String) -> int:
 	# Each three-question window can rule out at most one slot, leaving at least one free.
@@ -93,8 +94,8 @@ func _next(options: Array, maze_door := false):
 	for q in options:
 		# Returning to Mixed can bring back several doors. A retry takes
 		# priority over a door left without making a guess.
-		if maze_door and pending.has(q.id) and pending[q.id].get("door", false):
-			if pending[q.id].get("door_retry", false):
+		if maze_door and _attempts.has(q.id):
+			if _attempts[q.id].get("door_retry", false):
 				return q
 			if unfinished.is_empty():
 				unfinished = q
@@ -127,7 +128,7 @@ func _next(options: Array, maze_door := false):
 				return q
 	# Vary fresh topics after independent success. An unfinished attempt,
 	# a related retry and a due review all take precedence.
-	if n > 0 and log_items.back().support == "Solo" and not pending.has(options.front().id):
+	if n > 0 and log_items.back().support == "Solo" and not _attempts.has(options.front().id):
 		var previous: Dictionary = ids[log_items.back().id]
 		var openers := []
 		var left := {}
@@ -182,7 +183,7 @@ func answer(slot: int, award_boost: bool = true, quiet_door: bool = false) -> bo
 	data.history.append({"topic":question.topic,"year":data.year, "subject":question.subject, "id":question.id,"support":task.support})
 	if data.history.size() > Profile.HISTORY_LIMIT:
 		data.history.pop_front()
-	pending.erase(question.id)
+	_attempts.erase(question.id)
 	data.solved += 1
 	data.xp += 20
 	data.coins += 5

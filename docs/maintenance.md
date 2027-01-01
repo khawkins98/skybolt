@@ -22,7 +22,7 @@ After `build:rust`, open [project.godot](../godot/project.godot) in the editor a
 - **test** runs Node tests for the adapters, answer keys, media checks, browser practice and match logic.
 - **test:native** imports the project and runs the profile, journey, hall plan, solo maze, shifting walls, hallway battles, discoveries, classroom, actor, native terrain and spatial queries, terrain rendering, harvest scenery, warm-up, flag bot, field cover, race, workshop, simulation, route and navigation suites with Godot. The [route suite](../godot/tests/route_test.gd) walks a loop through two districts, follows the Adventure road and visits every chest in two mirrored layouts. The [navigation suite](../godot/tests/home_test.gd) checks travel to map pins and back to the road. The tests need no display, export templates or test add-on. The profile suite deliberately tests failed saves. For complete flag, chase and Adventure squad replays plus every map pin in both layouts, run `npm run test:native -- --full`.
 
-[Pull request checks](../.github/workflows/checks.yml) run Prettier, **bank:check**, **test**, the browser build with its offline test, Rust formatting and the `skybolt-core` tests. Run the Godot, clippy and remaining browser checks yourself.
+[Pull request checks](../.github/workflows/checks.yml) run Prettier, **bank:check**, **test**, the classic browser build with its offline test, Rust formatting, `skybolt-core` tests and the Godot suites. Run clippy and the remaining browser checks locally when relevant.
 
 Run the Godot test, board export and desktop release commands one at a time in a checkout. They share the local import cache. The [historical playtest log](overnight.md) includes machine-specific paths and results from older builds.
 
@@ -93,7 +93,7 @@ The desktop game separates rules from presentation at a [Godot Rust extension](h
 
 #### Turning Halls
 
-[The Rust route](../native/core/src/halls.rs) tracks visits and hidden distance to daylight. A direct trip needs five correct answers. Every miss changes the layout, but only the first miss per two steps of net progress adds a step. Even with repeated detours, eight correct answers suffice. Keep both transitions identical. [The journal](../godot/journal.gd) saves solved puzzles and keeps an unfinished attempt and its hints in memory. Fresh maze questions vary the position of the correct answer across recent doors and within a subject. Reopening a question keeps the same choices in the same order.
+[The Rust route](../native/core/src/halls.rs) tracks visits and hidden distance to daylight. A direct trip needs five correct answers. Every miss changes the layout, but only the first miss per two steps of net progress adds a step. Even with repeated detours, eight correct answers suffice. Keep both transitions identical. [The journal](../godot/journal.gd) shares solved-puzzle history across the game and keeps unfinished maze attempts separate from classroom attempts. Fresh maze questions vary the position of the correct answer across recent doors and within a subject. Reopening a question keeps the same choices in the same order.
 
 [The maze round](../godot/halls/round.gd) owns one [floor plan](../godot/halls/plan.gd) at a time. The lobby reserves a separate maze number for the next launch, including a manual selection. Launch consumes it once and rolls another for replay. The outdoor world remains in the profile. A given maze number reproduces the entrance, then door choices and answer outcomes seed later layouts. The optional back door folds in a separate seed without advancing the Rust route. Manual exploration can also reveal a passage. Original four-digit numbers keep their small entrance. The nearest door is the default. **M** selects a specific doorway for the current hall. Staircase pictures can direct the same trail to a prize. Walls, movement, camera clearance, pickups and the optional trail share that grid. [The stage](../godot/halls/stage.gd) switches [room geometry](../godot/halls/view.gd) under the transition and reuses the [creature meshes](../godot/halls/curios.gd). [The plan suite](../godot/tests/halls_plan_test.gd) compares paths with an independent flood fill. [The playthrough suite](../godot/tests/halls_test.gd) covers door outcomes, controls, hints, contacts, interruption, replay and payouts.
 
@@ -127,7 +127,7 @@ Lives in Capture the Flag come back only with food. Before moving food or changi
 
 ## Save compatibility
 
-[Profile](../godot/profile.gd) owns `user://skybolt_v2.json`. The journal, settings and live match share its data and boost dictionaries. Restore them before starting a match and update them in place. The browser game has independent browser storage. Neither save belongs in the reusable pack.
+[Profile](../godot/profile.gd) owns `user://skybolt_v2.json`. The journal, settings and live match share its data and boost dictionaries. Restore them before starting a match and update them in place. Desktop saves use a sidecar lock during writes and compare the file with the snapshot the session opened. A stale session asks the player to restart before saving again. Keep the sidecar in place so every writer locks the same file. The Godot Web edition stores this profile in IndexedDB and takes a tab lock before loading it. The classic edition has its own browser save. Saves stay out of the reusable pack.
 
 Keep existing record keys stable. World 1248 uses `1248` for Zombie Run and `adv_1248` for Adventure. Older versions counted Boss Battle as a full race. Loading drops times under 60 seconds only for numeric race keys, so a short game with its own prefix can keep its best time.
 
@@ -187,7 +187,7 @@ npx playwright install chromium
 node tests/godot-web.mjs
 ```
 
-The [build script](../tools/build-web.sh) writes `build/web/`. Serve that directory over HTTP on localhost or HTTPS on a public host. Keep the HTML, JavaScript, game pack and Wasm files together. The single-threaded export works on GitHub Pages without custom cross-origin isolation headers. The [browser smoke test](../tests/godot-web.mjs) launches all five modes through the exported UI and checks that settings survive a reload.
+The [build script](../tools/build-web.sh) writes `build/web/` and adds the browser profile lock to the generated launcher. Serve that directory over HTTP on localhost or HTTPS on a public host. Keep the HTML, JavaScript, game pack and Wasm files together. The single-threaded export works on GitHub Pages without custom cross-origin isolation headers. A browser without Web Locks can play with temporary progress. The [browser smoke test](../tests/godot-web.mjs) launches all five modes, checks a classroom answer and verifies reload persistence and duplicate-tab protection.
 
 In **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](../.github/workflows/pages.yml) builds and tests each update to `main` before deployment. You can also run it from the Actions tab. It hosts the Godot game at the site root and keeps the Three.js build at `classic/`.
 

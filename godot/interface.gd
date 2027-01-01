@@ -322,7 +322,11 @@ func lobby():
 	progress((int(data.xp)%100)*0.01,110,66,128,12)
 	if not journal.profile.saved:
 		slab(Rect2(282,27,678,59),NAVY,17,GOLD,2)
-		var reason := "Your old file is unchanged." if not journal.profile.writable else "Please tell a grown-up."
+		var reason := "Please tell a grown-up."
+		if journal.profile.conflict:
+			reason = "Restart to open the newer save."
+		elif not journal.profile.writable:
+			reason = "Your old file is unchanged."
 		txt("You can play, but progress isn't saving.  "+reason,296,27,650,59,23,GOLD,BODY)
 	slab(Rect2(986,29,106,56),OCEAN,26,NAVY,3)
 	sprite(3,986,30,54)

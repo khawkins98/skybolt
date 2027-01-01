@@ -65,6 +65,12 @@ func narration_controls() -> void:
 	# even when a test build ships with no optional recordings.
 	var voice = app.audio
 	var j = app.journal
+	if DisplayServer.get_name() == "headless":
+		var reader: String = voice.reader
+		voice.reader = ""
+		voice.say("halls")
+		check(not voice.read("You found a sun coin!") and voice.speaker.playing and voice.speaker.stream == voice.clips.halls, "An unavailable voice leaves the maze introduction playing")
+		voice.reader = reader
 	# A spelling activity can keep its identity even when a host renames it.
 	j.question = j.bank.filter(func(item): return item.id == "e4-spell-1")[0].duplicate()
 	j.question.id = "another-title"
@@ -109,7 +115,10 @@ func narration_controls() -> void:
 	app.ui.pointed = "answer2"
 	app._update_answer_hover(0.5)
 	check(voice.speaker.stream == prompt and j.task.preview == -1, "Hover leaves the question recording playing")
-	voice.stop()
+	voice.speaker.finished.emit()
+	app._update_answer_hover(0.5)
+	check(voice.speaker.stream == voice.clips.chip and j.task.preview == -1, "Hover leaves the full spelling target playing")
+	voice.speaker.stop()
 	app._update_answer_hover(0.1)
 	check(j.task.preview == -1 and not voice.speaker.playing, "Passing over a tile keeps it quiet")
 	app._update_answer_hover(0.3)

@@ -5,6 +5,7 @@ extern crate godot_web as godot;
 use godot::prelude::*;
 
 mod crowd;
+mod profile_lock;
 mod rules;
 mod spatial;
 mod terrain;

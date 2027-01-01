@@ -4,7 +4,7 @@
 
 [Open the current game](https://khawkins98.github.io/skybolt/) in a desktop browser with WebGL 2 and hardware acceleration. Use a keyboard and mouse. Follow the [game controls](desktop.md#controls) for Capture the Flag, Zombie Run, Adventure Mode, Turning Halls and Boss Battle. When the game asks, click inside it to look around with the mouse. The browser starts in **Performance** mode. Change **Graphics** in Settings to use higher detail.
 
-The browser stores your progress on this device. Use the same browser and site to continue. Clearing site data clears browser progress. Recorded prompts play in the game. Reading clues aloud also depends on the voices available in your browser.
+The browser stores your progress on this device. Use the same browser and site to continue. If Skybolt is already open, return to that tab or close it and reload the new one. Clearing site data clears browser progress. Recorded prompts play in the game. Reading clues aloud also depends on the voices available in your browser.
 
 See [Build and deploy the Godot browser game](maintenance.md#build-and-deploy-the-godot-browser-game) for the export and checks.
 

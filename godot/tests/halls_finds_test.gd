@@ -113,10 +113,14 @@ func _exercise() -> void:
 	before = m.elapsed
 	app._process(0.1)
 	app.prefs.muted = false
+	var reader: String = app.audio.reader
+	if DisplayServer.get_name() == "headless":
+		app.audio.reader = "test"
 	app.ui.pointed = "hall_4"
 	app._update_answer_hover(0.4)
 	_check(app.audio.reading == "Mystery charm, for 2 gems." and app.trade_choice == -1, "Hover reads an offer without selecting it")
 	app.ui.pointed = ""
+	app.audio.reader = reader
 	app.prefs.muted = true
 	_key(KEY_ENTER)
 	_check(bag.gems == 2 and app.state == "trade", "Enter without a choice spends nothing")
