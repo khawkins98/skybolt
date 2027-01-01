@@ -134,11 +134,12 @@ func _exercise() -> void:
 	app.ui.pointed = "hall_4"
 	_key(KEY_ENTER)
 	_check(bag.gems == 2 and app.trade_choice == 0, "Enter never sells a gem while a charm is highlighted")
+	app.audio.stop()
+	app.audio.reader = reader
+	app.prefs.muted = true
 	_key(KEY_ESCAPE)
 	_key(KEY_E)
 	app.ui.pointed = ""
-	app.audio.reader = reader
-	app.prefs.muted = true
 	_key(KEY_ENTER)
 	_check(bag.gems == 2 and app.state == "trade", "Enter without a choice spends nothing")
 	_key(KEY_5)
@@ -171,7 +172,10 @@ func _exercise() -> void:
 	_key(KEY_ESCAPE)
 	_check(app.state == "play" and app.prefs.coins == bank, "Saved coins remain untouched")
 	app.action("home")
-	await process_frame
+	# Let the audio mixer release the last voice before quitting.
+	for sound in app.audio.mixer:
+		sound.stop()
+	await create_timer(0.2).timeout
 	_charm_story()
 	print("Skybolt hallway discoveries: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
