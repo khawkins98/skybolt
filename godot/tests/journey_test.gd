@@ -487,9 +487,19 @@ func exercise():
 	var earned: int = old_coins - app._starting_bank.x
 	app._process(0.8) # Let the barrier prompt’s click guard expire.
 	await _double_click("forge_armor")
+	check(app.sim.player.armor_tier == old_tier and app.prefs.coins == old_coins and app.deal == "forge_armor", "Selecting classroom armor spends nothing")
+	await _double_click("confirm_deal")
+	key(KEY_ENTER)
 	check(app.sim.player.armor_tier == old_tier + 1 and app.prefs.coins == old_coins - Match.FORGE_COST, "Double-clicking the classroom forge pays for one tier")
 	while app.sim.player.armor_tier < 4:
+		var tier: int = app.sim.player.armor_tier
 		app.action("forge_armor")
+		key(KEY_ENTER)
+		check(app.sim.player.armor_tier == tier + 1, "Enter confirms one tier")
+		if app.sim.player.armor_tier == tier:
+			break
+	app.action("forge_armor")
+	check(app.deal == "", "The best armor leaves nothing to select")
 	check(app.prefs.coins < old_coins and app.prefs.coins - app._starting_bank.x == earned, "Forging leaves the round's earnings alone")
 	check(app.sim.player.armor_tier == 4 and app.sim.player.armor_plates == 4,"Forging in Classroom upgrades to Netherite Armor")
 	key(KEY_ESCAPE)
@@ -659,8 +669,12 @@ func exercise():
 	app.classroom()
 	app.action("forge_armor")
 	check(app.sim.player.armor_tier == 0 and app.encounter_banner != "","J-01: Adventure Classroom forge checks Run Gold and reports shortfall")
+	check(app.deal == "", "A short purse leaves nothing to confirm")
 	app.sim.run_gold = 15
+	app.action("forge_armor")
+	check(app.deal == "forge_armor" and app.sim.run_gold == 15, "Adventure armor waits for the confirm button")
 	app.back()
+	check(app.deal == "" and app.sim.player.armor_tier == 0, "Leaving the Classroom drops the offer")
 	app.started = true
 	var bs_npc: Dictionary
 	for npc in app.track.npcs:

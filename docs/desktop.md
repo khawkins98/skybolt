@@ -105,7 +105,7 @@ Zombie Run is a 3.6 km race against Pip, Nova and Jet. It crosses 18 districts i
 - Sky Jail: If you lose your last heart, solve one untimed puzzle to break out with full hearts.
 - Gates: Gates 4, 8 and 12 are locked. Solve one untimed puzzle to open each one, refill your hearts and improve your armor. Deep Warden guards Gate 15 (3 puzzles) and Ender Dragon guards the finish at Gate 18 (4 puzzles).
 - Pickups: Turbo Cells make you faster, Blast Shields protect you, and Coin Magnets pull in coins and give a heart back. Swords reach further and Pickaxes smash crates, hedges and hurdles, each for 16 seconds. Rivals can take pickups before you do.
-- Armor: Move up through Iron, Gold, Diamond and Netherite with Classroom puzzles, gates, Armor Forge pickups or the Forge button in the Classroom (15 coins). Better armor blocks more hits and makes you a little faster.
+- Armor: Move up through Iron, Gold, Diamond and Netherite with Classroom puzzles, gates, Armor Forge pickups or the Forge button in the Classroom (15 coins). Select it to hear the armor and price, then press **Buy** or **Enter**. Better armor blocks more hits and makes you a little faster.
 - Floating side blocks: Golden arrows on open stretches point to blocks over the void. Jump across them for coins and gear.
 
 A small camera shows what is behind you. If you get turned around, press Q to face forward.

@@ -1,12 +1,18 @@
 extends RefCounted
 
-## What Adventure's stalls and crafting table sell, in words. A click selects
+## What the stalls, crafting table and Classroom forge sell, in words. A click selects
 ## an offer and reads it. Only the confirm button spends gold or materials.
 const Kit = preload("actors/kit.gd")
 const TIER_KEYS := {"armor": "armor_tier", "sword": "sword_tier", "pickaxe": "pickaxe_tier"}
 
 static func is_offer(id: String) -> bool:
-	return id.begins_with("buy_bs_") or id.begins_with("buy_tr_") or id.begins_with("craft_")
+	return id.begins_with("buy_bs_") or id.begins_with("buy_tr_") or id.begins_with("craft_") or id == "forge_armor"
+
+## The screen that shows an offer.
+static func page(id: String) -> String:
+	if id == "forge_armor":
+		return "classroom"
+	return "craft" if id.begins_with("craft_") else "stall"
 
 static func _gear(sim, kind: String) -> String:
 	var tier := mini(4, int(sim.player.get(TIER_KEYS[kind])) + 1)
@@ -27,18 +33,22 @@ static func name(sim, id: String) -> String:
 			return "%d Arrow%s" % [count, "" if count == 1 else "s"]
 		"buy_tr_heart": return "Mended Armor"
 		"buy_tr_shield": return "Shield"
+		"forge_armor": return _gear(sim, "armor")
 	return _gear(sim, id.trim_prefix("buy_bs_"))
 
 static func price(sim, id: String) -> int:
+	if id == "forge_armor":
+		return sim.camp.blacksmith_price("armor") if sim.mode == "adventure" else sim.FORGE_COST
 	if id.begins_with("buy_bs_"):
 		return sim.camp.blacksmith_price(id.trim_prefix("buy_bs_"))
 	return sim.camp.trader_price(id.trim_prefix("buy_tr_"))
 
 ## Anything that cannot be paid for explains itself on the first click.
-static func ready(sim, id: String) -> bool:
+static func ready(sim, id: String, bank := 0) -> bool:
 	if id.begins_with("craft_"):
 		return sim.workshop.blocker(sim, _recipe(sim, id)) == ""
-	return sim.run_gold >= price(sim, id)
+	var purse: int = bank if id == "forge_armor" and sim.mode != "adventure" else sim.run_gold
+	return purse >= price(sim, id)
 
 ## The words for a button under the pointer. Empty for anything else.
 static func speech(sim, id: String) -> String:
@@ -51,7 +61,8 @@ static func speech(sim, id: String) -> String:
 	if not is_offer(id):
 		return ""
 	if not id.begins_with("craft_"):
-		return "%s, for %d gold." % [name(sim, id), price(sim, id)]
+		var money := "coins" if id == "forge_armor" and sim.mode != "adventure" else "gold"
+		return "%s, for %d %s." % [name(sim, id), price(sim, id), money]
 	var cost: Dictionary = _recipe(sim, id).cost
 	var parts: Array[String] = []
 	for material in cost:

@@ -236,7 +236,7 @@ func _rest_bow() -> void:
 	_bow_press = 0.0
 
 func change(page: String) -> void:
-	if state in ["riddle", "trade", "stall", "craft"]:
+	if state in ["riddle", "trade", "stall", "craft", "classroom"]:
 		audio.stop()
 	riddle_choice = -1
 	trade_choice = -1
@@ -991,10 +991,12 @@ func _read_choice(slot: int) -> void:
 		audio.read(journal.speech(journal.answer_text(slot)))
 
 func _pick_deal(id: String) -> void:
+	if id == "forge_armor" and (exploring or mode not in ["run", "adventure"] or sim.player.armor_tier >= 4):
+		return
 	_hovered_offer = id
 	_answer_hover_left = 0.0
 	encounter_banner = ""
-	if not Offers.ready(sim, id):
+	if not Offers.ready(sim, id, prefs.coins):
 		deal = ""
 		_strike_deal(id)
 		return
@@ -1003,9 +1005,29 @@ func _pick_deal(id: String) -> void:
 	audio.read(Offers.speech(sim, id))
 	ui.queue_redraw()
 
+## Adventure pays with Run Gold. Zombie Run pays with saved coins.
+func _forge_armor() -> Dictionary:
+	if mode == "adventure":
+		return sim.buy_blacksmith("armor", false)
+	if prefs.coins < sim.FORGE_COST:
+		return {"ok": false, "msg": "Need %d more Bank coins to forge!" % (int(sim.FORGE_COST) - int(prefs.coins))}
+	prefs.coins -= sim.FORGE_COST
+	_starting_bank.x -= sim.FORGE_COST # Spending is not a smaller prize.
+	sim.upgrade_armor()
+	journal.write()
+	return {"ok": true, "msg": ""}
+
 func _strike_deal(id: String) -> void:
 	var res: Dictionary
-	if id.begins_with("craft_"):
+	if id == "forge_armor":
+		res = _forge_armor()
+		if res.ok:
+			# The armor has its own recording.
+			encounter_banner = res.msg
+			audio.say(ARMOR_CLIPS[clampi(int(sim.player.armor_tier), 0, 4)])
+			ui.queue_redraw()
+			return
+	elif id.begins_with("craft_"):
 		res = sim.workshop.craft(sim, id.trim_prefix("craft_"))
 	elif id.begins_with("buy_bs_"):
 		res = sim.buy_blacksmith(id.trim_prefix("buy_bs_"), false)
@@ -1209,7 +1231,7 @@ func action(id: String):
 		Villagers.choose(self, id.trim_prefix("hall_").to_int())
 		return
 	if Offers.is_offer(id):
-		if sim and state == ("craft" if id.begins_with("craft_") else "stall"):
+		if sim and state == Offers.page(id):
 			_pick_deal(id)
 		return
 	if id.begins_with("play_"):
@@ -1221,7 +1243,7 @@ func action(id: String):
 				encounter_banner = ""
 				change("craft")
 		"confirm_deal":
-			if state in ["stall", "craft"] and deal != "":
+			if state in ["stall", "craft", "classroom"] and deal != "":
 				var chosen := deal
 				# Clear the choice first, so an extra press never spends twice.
 				deal = ""
@@ -1390,26 +1412,6 @@ func action(id: String):
 			finish()
 		"classroom":
 			classroom()
-		"forge_armor":
-			if sim and not exploring and mode in ["run", "adventure"] and sim.player.armor_tier < 4:
-				if mode == "adventure":
-					var res: Dictionary = sim.buy_blacksmith("armor", false)
-					if bool(res.get("ok", false)):
-						encounter_banner = str(res.get("msg", "Forged armor!"))
-						audio.say(ARMOR_CLIPS[clampi(int(sim.player.armor_tier), 0, 4)])
-					else:
-						audio.fx("retry")
-						encounter_banner = str(res.get("msg", "Need more Run Gold!"))
-				elif prefs.coins >= sim.FORGE_COST:
-					prefs.coins -= sim.FORGE_COST
-					_starting_bank.x -= sim.FORGE_COST # Spending is not a smaller prize.
-					sim.upgrade_armor()
-					journal.write()
-					encounter_banner = ""
-					audio.say(ARMOR_CLIPS[clampi(int(sim.player.armor_tier), 0, 4)])
-				else:
-					audio.fx("retry")
-					encounter_banner = "Need %d more Bank coins to forge!" % (int(sim.FORGE_COST) - int(prefs.coins))
 		"year3","year4":
 			prefs.year = int(id[-1])
 			journal.write()
@@ -1692,7 +1694,7 @@ func _input(e):
 			action("hall_" + str(key - KEY_1))
 		elif state == "trade" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_trade"]:
 			action("confirm_trade")
-		elif state in ["stall", "craft"] and deal != "" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_deal"]:
+		elif state in ["stall", "craft", "classroom"] and deal != "" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_deal"]:
 			action("confirm_deal")
 		elif state in ["question", "riddle"] and key in [KEY_1, KEY_2, KEY_3]:
 			ui.pointed = ""
@@ -1799,7 +1801,7 @@ func axis(plus,minus):
 func _process(dt):
 	if state in ["question", "riddle", "trade"]:
 		_update_answer_hover(dt)
-	elif state in ["stall", "craft"] and sim:
+	elif state in ["stall", "craft", "classroom"] and sim:
 		_update_offer_hover(dt)
 	timer += dt
 	mouse_settle = maxf(0.0, mouse_settle - dt)

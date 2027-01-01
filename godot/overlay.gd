@@ -245,9 +245,13 @@ func classroom():
 		var t_spec: Dictionary = Kit.ARMOR_TIERS[a_tier]
 		var max_p: int = int(t_spec.plates)
 		var rim_col: Color = Color("ff6b2b") if a_tier == 4 else (t_spec.trim if a_tier > 0 else CYAN)
-		slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
-		var status_txt: String = "Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit"
-		txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
+		if g.deal == "forge_armor":
+			# Takes over the armor label until the player buys or leaves.
+			confirm_deal(Rect2(288, 628, 296, 58), "Buy", "")
+		else:
+			slab(Rect2(288, 628, 296, 58), Color("2b1b3d") if a_tier == 4 else NAVY, 16, rim_col, 2)
+			var status_txt: String = "Armor: %s %d/%d" % [t_spec.short, int(g.sim.player.armor_plates), max_p] if a_tier > 0 else "Armor: Recruit"
+			txt(status_txt, 298, 628, 276, 58, 20, Color("ff9f66") if a_tier == 4 else (t_spec.trim if a_tier > 0 else PALE))
 		if a_tier < 4:
 			var adv_forge: bool = g.mode == "adventure"
 			var forge_price: int = int(g.sim.camp.blacksmith_price("armor")) if adv_forge else int(g.sim.FORGE_COST)
