@@ -2,6 +2,7 @@ extends RefCounted
 
 ## No clock or distance display. The player can watch the rooms change instead.
 const Plan = preload("plan.gd")
+const Villagers = preload("villagers.gd")
 const INK := Color("08213bee")
 const BRASS := Color("ffcd64")
 const CREAM := Color("fff7de")
@@ -78,6 +79,7 @@ static func render(u) -> void:
 			u.slab(Rect2(1292, 24, 122, 54), INK, 18)
 			u.sprite(3, 1296, 27, 48)
 			u.txt("+%d" % game.sim.coins, 1345, 24, 60, 54, 24, BRASS)
+		_greeting(u, halls)
 		if not finale:
 			_satchel(u, halls)
 		if halls.slow > 0.0:
@@ -101,6 +103,30 @@ static func _news(u, text: String, bubble := false) -> void:
 		u.draw_colored_polygon(tail, CREAM)
 	u.slab(Rect2(395, 28, 515, 50), CREAM if bubble else INK, 18)
 	u.txt(text, 405, 28, 495, 50, 23, INK if bubble else BRASS, u.TITLE, 1, not bubble)
+
+## A villager calls out from across the room, never through a wall.
+static func _greeting(u, halls) -> void:
+	var finds = halls.finds
+	# Within reach, the E prompt takes over.
+	if finds.villager == "" or finds.solved or finds.nearby == finds.villager or halls.battle.seen:
+		return
+	var from: Vector3 = u.g.sim.player.pos
+	from.y = 0.0
+	if from.distance_to(finds.villager_pos) > 11.0 or not halls.plan.line_clear(from, finds.villager_pos):
+		return
+	var over: Vector3 = finds.villager_pos + Vector3.UP * 3.75
+	if u.g.camera.is_position_behind(over):
+		return
+	var at: Vector2 = u.g.camera.unproject_position(over) - u.margin
+	if absf(at.x - 720.0) > 560.0:
+		return
+	# Stay below the news and satchel when the player is close.
+	at.y = clampf(at.y, 152.0, 620.0)
+	var line: String = Villagers.GREETINGS[finds.villager]
+	var width: float = u.TITLE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40.0
+	u.draw_colored_polygon(PackedVector2Array([at + Vector2(-12, -16), at + Vector2(12, -16), at]), CREAM)
+	u.slab(Rect2(at.x - width * 0.5, at.y - 60.0, width, 46.0), CREAM, 18)
+	u.txt(line, at.x - width * 0.5, at.y - 60.0, width, 46.0, 24, INK, u.TITLE, 1, false)
 
 static func _satchel(u, halls) -> void:
 	var bag = halls.finds

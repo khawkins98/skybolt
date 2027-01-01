@@ -49,8 +49,11 @@ func _exercise() -> void:
 		app._process(0.1)
 	_check(bag.lid == 1.0 and m.coins == 5 and bag.gems == 1 and bag.blade == 2, "Open the chest and equip its sword")
 	_check(m.player.sword_tier == 2 and bag.target == "", "Equip and resume door trail")
+	_check(app.announcement_tip and app.announcement == "You got a gold sword and a gem!", "The first chest names its prize in a bubble")
 	bag.open(m)
 	_check(m.coins == 5 and bag.gems == 1, "Single chest payout")
+	app.event("hall_chest_sword", "Gold sword", m.player)
+	_check(not app.announcement_tip and app.announcement == "Gold sword", "The same prize later keeps the short notice")
 	h.route.answer(true)
 	h._enter("speed")
 	app._process(0.1)
@@ -109,19 +112,32 @@ func _exercise() -> void:
 	_check(app.state == "trade", "Open the trader")
 	before = m.elapsed
 	app._process(0.1)
+	app.prefs.muted = false
+	app.ui.pointed = "hall_4"
+	app._update_answer_hover(0.4)
+	_check(app.audio.reading == "Mystery charm, for 2 gems." and app.trade_choice == -1, "Hover reads an offer without selecting it")
+	app.ui.pointed = ""
+	app.prefs.muted = true
+	_key(KEY_ENTER)
+	_check(bag.gems == 2 and app.state == "trade", "Enter without a choice spends nothing")
 	_key(KEY_5)
+	_check(bag.gems == 2 and app.trade_choice == 4, "Selecting an offer waits for Trade")
+	_key(KEY_ENTER)
 	_check(m.elapsed == before and bag.gems == 0 and bag.charms.size() == 2 and m.coins == 15, "Trade two gems for another distinct charm")
-	_key(KEY_1)
+	_buy(KEY_1)
 	_check(m.coins == 15 and bag.gems == 0, "Cannot sell a missing gem")
-	_key(KEY_2)
-	_key(KEY_2)
+	_buy(KEY_2)
+	_key(KEY_ENTER)
+	_check(m.coins == 10, "A second Enter never buys twice")
+	_buy(KEY_2)
 	_check(m.coins == 10 and bag.blade == 3, "Buy the last sword tier only once")
-	_key(KEY_3)
+	_buy(KEY_3)
+	_key(KEY_4)
 	await process_frame
 	await process_frame
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = app.ui.targets["hall_3"].get_center() + app.ui.margin
+	click.position = app.ui.targets["confirm_trade"].get_center() + app.ui.margin
 	for second in [false, true]:
 		click.pressed = true
 		click.double_click = second
@@ -129,7 +145,7 @@ func _exercise() -> void:
 		click.pressed = false
 		app._input(click)
 	_check(m.coins == 3 and bag.potions == 1, "Double click buys a single potion")
-	_key(KEY_3)
+	_buy(KEY_3)
 	_check(m.coins == 3 and bag.armour == 4 and bag.potions == 1, "Cannot overspend on equipment")
 	_key(KEY_ESCAPE)
 	_check(app.state == "play" and app.prefs.coins == bank, "Saved coins remain untouched")
@@ -168,6 +184,10 @@ func _key(code: Key, pressed := true) -> void:
 	event.physical_keycode = code
 	event.pressed = pressed
 	app._input(event)
+
+func _buy(code: Key) -> void:
+	_key(code)
+	_key(KEY_ENTER)
 
 func _walk(target: String) -> void:
 	_key(KEY_Q)

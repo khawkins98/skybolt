@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Optional, untimed picture riddles. These never submit a door answer,
 ## score a curriculum attempt or give away what the last door did.
+const Finds = preload("finds.gd")
 const RIDDLES := [
 	["I have hands but cannot clap. What am I?", "My hands tell the time."],
 	["I turn in a lock but cannot walk. What am I?", "Look for a round handle and two little teeth."],
@@ -9,6 +10,8 @@ const RIDDLES := [
 ]
 const LABELS := ["Clock", "Key", "Comb"]
 const OFFERS := ["Sell 1 gem", "Stronger sword", "Armour • 2 hits", "Speed potion", "Mystery charm"]
+## Drawn over their heads as the player comes near.
+const GREETINGS := {"trader": "Psst! Want to trade?", "sage": "I know a riddle!"}
 const TINT := Color("ffcd64")
 
 static func visit(game) -> void:
@@ -29,10 +32,32 @@ static func visit(game) -> void:
 			game.change("trade" if finds.nearby == "trader" else "riddle")
 
 static func choose(game, index: int) -> void:
-	if game.state == "trade":
-		if game.sim.halls.finds.trade(game.sim, index):
-			game.audio.fx("anvil_buy")
+	if game.state != "trade" or index < 0 or index >= OFFERS.size():
+		return
+	game.trade_choice = index
+	game.sim.halls.finds.message = ""
+	game.ui.selected = "confirm_trade"
+	game._read_choice(index)
 	game.ui.queue_redraw()
+
+## Clear the choice after each try, so an extra press never spends twice.
+static func confirm_trade(game) -> void:
+	if game.trade_choice < 0:
+		return
+	var finds = game.sim.halls.finds
+	if finds.trade(game.sim, game.trade_choice):
+		game.audio.fx("anvil_buy")
+	game.trade_choice = -1
+	game.audio.read(finds.message)
+	game.ui.queue_redraw()
+
+static func price(index: int) -> String:
+	if index == 0:
+		return "+5 coins"
+	return "2 gems" if index == 4 else "%d coins" % Finds.PRICES[index]
+
+static func offer_speech(index: int) -> String:
+	return OFFERS[index].replace(" •", ",") + (", for " + price(index).trim_prefix("+")) + "."
 
 static func check_riddle(game) -> void:
 	var halls = game.sim.halls
@@ -55,20 +80,18 @@ static func trade(u) -> void:
 	u.txt("%d gem%s" % [finds.gems, "" if finds.gems == 1 else "s"], 868, 138, 160, 50, 26, u.CYAN, u.TITLE, 0)
 	for i in OFFERS.size():
 		var y := 202 + 77 * i
-		var price := "%d coins" % finds.PRICES[i]
-		if i == 0:
-			price = "+5 coins"
-		elif i == 4:
-			price = "2 gems"
+		var chosen: bool = i == u.g.trade_choice
 		var ready: bool = finds.offer(i, m.coins) == ""
 		var kind := "teal" if i == 0 else ("purple" if i == 4 else "blue")
-		u.btn("hall_%d" % i, "", 390, y, 660, 65, kind if ready else "dark")
+		u.btn("hall_%d" % i, "", 390, y, 660, 65, "gold" if chosen else kind if ready else "dark")
 		u.keycap(str(i + 1), 410, y + 15, 44)
-		u.txt(OFFERS[i], 475, y, 350, 60, 25, u.WHITE if ready else u.PALE, u.TITLE, 0)
-		u.txt(price, 821, y, 196, 60, 25, TINT if ready else u.PALE, u.TITLE, 2)
+		u.txt(OFFERS[i], 475, y, 350, 60, 25, u.NAVY if chosen else u.WHITE if ready else u.PALE, u.TITLE, 0, not chosen)
+		u.txt(price(i), 821, y, 196, 60, 25, u.NAVY if chosen else TINT if ready else u.PALE, u.TITLE, 2, not chosen)
 	var message: String = finds.message if finds.message != "" else "1 gem = 5 coins here, 1 coin at the exit."
 	u.txt(message, 350, 591, 740, 56, 25, TINT)
-	u.btn("close", "Back", 563, 666, 314, 64, "gold")
+	u.btn("close", "Back", 385, 666, 290, 64, "dark")
+	var picked: bool = u.g.trade_choice >= 0
+	u.btn("confirm_trade", "Trade    Enter" if picked else "Choose an offer", 695, 666, 360, 64, "gold" if picked else "dark")
 
 static func riddle(u) -> void:
 	var finds = u.g.sim.halls.finds

@@ -123,6 +123,13 @@ func _exercise() -> void:
 	app._input(motion)
 	_check(is_equal_approx(app.yaw - old_yaw, 30 * 0.00105 * 1.65), "Maze mouse turns are quicker at the default sensitivity")
 	app.yaw = old_yaw
+	motion.screen_relative = Vector2(120, 0)
+	app._input(motion)
+	_check(is_equal_approx(app.yaw - old_yaw, 120 * 0.00105 * 1.65), "A fast flick turns the full distance")
+	app._process(0.1)
+	_check(absf(angle_difference(app.view, app.yaw)) < 0.03, "The maze view keeps up with the mouse")
+	app.yaw = old_yaw
+	app.view = old_yaw
 	_key(KEY_V)
 	_check(not app.first_view() and not app.prefs.first, "Maze camera toggle leaves the outdoor preference alone")
 	_key(KEY_V)

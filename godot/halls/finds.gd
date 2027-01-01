@@ -148,6 +148,7 @@ func open(m) -> void:
 	nearby = ""
 	gems += 1
 	var prize := ""
+	var kind: String = ["sword", "armour", "charm"][_loot]
 	match _loot:
 		0:
 			blade = 2
@@ -159,7 +160,7 @@ func open(m) -> void:
 			prize = "Armour   +1 potion   +1 gem"
 		2:
 			prize = "%s   +1 gem" % award_charm(m)
-	m.cue.emit("chest_open", prize, m.player)
+	m.cue.emit("hall_chest_" + kind, prize, m.player)
 
 func award_charm(m) -> String:
 	m.coins += 5

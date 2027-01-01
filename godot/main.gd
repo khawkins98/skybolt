@@ -16,11 +16,17 @@ const WarmUp = preload("warm_up.gd")
 const STORE_PREVIEW_RECT := Rect2(88, 200, 436, 392)
 const HALL_TURN_MULTIPLIER := 1.65
 const ANSWER_HOVER_DELAY := 0.35
-const DOOR_LINES := ["The door swings open!", "Another passage is revealed!", "A new hall awaits!"]
+# A fast flick can cover far more than 38 pixels in one frame.
+const HALL_FLICK := 160.0
+const DOOR_LINES := ["The door swings open!", "Another passage is revealed!", "A new hall awaits!",
+	"Creak! What is around the corner?", "The walls fold into a new hall!"]
 const HALL_PICKUPS := {
 	"hall_sun_coin": ["star", "You found a sun coin!"],
 	"hall_gum_shield": ["star", "You found a shield! It blocks gum once."],
 	"hall_moth": ["pad", "A moth lent you its speed!"],
+	"hall_chest_sword": ["chest_open", "You got a gold sword and a gem!"],
+	"hall_chest_armour": ["chest_open", "You got armour, a gem and a speed potion!"],
+	"hall_chest_charm": ["chest_open", "You got a lucky charm and a gem!"],
 }
 const STEP := 1.0 / 60.0
 ## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
@@ -93,6 +99,7 @@ var announcement_tip := false
 var _hall_pickups_seen := {}
 var _hovered_answer := -1
 var riddle_choice := -1
+var trade_choice := -1
 var _answer_hover_left := 0.0
 var active_zone := -1
 var reward := 0
@@ -225,9 +232,10 @@ func _rest_bow() -> void:
 	_bow_press = 0.0
 
 func change(page: String) -> void:
-	if state == "riddle":
+	if state in ["riddle", "trade"]:
 		audio.stop()
 	riddle_choice = -1
+	trade_choice = -1
 	_hovered_answer = -1
 	_answer_hover_left = 0.0
 	map_hint_zone = -1
@@ -959,10 +967,13 @@ func open_puzzle():
 	audio.hear_question(journal.target_word())
 
 func _read_choice(slot: int) -> void:
-	if slot < 0 or slot >= 3:
+	if slot < 0 or slot >= (Villagers.OFFERS.size() if state == "trade" else 3):
 		return
 	_hovered_answer = slot
 	_answer_hover_left = 0.0
+	if state == "trade":
+		audio.read(Villagers.offer_speech(slot))
+		return
 	if state == "riddle":
 		audio.read(Villagers.LABELS[slot])
 		return
@@ -975,7 +986,7 @@ func _read_choice(slot: int) -> void:
 
 func _update_answer_hover(dt: float) -> void:
 	var target: String = ui.pointed.trim_prefix("hear_")
-	var slot := int(target[-1]) if target.begins_with("answer") else -1
+	var slot := int(target[-1]) if target.begins_with("answer") or (state == "trade" and target.begins_with("hall_")) else -1
 	if slot != _hovered_answer:
 		_hovered_answer = slot
 		_answer_hover_left = ANSWER_HOVER_DELAY
@@ -1381,6 +1392,9 @@ func action(id: String):
 		"hear_preview":
 			if state == "question" and journal.is_tiles() and journal.task.preview >= 0:
 				audio.pronounce(journal.word_for(journal.task.preview))
+		"confirm_trade":
+			if state == "trade":
+				Villagers.confirm_trade(self)
 		"check_word":
 			if state == "question":
 				submit(journal.task.preview)
@@ -1635,7 +1649,10 @@ func _input(e):
 						keys[key] = true
 				_: keys[key] = true
 		elif state == "trade" and key >= KEY_1 and key <= KEY_5:
+			ui.pointed = ""
 			action("hall_" + str(key - KEY_1))
+		elif state == "trade" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_trade"]:
+			action("confirm_trade")
 		elif state in ["question", "riddle"] and key in [KEY_1, KEY_2, KEY_3]:
 			ui.pointed = ""
 			action("answer"+str(key-KEY_1))
@@ -1668,8 +1685,8 @@ func _input(e):
 			if Mode.of(mode).get("isometric", false):
 				iso_mouse_pos = e.position
 			elif mouse_settle <= 0.0 and not sim.giant_moment() and not needs_mouse_capture():
-				var dx := clampf(e.screen_relative.x, -38.0, 38.0)
-				var dy := clampf(e.screen_relative.y, -30.0, 30.0)
+				var dx := clampf(e.screen_relative.x, -HALL_FLICK if sim.halls else -38.0, HALL_FLICK if sim.halls else 38.0)
+				var dy := clampf(e.screen_relative.y, -HALL_FLICK if sim.halls else -30.0, HALL_FLICK if sim.halls else 30.0)
 				var sensitivity: float = prefs.sensitivity * (HALL_TURN_MULTIPLIER if mode == "halls" else 1.0)
 				var first := prefers_first_view()
 				yaw += dx * 0.00105 * sensitivity
@@ -1739,7 +1756,7 @@ func axis(plus,minus):
 	return int(keys.has(plus))-int(keys.has(minus))
 
 func _process(dt):
-	if state in ["question", "riddle"]:
+	if state in ["question", "riddle", "trade"]:
 		_update_answer_hover(dt)
 	timer += dt
 	mouse_settle = maxf(0.0, mouse_settle - dt)
@@ -1799,8 +1816,10 @@ func advance(dt: float):
 	else:
 		if not sim.giant_moment():
 			yaw += axis(KEY_RIGHT,KEY_LEFT)*2.05*dt
-		view = lerp_angle(view,yaw,1.0-exp(-9.5*dt))
-		pitch_view = lerpf(pitch_view,pitch,1.0-exp(-11.0*dt))
+		# The maze follows the mouse closely. Guided walks keep the gentle turn.
+		var direct: bool = sim.halls != null and sim.halls.opening < 0 and not sim.halls.walking
+		view = lerp_angle(view,yaw,1.0-exp((-24.0 if direct else -9.5)*dt))
+		pitch_view = lerpf(pitch_view,pitch,1.0-exp((-24.0 if direct else -11.0)*dt))
 		motion = Vector2(axis(KEY_D,KEY_A),axis(KEY_S,KEY_W)+axis(KEY_DOWN,KEY_UP)).rotated(view)
 		aim_vec = Vector2(sin(view), -cos(view))
 	if sim.halls:
