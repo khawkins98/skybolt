@@ -111,6 +111,11 @@ def verify(target):
         recordings = {"questions": set(prompts), "blends": {q["target"] for q in items if "tiles" in q}}
         # Scan the pack once for the complete library of speech assets.
         packed_audio = set(re.findall(rb"assets/(?:questions|blends|words)/[a-z0-9-]+\.(?:mp3|wav)", pack))
+        assert b"narration/index.json" in pack, target
+        index = json.loads((assets.parent / "narration/index.json").read_text(encoding="utf-8"))
+        packed_lines = set(re.findall(rb"narration/([a-z0-9_-]+\.mp3)", pack))
+        for filename in set(index.values()):
+            assert filename.encode() in packed_lines, (target, filename)
         for folder, names in recordings.items():
             assert names == {p.stem for p in (assets / folder).glob("*.mp3")}, (target, folder)
             for name in names:

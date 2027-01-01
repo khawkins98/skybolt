@@ -122,20 +122,17 @@ func _exercise() -> void:
 	before = m.elapsed
 	app._process(0.1)
 	app.prefs.muted = false
-	var reader: String = app.audio.reader
-	if DisplayServer.get_name() == "headless":
-		app.audio.reader = "test"
 	app.ui.pointed = "hall_4"
 	app._process(0.05)
 	app._process(0.4)
 	_check(app.audio.reading == "Mystery charm, for 2 gems." and app.trade_choice == -1, "Hover reads an offer without selecting it")
+	_check(app.audio.speaker.playing and app.audio.speaker.stream.resource_path == app.audio._narration_path(app.audio.reading), "The matching recording plays without system speech")
 	_key(KEY_1)
 	app.ui.selected = ""
 	app.ui.pointed = "hall_4"
 	_key(KEY_ENTER)
 	_check(bag.gems == 2 and app.trade_choice == 0, "Enter never sells a gem while a charm is highlighted")
 	app.audio.stop()
-	app.audio.reader = reader
 	app.prefs.muted = true
 	_key(KEY_ESCAPE)
 	_key(KEY_E)

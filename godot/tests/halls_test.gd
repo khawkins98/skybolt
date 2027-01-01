@@ -158,13 +158,10 @@ func _exercise() -> void:
 	app._input(click)
 	_check(j.question.id == question and app.state == "question", "Click reopens the same question")
 	var coins: int = app.prefs.coins
-	var reader: String = app.audio.reader
-	if DisplayServer.get_name() == "headless":
-		app.audio.reader = "test"
 	_answer(false)
 	_check(halls.route.remaining() == 6 and halls.opened == 1, "First wrong turn adds a step")
 	_check(app.prefs.coins == coins and app.audio.reading == app.DOOR_LINES[0], "A detour has the same narration as an opening")
-	app.audio.reader = reader
+	_check(app.audio.speaker.playing and app.audio.speaker.stream.resource_path == app.audio._narration_path(app.audio.reading), "The matching recording plays without system speech")
 	app._process(0.1)
 	var before_pause := halls.amount
 	_key(KEY_ESCAPE)

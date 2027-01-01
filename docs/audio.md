@@ -38,9 +38,15 @@ The desktop game and both portable viewers include 198 offline prompt recordings
 
 With voice enabled, each game plays the question once when it opens. On the desktop, click the question to replay it. The browser game has a **Question** button. In the portable viewers, choose **Hear question** to start and **Stop audio** to interrupt. Leaving a question ends the recording. The recordings never need a speech service or a network connection.
 
-Door puzzles in Turning Halls use the recorded questions. The same soft opening sound and rotating set of neutral lines play for either answer. The first sun coin, gum shield, moth and each kind of chest prize in a maze trip shows a speech bubble with a tip. The maze trader, Adventure stalls, crafting table and Classroom forge read their offers on hover or selection. The door lines, pickup tips and offers use the computer’s English voice.
+## Recorded help and gameplay
 
-Desktop hints, examples and individual answer choices use an English system voice. **Hint** and **Example** speak as they open. Outside Turning Halls, a missed answer plays an encouragement clip followed by the hint. Each speaker button repeats its own text. Hovering briefly over an available answer plays its preview once the current narration finishes, including the recorded spelling word that follows a prompt. `pick_voice` in [sound.gd](../godot/sound.gd) prefers a clear or downloaded high-quality voice and skips the joke voices that Macs list. Without an English voice the text stays in print. The classic browser game has a separate optional reader for clues and choices. Both skip spelling distractors. The portable viewers keep these extras in print.
+With **Voice** enabled, Godot plays short recordings for door openings, finds, trades, crafting and shop offers. Turning Halls uses the same neutral door lines for either answer. Hovering over an offer reads it before you confirm. **Hint** and **Example** speak as they open. Outside Turning Halls, a missed answer plays encouragement followed by the hint. Hovering over an available choice waits for the current narration to finish, including the spelling word after a question.
+
+The classic browser game plays numbered choices and clues on request. Both games skip spelling distractors and fall back to system speech for unfamiliar lines. Without a suitable voice, the text stays visible. Portable question viewers keep these extras in print.
+
+The [narration index](../godot/narration/index.json) maps exact wording to 32 kHz mono MP3s made with OpenAI Sound. Voices vary between takes. To add or replace a line, listen to the finished clip, especially numbers, units and similar spellings. Save it beside the index. Use the exact text passed to `audio.read` in Godot, including spaces. For lessons, index the displayed wording too when [Journal.speech](../godot/journal.gd) expands a symbol or fraction. For example, `1/2` and `one half` share a recording. The classic build copies only the lesson lines it uses.
+
+Run `npm run bank:sync` and `npm run bank:check` to see which lesson lines need fallback. Run `npm run test:native` to import new clips and check playback. Include the MP3s, their Godot import files and the index together. See [browser development](browser.md#develop) for the offline build and tests.
 
 ## Spelling
 

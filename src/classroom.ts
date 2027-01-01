@@ -97,16 +97,17 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
     }
     const voice = !save.muted && save.voice
     const recording = voice ? questionRecording(q) : undefined
-    const canSpeak = voice && Boolean(window.speechSynthesis)
-    // Keep misspellings out of the system reader. Follow the visible numbering,
+    // Keep misspellings out of the reader. Follow the visible numbering,
     // even when a rejected choice is no longer available.
     const spellings = Boolean(q.target)
     const extra = [
       show === 'model' ? q.example : show ? q.hint : '',
-      ...order.map((idx, slot) =>
-        miss.has(idx) || spellings ? '' : 'Choice ' + (slot + 1) + '. ' + q.choices[idx],
+      ...order.flatMap((idx, slot) =>
+        miss.has(idx) || spellings ? [] : ['Choice ' + (slot + 1) + '.', q.choices[idx]],
       ),
     ].filter(Boolean)
+    const parts = recording ? extra : [q.prompt, ...extra]
+    const canSpeak = voice && sfx.canSpeak(parts)
     const extraLabel = !show ? 'Choices' : spellings ? 'Read clue' : 'Clue + choices'
     modal(
       icon(k) + subject[k],
@@ -139,21 +140,12 @@ export function classroom(boosts: Record<Buff, number>, exit: () => void, inGame
       $('topic').focus({ preventScroll: true })
     }
     on('change', next)
-    const read = (parts: string[]) =>
-      sfx.speak(
-        parts
-          .join('. ')
-          .replaceAll('×', ' times ')
-          .replaceAll('÷', ' divided by ')
-          .replaceAll('___', ' blank ')
-          .replaceAll('−', ' minus '),
-      )
     if (recording) {
       if (opening) sfx.playRecording(recording)
       on('read', () => sfx.playRecording(recording))
-      if (canSpeak && extra.length) on('read-more', () => read(extra))
+      if (canSpeak && extra.length) on('read-more', () => sfx.speak(parts))
     } else if (canSpeak) {
-      on('read', () => read([q.prompt, ...extra]))
+      on('read', () => sfx.speak(parts))
     }
     for (const h of ['model', 'hint'] as const)
       on(h, () => {
