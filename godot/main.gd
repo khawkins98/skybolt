@@ -6,6 +6,7 @@ const Music = preload("sound.gd")
 const Overlay = preload("overlay.gd")
 const Mode = preload("mode.gd")
 const Scenario = preload("scenario.gd")
+const Offers = preload("offers.gd")
 const Villagers = preload("halls/villagers.gd")
 const Halls = preload("halls/round.gd")
 const Guide = preload("adventure_guide.gd")
@@ -98,8 +99,11 @@ var headline := 0.0
 var announcement_tip := false
 var _hall_pickups_seen := {}
 var _hovered_answer := -1
+var _hovered_offer := ""
 var riddle_choice := -1
 var trade_choice := -1
+## The stall or crafting offer waiting for the confirm button.
+var deal := ""
 var _answer_hover_left := 0.0
 var active_zone := -1
 var reward := 0
@@ -232,10 +236,12 @@ func _rest_bow() -> void:
 	_bow_press = 0.0
 
 func change(page: String) -> void:
-	if state in ["riddle", "trade"]:
+	if state in ["riddle", "trade", "stall", "craft"]:
 		audio.stop()
 	riddle_choice = -1
 	trade_choice = -1
+	deal = ""
+	_hovered_offer = ""
 	_hovered_answer = -1
 	_answer_hover_left = 0.0
 	map_hint_zone = -1
@@ -984,6 +990,48 @@ func _read_choice(slot: int) -> void:
 	elif journal.can_read_answer(slot) and audio.can_read():
 		audio.read(journal.speech(journal.answer_text(slot)))
 
+func _pick_deal(id: String) -> void:
+	_hovered_offer = id
+	_answer_hover_left = 0.0
+	encounter_banner = ""
+	if not Offers.ready(sim, id):
+		deal = ""
+		_strike_deal(id)
+		return
+	deal = id
+	ui.selected = "confirm_deal"
+	audio.read(Offers.speech(sim, id))
+	ui.queue_redraw()
+
+func _strike_deal(id: String) -> void:
+	var res: Dictionary
+	if id.begins_with("craft_"):
+		res = sim.workshop.craft(sim, id.trim_prefix("craft_"))
+	elif id.begins_with("buy_bs_"):
+		res = sim.buy_blacksmith(id.trim_prefix("buy_bs_"), false)
+	else:
+		res = sim.buy_trader(id.trim_prefix("buy_tr_"), false)
+		if res.ok:
+			audio.fx("reward")
+	if not res.ok:
+		audio.fx("retry")
+	encounter_banner = res.msg
+	audio.read(res.msg)
+	ui.queue_redraw()
+
+func _update_offer_hover(dt: float) -> void:
+	var line := Offers.speech(sim, ui.pointed)
+	var target: String = ui.pointed if line != "" else ""
+	if target != _hovered_offer:
+		_hovered_offer = target
+		_answer_hover_left = ANSWER_HOVER_DELAY
+	# Let a welcome, praise or reward clip finish first.
+	if target == "" or _answer_hover_left <= 0.0 or audio.speaker.playing:
+		return
+	_answer_hover_left -= dt
+	if _answer_hover_left <= 0.0:
+		audio.read(line)
+
 func _update_answer_hover(dt: float) -> void:
 	var target: String = ui.pointed.trim_prefix("hear_")
 	var slot := int(target[-1]) if target.begins_with("answer") or (state == "trade" and target.begins_with("hall_")) else -1
@@ -1160,6 +1208,10 @@ func action(id: String):
 	if id.begins_with("hall_") and sim and sim.halls:
 		Villagers.choose(self, id.trim_prefix("hall_").to_int())
 		return
+	if Offers.is_offer(id):
+		if sim and state == ("craft" if id.begins_with("craft_") else "stall"):
+			_pick_deal(id)
+		return
 	if id.begins_with("play_"):
 		launch(id.trim_prefix("play_"))
 		return
@@ -1168,24 +1220,17 @@ func action(id: String):
 			if sim and sim.workshop and state in ["play", "stall"]:
 				encounter_banner = ""
 				change("craft")
-		"craft_sword","craft_armor","craft_pickaxe","craft_arrows":
-			if state == "craft":
-				var made: Dictionary = sim.workshop.craft(sim, id.trim_prefix("craft_"))
-				encounter_banner = made.msg
-				if not made.ok:
-					audio.fx("retry")
+		"confirm_deal":
+			if state in ["stall", "craft"] and deal != "":
+				var chosen := deal
+				# Clear the choice first, so an extra press never spends twice.
+				deal = ""
+				_strike_deal(chosen)
 		"close_stall":
 			if sim:
 				sim.close_stall()
 			encounter_banner = ""
 			change("play")
-		"buy_bs_armor","buy_bs_sword","buy_bs_pickaxe":
-			if sim:
-				var bs_kind: String = id.substr(7)
-				var res: Dictionary = sim.buy_blacksmith(bs_kind, false)
-				if not bool(res.get("ok", false)):
-					audio.fx("retry")
-				encounter_banner = str(res.get("msg", ("Upgraded %s!" % bs_kind.capitalize()) if bool(res.get("ok", false)) else "Need more Run Gold or try a Free Forge puzzle!"))
 		"quiz_bs_armor","quiz_bs_sword","quiz_bs_pickaxe":
 			if sim:
 				var item_kind: String = id.substr(8)
@@ -1195,12 +1240,6 @@ func action(id: String):
 					"kind": "blacksmith",
 					"on_correct": _on_blacksmith_quiz_correct.bind(item_kind),
 				})
-		"buy_tr_arrows","buy_tr_heart","buy_tr_shield":
-			if sim:
-				var tr_kind: String = id.substr(7)
-				var res: Dictionary = sim.buy_trader(tr_kind, false)
-				audio.fx("reward" if bool(res.get("ok", false)) else "retry")
-				encounter_banner = str(res.get("msg", "Bought %s!" % tr_kind.capitalize() if bool(res.get("ok", false)) else "Need more Run Gold!"))
 		"quiz_tr_arrows":
 			if sim:
 				return_page = "stall"
@@ -1653,6 +1692,8 @@ func _input(e):
 			action("hall_" + str(key - KEY_1))
 		elif state == "trade" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_trade"]:
 			action("confirm_trade")
+		elif state in ["stall", "craft"] and deal != "" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_deal"]:
+			action("confirm_deal")
 		elif state in ["question", "riddle"] and key in [KEY_1, KEY_2, KEY_3]:
 			ui.pointed = ""
 			action("answer"+str(key-KEY_1))
@@ -1758,6 +1799,8 @@ func axis(plus,minus):
 func _process(dt):
 	if state in ["question", "riddle", "trade"]:
 		_update_answer_hover(dt)
+	elif state in ["stall", "craft"] and sim:
+		_update_offer_hover(dt)
 	timer += dt
 	mouse_settle = maxf(0.0, mouse_settle - dt)
 	danger_flash = maxf(0.0, danger_flash - dt * 1.4)

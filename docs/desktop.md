@@ -138,7 +138,7 @@ The blue arrow points to your pin. Without a pin, it leads to the next gate, vil
 2. Mine the grey rock across the road for two stone blocks. You can mine with a sword or even empty hands. A stronger pickaxe takes fewer swings. If a monster gets close, fight it off and finish the cut afterwards.
 3. Press **C** and choose **Craft** under Gold Sword. Your new sword is equipped right away. You can also make a pickaxe, armor or arrows. These recipes use blocks and leave your coins and Run Gold alone.
 
-**C** pauses the game and shows what you have. Craft in a village, at the Blacksmith, or within 12 metres of a checkpoint along the road every 100 metres. Between stops you can still check recipes in your backpack. In Free roam you can craft anywhere.
+**C** pauses the game and shows what you have. Craft in a village, at the Blacksmith, or within 12 metres of a checkpoint along the road every 100 metres. Between stops you can still check recipes in your backpack. In Free roam you can craft anywhere. Select a recipe to hear its cost, then press **Make** or **Enter**.
 
 Each tree, rock, ruin or cottage you clear earns 1 Craft XP. Making something earns 2 more. At **6 XP**, look for orange copper in rocks beyond the first village. At **14 XP**, use iron from rocks with blue seams around Emberwatch and beyond. The first copper is about 224 metres down the road and iron starts around 624 metres. Travel off the road to find more.
 
@@ -146,7 +146,7 @@ Your materials, gear, Craft XP and cleared paths last until you leave the run. A
 
 #### Travel with your squad
 
-- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows, mend your armor for 15 Run Gold or refresh your shield to 35 seconds. Check how many arrows will fit before you pay, or earn them with a puzzle.
+- **Gear up.** In Oakhearth, Emberwatch and Starlight, take your time. The Blacksmith improves your Armor, Sword or Pickaxe for Run Gold or one puzzle. Camp restores your hearts. The Arrow Trader can top up your quiver by up to 10 arrows, mend your armor for 15 Run Gold or refresh your shield to 35 seconds. Hover to hear an offer, select it, then press **Buy** or **Enter** to pay. Check how many arrows will fit before you pay, or earn them with a puzzle.
 - **Hunt for treasure.** Each dungeon has three chests. Follow the gold markers into the side passage for two. With no pin selected, hold Q in the middle of the passage to travel through both cracked walls and back to the road. Look across the road for the third chest. Each cracked wall earns 6 Run Gold. If a chest gives you a Heart or Arrows when you’re full, you get 5 extra Run Gold instead. In Free roam every chest pays 5 coins, and some still hold a better Pickaxe.
 - **Read the fight.** Zombies and giants rear up under a red **!** before they strike. Slash them to stop the blow, dodge with **Shift** or step out of reach. Creepers hiss and flash white, so slash them or move away. Aim and click to swing. A gold outline on an enemy’s health bar means your sword can hit them.
 - **Shoot from far away.** Press **R** or right-click to fire your bow at a monster across the road. A rough aim is enough if nothing is in the way. Your quiver holds 30 arrows. Villages top it up to 12, and you can find more in quivers and chests.

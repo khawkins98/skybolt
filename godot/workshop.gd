@@ -61,23 +61,30 @@ func recipes(m) -> Array[Dictionary]:
 		"cost": {"wood": 1, "stone": 1}, "xp": 0, "maxed": refill <= 0, "detail": "Refill your quiver"})
 	return list
 
-func craft(m, key: String) -> Dictionary:
+## Why a recipe cannot be made right now, or nothing when it can.
+func blocker(m, recipe: Dictionary) -> String:
 	if not can_craft(m):
-		return {"ok": false, "msg": rest_hint(m.player.pos.z)}
+		return rest_hint(m.player.pos.z)
+	if recipe.maxed:
+		return "Your quiver is full!" if recipe.id == "arrows" else "Already at the top tier!"
+	if xp < recipe.xp:
+		return "Gather blocks for %d more Craft XP." % (recipe.xp - xp)
+	for mat in recipe.cost:
+		var shortfall: int = recipe.cost[mat] - materials[mat]
+		if shortfall > 0:
+			var tips := {"wood": "Chop a tree.", "stone": "Look for grey rocks.",
+				"copper": "Look for orange rocks past the first village.",
+				"iron": "Look for blue seams from Emberwatch onwards."}
+			return "Collect %d more %s. %s" % [shortfall, mat, tips[mat]]
+	return ""
+
+func craft(m, key: String) -> Dictionary:
 	for recipe in recipes(m):
 		if recipe.id != key:
 			continue
-		if recipe.maxed:
-			return {"ok": false, "msg": "Your quiver is full!" if key == "arrows" else "Already at the top tier!"}
-		if xp < recipe.xp:
-			return {"ok": false, "msg": "Gather blocks for %d more Craft XP." % (recipe.xp - xp)}
-		for mat in recipe.cost:
-			var shortfall: int = recipe.cost[mat] - materials[mat]
-			if shortfall > 0:
-				var tips := {"wood": "Chop a tree.", "stone": "Look for grey rocks.",
-					"copper": "Look for orange rocks past the first village.",
-					"iron": "Look for blue seams from Emberwatch onwards."}
-				return {"ok": false, "msg": "Collect %d more %s. %s" % [shortfall, mat, tips[mat]]}
+		var reason := blocker(m, recipe)
+		if reason != "":
+			return {"ok": false, "msg": reason}
 		# Use the same equipment and combat rules as the Blacksmith.
 		if key == "arrows":
 			m.player.arrows = mini(m.QUIVER, m.player.arrows + 8)

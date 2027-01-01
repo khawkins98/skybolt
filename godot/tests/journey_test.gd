@@ -678,7 +678,23 @@ func exercise():
 	app._process(0.8)
 	app.sim.run_gold = 50
 	await _double_click("buy_bs_armor")
+	check(app.sim.player.armor_tier == 0 and app.sim.run_gold == 50 and app.deal == "buy_bs_armor", "Selecting an upgrade spends nothing")
+	await _double_click("confirm_deal")
+	key(KEY_ENTER)
 	check(app.sim.player.armor_tier == 1 and app.sim.run_gold == 35, "Double-clicking at the blacksmith pays only for the displayed tier")
+	app.sim.run_gold = 5
+	app.action("buy_bs_sword")
+	check(app.deal == "" and app.sim.run_gold == 5 and app.encounter_banner.contains("Need"), "A short purse is explained on the first click")
+	app.action("muted")
+	app.audio.stop()
+	app.ui.pointed = "buy_bs_armor"
+	app._update_offer_hover(0.5)
+	check(app.audio.reading == "Gold Armor, for 25 gold." and app.deal == "", "Hover reads an upgrade without selecting it")
+	app.ui.pointed = "quiz_bs_sword"
+	app._update_offer_hover(0.5)
+	check(app.audio.reading == "Solve a puzzle to forge Gold Sword.", "Hover reads the puzzle offer")
+	app.ui.pointed = ""
+	app.action("muted")
 	app.action("quiz_bs_sword")
 	app.action("answer" + str(j.task.order.find(int(j.question.correct))))
 	app.action("check_word")
@@ -1108,6 +1124,8 @@ func _check_crafting() -> void:
 	app._process(0.1)
 	check(app.state == "craft" and m.elapsed == stamp, "Reading recipes pauses the match")
 	app.action("craft_sword")
+	check(m.player.sword_tier == 1 and app.deal == "craft_sword", "Selecting a recipe uses no materials")
+	key(KEY_ENTER)
 	key(KEY_C)
 	check(app.state == "play" and m.player.sword_tier == 2 and m.workshop.xp == 4, "Equip a crafted sword and return with C")
 
@@ -1127,9 +1145,12 @@ func _check_workshop_inputs() -> void:
 	bag.materials.stone = 4
 	var start_xp: int = bag.xp
 	key(KEY_C)
-	var click := await _double_click("craft_armor")
+	await _double_click("craft_armor")
+	check(m.player.armor_tier == 0 and bag.materials.wood == 4, "Double-clicking a recipe only selects it")
+	var click := await _double_click("confirm_deal")
 	check(m.player.armor_tier == 1 and bag.materials.wood == 2 and bag.materials.stone == 2 and bag.xp == start_xp + 2, "Double-clicking buys just one armor upgrade")
 	check(app.encounter_banner.contains("Iron Armor") and app.encounter_banner.contains("+2 Craft XP"), "Double-clicking keeps the reward visible")
+	app.action("craft_armor")
 	click.double_click = false
 	click.pressed = true
 	app._input(click)
@@ -1183,9 +1204,12 @@ func _check_trader() -> void:
 	app.sim.boosts.shield = 0.0
 	app.sim.player.arrows = Match.QUIVER - 1
 	await _double_click("buy_tr_arrows")
+	check(app.sim.run_gold == 50, "Selecting arrows spends nothing")
+	await _double_click("confirm_deal")
 	check(app.sim.run_gold == 38 and app.sim.player.arrows == Match.QUIVER and app.encounter_banner.contains("1 arrow!"), "The trader charges once for the last arrow")
 	check(not app.ui.targets.has("buy_tr_arrows") and not app.ui.targets.has("quiz_tr_arrows"), "A full quiver hides both refill offers")
 	await _double_click("buy_tr_shield")
+	await _double_click("confirm_deal")
 	check(app.sim.run_gold == 20 and app.sim.boosts.shield == 35.0 and not app.ui.targets.has("buy_tr_shield"), "A fully charged shield removes the buy button")
 	app.action("close_stall")
 
