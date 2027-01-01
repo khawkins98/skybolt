@@ -114,7 +114,9 @@ A small camera shows what is behind you. If you get turned around, press Q to fa
 
 Choose **Boss Battle** in the lobby. You start in Diamond Armor near the Deep Warden. Beat it to face the Ender Dragon.
 
-Each puzzle lands a hit. Pick any subject, even the same one again. Your first miss on a puzzle sends one friend to Sky Jail. A hint appears, then a worked example if you miss again. The next hit frees a friend. The final hit frees everyone. These fights have no timer and give hits instead of timed boosts.
+In Boss Battle, Zombie Run and Adventure, your answers are your weapons. Choose a subject and check your answer. A correct answer fires a shot that takes one heart from the boss. The Warden has three hearts and the dragon has four. Watch the hearts above the boss, then choose **Next puzzle** or press **Enter** when you’re ready. You can keep choosing the same subject.
+
+A miss leaves the boss’s hearts unchanged and sends one available friend to Sky Jail. Read the hint, then try a different puzzle. The next hit frees a friend. The final hit frees everyone. Take as long as you like and use hints before you shoot.
 
 Choose **Pause** to change school years. **Resume** or **E** takes you back to the fight. **Play again** repeats Boss Battle. Your race record stays the same.
 

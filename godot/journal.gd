@@ -12,6 +12,8 @@ var data := profile.data
 var bank: Array
 var pending := {}
 var _door_attempts := {}
+var _boss_attempts := {}
+var _boss_seen: Array[String] = []
 var _attempts := pending
 var focus := {}
 var power := "speed"
@@ -50,9 +52,25 @@ func browse(kind: String) -> Array:
 				options.append(q)
 	return options
 
-func begin(kind: String, maze_door: bool = false) -> void:
+func reset_boss() -> void:
+	_boss_attempts.clear()
+	_boss_seen.clear()
+
+## Give every available puzzle a turn before repeating a miss. Keep classroom
+## retries separate so a boss can never be hit by eliminating choices.
+func begin(kind: String, maze_door := false, boss := false) -> void:
+	var options := browse(kind)
 	_attempts = _door_attempts if maze_door else pending
-	question = _next(browse(kind), maze_door)
+	if boss:
+		_attempts = _boss_attempts
+		var fresh := options.filter(func(q): return not _boss_seen.has(q.id))
+		if fresh.is_empty():
+			for id in _boss_seen:
+				fresh = options.filter(func(q): return q.id == id)
+				if not fresh.is_empty():
+					break
+		options = fresh
+	question = _next(options, maze_door)
 	if not _attempts.has(question.id):
 		var order := [0,1,2]
 		order.shuffle()
@@ -62,6 +80,15 @@ func begin(kind: String, maze_door: bool = false) -> void:
 			order.insert(_next_door_slot(str(question.choices[correct])), correct)
 		_attempts[question.id] = {"order":order, "support":"Solo", "show":"", "missed":[], "step":0, "preview":-1}
 	task = _attempts[question.id]
+	if boss and not task.missed.is_empty():
+		task.missed.clear()
+		task.order.shuffle()
+		task.preview = -1
+		task.show = ""
+
+func rotate_boss_question() -> void:
+	_boss_seen.erase(question.id)
+	_boss_seen.append(question.id)
 
 func _next_door_slot(answer: String) -> int:
 	# Each three-question window can rule out at most one slot, leaving at least one free.

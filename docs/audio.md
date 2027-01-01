@@ -40,7 +40,7 @@ With voice enabled, each game plays the question once when it opens. On the desk
 
 ## Recorded help and gameplay
 
-With **Voice** enabled, Godot plays short recordings for door openings, finds, trades, crafting and shop offers. Turning Halls uses the same neutral door lines for either answer. Hovering over an offer reads it before you confirm. **Hint** and **Example** speak as they open. Outside Turning Halls, a missed answer plays encouragement followed by the hint. Hovering over an available choice waits for the current narration to finish, including the spelling word after a question.
+With **Voice** enabled, Godot plays short recordings for door openings, finds, trades, crafting and shop offers. Turning Halls uses the same neutral door lines for either answer. Hovering over an offer reads it before you confirm. **Hint** and **Example** speak as they open. At a boss gate, a voice explains how answers take hearts from the boss and calls out each hit or miss. Listen for the spelling word after the call and a hint after a miss. Moving on stops playback. Other puzzles outside Turning Halls play encouragement followed by the hint after a miss. Hovering over an available choice waits for the current narration to finish, including the spelling word after a question.
 
 The classic browser game plays numbered choices and clues on request. Both games skip spelling distractors and fall back to system speech for unfamiliar lines. Without a suitable voice, the text stays visible. Portable question viewers keep these extras in print.
 
@@ -88,8 +88,9 @@ The original twelve announcer calls and 198 question recordings were made with O
    ```
 3. **Verify by ear & sync:** listen to the exported MP3 directly, add it to `clips` in [sound.gd](../godot/sound.gd), run `npm run bank:sync` (mirrors `public/audio/*.mp3` → `godot/assets/audio/`), and record its duration and line in the table above.
 4. **Synthesized SFX, chimes & chaining:** [sound.gd](../godot/sound.gd) synthesizes sweep effects (`click`, `star`, `tag`, `dash`, `jumpFX`, `splash`, `bolt`, `shock`, `slash` and `smash`), a plucked `bow` string, a `fireball` whoosh, an Enderman `blink`, a crunchy `eat`, the giant’s `roar` and warm metallic chimes (`chime()`) at runtime for `cloak`, `armor_clad` (also aliased as `forge`), `sword_get`, `pickaxe_get`, `armor_block`, `reward` (C–E–G–C arpeggio) and `retry` (gentle G–E drop), and chains queued clips via `_queue` / `_after_clip()`:
-   - Correct answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
-   - Missed answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
+   - Boss answers play a bolt, then a smash or retry chime at impact. The recorded call queues the target word for spelling puzzles, then the hint on a miss.
+   - Correct classroom answers play `reward` chime plus `audio.cheer(word, then_clip)` (optional spelling word → alternating `good_job` / `awesome` → optional power or `victory` call).
+   - Missed classroom answers play `retry` chime plus `audio.encourage(word, second_miss)` (optional word → `retry` on first miss, `try_again` on repeat misses).
 
 ## Tactile UI, footsteps and 3D spatial audio
 
