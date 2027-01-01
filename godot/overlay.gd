@@ -583,7 +583,8 @@ func _answers(audible: bool) -> void:
 		var id := "answer"+str(i)
 		var r := Rect2(752,322+i*82,594,70)
 		var missed: bool = i in journal.task.missed
-		var can_hear: bool = audible and g.audio.can_read() and journal.can_read_answer(i)
+		var can_hear: bool = audible and journal.can_read_answer(i) and (
+			g.audio.can_read(journal.speech(journal.answer_text(i))))
 		var ear := Rect2(r.end.x-66,r.position.y+6,58,56)
 		# Listed first, so a click on the speaker reads instead of answering.
 		var listening: bool = can_hear and interact("hear_"+id,ear)
@@ -683,9 +684,10 @@ func _help(audible: bool) -> void:
 	if clue == "":
 		return
 	# Keep printed and spoken help tied to the same step.
+	var can_hear: bool = audible and g.audio.can_read(journal.speech(clue))
 	clue = journal.task.show + ": " + clue
 	var r := Rect2(346,622,1000,112)
-	if audible and g.audio.can_read():
+	if can_hear:
 		_spoken("hear_clue",clue,r,28,Color("fff3a7"),NAVY)
 	else:
 		slab(r,NAVY,18)

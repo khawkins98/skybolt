@@ -715,6 +715,7 @@ func exercise():
 	app._process(0.05)
 	app._process(0.5)
 	check(app.audio.reading == "Gold Armor, for 25 gold." and app.deal == "", "Hover reads an upgrade without selecting it")
+	app.audio.stop()
 	app.ui.pointed = "quiz_bs_sword"
 	app._update_offer_hover(0.5)
 	check(app.audio.reading == "Solve a puzzle to forge Gold Sword.", "Hover reads the puzzle offer")

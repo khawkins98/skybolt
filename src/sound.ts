@@ -2,6 +2,8 @@ import type { Question } from './questions'
 
 const narration: Record<string, { prompt: string; url: string }> = import.meta.env.QUESTION_NARRATION
 
+const lessons: Record<string, string> = import.meta.env.LESSON_NARRATION
+
 export function questionRecording(question: Question) {
   const clip = narration[question.id]
   return clip?.prompt === question.prompt ? clip.url : undefined
@@ -47,7 +49,11 @@ export function audio(prefs: AudioPrefs) {
       sync()
     }
   }
+  // A late play() rejection or speech callback must not restart an abandoned question.
+  let session = 0
   function stop() {
+    session++
+    vo.onended = null
     vo.pause()
     window.speechSynthesis?.cancel()
   }
@@ -60,15 +66,40 @@ export function audio(prefs: AudioPrefs) {
   function say(line: Line) {
     playRecording(paths[line])
   }
-  function speak(text: string) {
+  function canSpeak(parts: string[]) {
+    return Boolean(window.speechSynthesis) || parts.every((text) => Object.hasOwn(lessons, text))
+  }
+  function speak(parts: string[]) {
     stop()
-    if (!window.speechSynthesis || prefs.muted || !prefs.voice) return
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'en-GB'
-    utterance.rate = 0.88
-    const local = window.speechSynthesis.getVoices().find((v) => v.localService && v.lang === 'en-GB')
-    if (local) utterance.voice = local
-    window.speechSynthesis.speak(utterance)
+    const active = session
+    const cancelled = () => active !== session || prefs.muted || !prefs.voice || document.hidden
+    let index = 0
+    function next() {
+      if (cancelled() || index === parts.length) return
+      const text = parts[index++]
+      if (!Object.hasOwn(lessons, text)) return fallback(text)
+      vo.src = lessons[text]
+      vo.onended = next
+      void vo.play().catch(() => fallback(text))
+    }
+    function fallback(text: string) {
+      if (cancelled() || !window.speechSynthesis) return
+      vo.onended = null
+      const utterance = new SpeechSynthesisUtterance(
+        text
+          .replaceAll('×', ' times ')
+          .replaceAll('÷', ' divided by ')
+          .replaceAll('___', ' blank ')
+          .replaceAll('−', ' minus '),
+      )
+      utterance.lang = 'en-GB'
+      utterance.rate = 0.88
+      const local = window.speechSynthesis.getVoices().find((v) => v.localService && v.lang === 'en-GB')
+      if (local) utterance.voice = local
+      utterance.onend = next
+      window.speechSynthesis.speak(utterance)
+    }
+    next()
   }
   const sounds = {
     click: [510, 640, 0.06],
@@ -104,6 +135,7 @@ export function audio(prefs: AudioPrefs) {
     stop,
     say,
     playRecording,
+    canSpeak,
     speak,
     fx,
     duck(v: boolean) {

@@ -1,6 +1,7 @@
 extends Node
 
 const PROMPT_MANIFEST := "res://assets/questions/manifest.json"
+const NARRATION_DIR := "res://narration/"
 const POOL3D_SIZE := 16
 ## Voices to read clues with, best first.
 const READERS := ["Samantha", "Daniel", "Karen", "Sonia", "Hazel", "Zira"]
@@ -17,7 +18,8 @@ var _last_hover_ms := -100
 var effects := {}
 var clips := {}
 var reader := ""
-## The last clue or answer handed to the computer's voice.
+var narration: Dictionary = {}
+## Last requested line, whether recorded or spoken by the system.
 var reading := ""
 var prompt_texts: Dictionary = {}
 var prompt_clip: AudioStream
@@ -38,10 +40,8 @@ func setup(profile: Dictionary):
 	add_child(music)
 	add_child(speaker)
 	speaker.finished.connect(_after_clip)
-	if FileAccess.file_exists(PROMPT_MANIFEST):
-		var texts: Variant = JSON.parse_string(FileAccess.get_file_as_string(PROMPT_MANIFEST))
-		if texts is Dictionary:
-			prompt_texts = texts
+	prompt_texts = _manifest(PROMPT_MANIFEST)
+	narration = _manifest(NARRATION_DIR + "index.json")
 	music.stream = clips.music
 	music.stream.loop = true
 	speaker.volume_db = -0.5
@@ -311,6 +311,13 @@ func prepare_question(question: Dictionary) -> void:
 	if question.has("tiles"):
 		blend_clip = _recording("blends",question.target)
 
+func _manifest(path: String) -> Dictionary:
+	if FileAccess.file_exists(path):
+		var entries: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if entries is Dictionary:
+			return entries
+	return {}
+
 func _recording(folder: String, id: String) -> AudioStream:
 	var path := "res://assets/%s/%s.mp3" % [folder,id]
 	if ResourceLoader.exists(path):
@@ -345,7 +352,7 @@ func _advance_queue() -> void:
 		var kind: String = item.get("kind", "clip")
 		var key: String = item.get("key", "")
 		if kind == "speech":
-			_speak(key)
+			read(key)
 			return
 		var stream: AudioStream = _load_word(key) if kind == "word" else clips.get(key)
 		if stream:
@@ -403,37 +410,45 @@ func pronounce(word: String) -> void:
 		return
 	_play(_load_word(word))
 
-## Read a clue or answer with the computer's own voice. Only the questions and
-## spelling words have recordings. Returns false when nothing can speak.
+## Look up the exact spoken wording so a changed price or clue never plays a stale line.
+func _narration_path(text: String) -> String:
+	if not narration.has(text):
+		return ""
+	var path: String = NARRATION_DIR + narration[text]
+	return path if ResourceLoader.exists(path) else ""
+
+func can_read(text: String) -> bool:
+	return reader != "" or _narration_path(text) != ""
+
 func read(text: String) -> bool:
 	if settings.muted or not settings.voice:
 		return false
+	var path := _narration_path(text)
+	if path != "":
+		var clip := load(path) as AudioStream
+		if clip:
+			_play(clip)
+			reading = text
+			return true
+	# Leave existing narration alone if neither source is available.
 	_find_reader()
-	if not can_read():
+	if reader == "":
 		return false
 	stop()
-	return _speak(text)
-
-func narration_busy() -> bool:
-	return speaker.playing or not _queue.is_empty() or (
-		can_read() and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
-		and DisplayServer.tts_is_speaking())
-
-func _speak(text: String) -> bool:
 	reading = text
-	_find_reader()
-	if reader == "" or not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return false
 	DisplayServer.tts_speak(text,reader,96,1.0,0.91)
 	return true
 
+func narration_busy() -> bool:
+	return speaker.playing or not _queue.is_empty() or (
+		reader != "" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+		and DisplayServer.tts_is_speaking())
+
 func _find_reader() -> void:
 	if reader == "" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		reader = pick_voice(DisplayServer.tts_get_voices())
-
-## Without an English voice, hide the speakers that would stay silent.
-func can_read() -> bool:
-	return reader != ""
 
 ## The clearest English voice installed. Macs list joke voices such as Bubbles
 ## and Zarvox alongside the real ones, so never settle for the first.

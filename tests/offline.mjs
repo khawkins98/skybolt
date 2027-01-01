@@ -9,6 +9,13 @@ const source = 'godot/assets/questions'
 const manifest = source + '/manifest.json'
 const recorded = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}
 const available = questions.filter((q) => recorded[q.id] === q.prompt && existsSync(source + '/' + q.id + '.mp3'))
+const classic = 'godot/narration/index.json'
+const lessons = existsSync(classic) ? JSON.parse(readFileSync(classic, 'utf8')) : {}
+function lessonClip(text) {
+  const name = lessons[text]
+  const file = 'godot/narration/' + name
+  if (name && existsSync(file)) return 'data:audio/mpeg;base64,' + readFileSync(file, 'base64')
+}
 const packed = new Set(
   Array.from(
     readFileSync('dist/Skybolt.html', 'utf8').matchAll(/data:audio\/mpeg;base64,([A-Za-z0-9+/=]+)/g),
@@ -19,6 +26,19 @@ for (const q of questions) {
   const name = q.id + '.mp3'
   assert.equal(existsSync('dist/audio/' + name), available.includes(q), name)
   if (available.includes(q)) assert.ok(packed.has(readFileSync(source + '/' + name, 'base64')), name)
+}
+
+const lessonLines = new Set([
+  'Choice 1.',
+  'Choice 2.',
+  'Choice 3.',
+  ...questions.flatMap((q) => [q.hint, q.example, ...(q.target ? [] : q.choices)]),
+])
+for (const text of lessonLines) {
+  const name = lessons[text]
+  if (!name || !existsSync('godot/narration/' + name)) continue
+  assert.ok(existsSync('dist/audio/narration-' + name), name)
+  assert.ok(packed.has(readFileSync('godot/narration/' + name, 'base64')), name)
 }
 
 const browser = await chromium.launch()
@@ -36,10 +56,18 @@ async function checkNarration(q) {
   await test.goto(pathToFileURL(resolve('dist/Skybolt.html')).href)
   await test.evaluate(() => {
     window.spoken = []
-    if (window.speechSynthesis) window.speechSynthesis.speak = (utterance) => window.spoken.push(utterance.text)
+    if (window.speechSynthesis)
+      window.speechSynthesis.speak = (utterance) => {
+        window.spoken.push(utterance.text)
+        utterance.onend?.()
+      }
     const play = HTMLMediaElement.prototype.play
     window.plays = 0
     HTMLMediaElement.prototype.play = function () {
+      if (window.monitor) {
+        window.spoken.push(this.src)
+        this.playbackRate = 4
+      }
       window.lastClip = this
       window.plays++
       return play.call(this)
@@ -68,18 +96,31 @@ async function checkNarration(q) {
   await test.click('#read')
   assert.equal(await test.evaluate(() => window.plays), initial + 1)
   assert.ok(await test.evaluate((url) => window.lastClip.src === url && !window.spoken.length, expected))
-  if (await test.evaluate(() => Boolean(window.speechSynthesis))) {
+  const choices = q.target ? [] : await test.locator('.answer span').allTextContents()
+  const parts = [q.example, ...choices.flatMap((choice, i) => ['Choice ' + (i + 1) + '.', choice])]
+  const canRead = parts.every(lessonClip) || (await test.evaluate(() => Boolean(window.speechSynthesis)))
+  assert.equal(await test.locator('#read-more').count(), Number(canRead))
+  if (canRead) {
+    await test.evaluate(() => {
+      window.monitor = true
+    })
     await test.click('#read-more')
-    const help = await test.evaluate(() => window.spoken.at(-1))
-    const choices = q.target ? [] : await test.locator('.answer span').allTextContents()
-    assert.equal(
-      help,
-      [q.example, ...choices.map((choice, i) => 'Choice ' + (i + 1) + '. ' + choice)]
-        .join('. ')
-        .replaceAll('×', ' times ')
-        .replaceAll('÷', ' divided by ')
-        .replaceAll('___', ' blank ')
-        .replaceAll('−', ' minus '),
+    await test.waitForFunction((count) => window.spoken.length >= count, parts.length)
+    const expectedParts = parts.map(
+      (text) =>
+        lessonClip(text) ??
+        text
+          .replaceAll('×', ' times ')
+          .replaceAll('÷', ' divided by ')
+          .replaceAll('___', ' blank ')
+          .replaceAll('−', ' minus '),
+    )
+    assert.ok(
+      await test.evaluate(
+        (lines) => lines.length === window.spoken.length && lines.every((line, i) => line === window.spoken[i]),
+        expectedParts,
+      ),
+      'Clue and available choices follow visible numbering, preferring recordings',
     )
   }
   await test.click('#read')

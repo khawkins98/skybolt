@@ -987,7 +987,7 @@ func _read_choice(slot: int) -> void:
 		return
 	if journal.is_tiles():
 		audio.pronounce(journal.word_for(slot))
-	elif journal.can_read_answer(slot) and audio.can_read():
+	elif journal.can_read_answer(slot):
 		audio.read(journal.speech(journal.answer_text(slot)))
 
 ## Enter never pays for one offer while the pointer highlights another.

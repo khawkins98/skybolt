@@ -65,11 +65,15 @@ func narration_controls() -> void:
 	# even when a test build ships with no optional recordings.
 	var voice = app.audio
 	var j = app.journal
+	var original: Dictionary = voice.narration
+	var line: AudioStream = voice.clips.checkpoint.duplicate()
+	line.take_over_path("res://narration/test-line.mp3")
+	voice.narration = {"Missing clip": "absent.mp3"}
 	if DisplayServer.get_name() == "headless":
 		var reader: String = voice.reader
 		voice.reader = ""
 		voice.say("halls")
-		check(not voice.read("You found a sun coin!") and voice.speaker.playing and voice.speaker.stream == voice.clips.halls, "An unavailable voice leaves the maze introduction playing")
+		check(not voice.read("Missing clip") and voice.speaker.playing and voice.speaker.stream == voice.clips.halls, "An unavailable voice leaves the maze introduction playing")
 		voice.reader = reader
 	# A spelling activity can keep its identity even when a host renames it.
 	j.question = j.bank.filter(func(item): return item.id == "e4-spell-1")[0].duplicate()
@@ -83,6 +87,7 @@ func narration_controls() -> void:
 	j.question = q
 	j.task = {"order":[0,1,2],"missed":[],"support":"Solo","preview":-1,"show":""}
 	voice.prompt_texts[q.id] = q.prompt
+	voice.narration[j.speech(q.hint)] = "test-line.mp3"
 	app.open_puzzle()
 	check(not voice.prompt_clip and not voice.blend_clip and voice.speaker.stream==voice.clips.chip,"Missing files keep the target available")
 	var prompt: AudioStream = voice.clips.shield.duplicate()
@@ -133,7 +138,7 @@ func narration_controls() -> void:
 	app.back()
 	await frame("help-ready")
 	mouse(targets.help.get_center(),true)
-	check(j.task.show=="Hint" and voice.reading==j.speech(q.hint) and not voice.speaker.playing,"Hint shows and reads the hint")
+	check(j.task.show=="Hint" and voice.reading==j.speech(q.hint) and voice.speaker.playing and voice.speaker.stream == line,"A hint recording takes priority over the system reader")
 	app.action("hear_question")
 	check(voice.reading=="" and voice.speaker.stream==prompt,"The question interrupts the hint")
 	await frame("help-hint")
@@ -165,8 +170,13 @@ func narration_controls() -> void:
 	var reader: String = voice.reader
 	voice.reader = ""
 	j.task.show = "Hint"
+	voice.narration = {}
+	voice.narration[j.speech(j.question.hint)] = "test-line.mp3"
+	voice.narration[j.speech(j.answer_text(0))] = "test-line.mp3"
 	await frame("recordings-only")
-	check(targets.has("hear_question") and not targets.has("hear_answer0") and not targets.has("hear_clue"),"Without an English voice only recordings keep a speaker")
+	check(targets.has("hear_question") and targets.has("hear_answer0") and not targets.has("hear_answer1") and targets.has("hear_clue"),"Without an English voice only recordings keep a speaker")
+	app.action("hear_answer0")
+	check(voice.speaker.stream == line and voice.narration_busy(), "Answer recordings work without a system voice")
 	voice.reader = reader
 	j.task.show = ""
 	await frame("answers-heard")
@@ -183,7 +193,8 @@ func narration_controls() -> void:
 	app.action("check_word")
 	check(j.task.missed==[wrong] and voice.reading=="" and voice.speaker.playing,"A miss starts with encouragement")
 	voice.speaker.finished.emit()
-	check(voice.reading==j.speech(j.question.hint),"The hint follows the encouragement")
+	check(voice.reading==j.speech(j.question.hint) and voice.speaker.stream == line,"The recorded hint follows the encouragement")
+	voice.narration = original
 	await frame("answers-missed")
 	check(not targets.has("hear_answer"+str(wrong)),"A missed answer goes quiet")
 	app.back()
@@ -212,7 +223,7 @@ func exercise():
 	app.set_process(false)
 	# Draw every speaker, even where no computer voice is installed.
 	app.audio._find_reader()
-	if not app.audio.can_read():
+	if app.audio.reader == "":
 		app.audio.reader = "test"
 	app.action("music")
 	var j = app.journal
@@ -238,6 +249,13 @@ func exercise():
 					var correct: int = j.task.order.find(int(q.correct))
 					var wrong := (correct+1)%3
 					var count: int = j.data.solved
+					var lines := [q.hint, q.example]
+					if j.target_word().is_empty():
+						lines.append_array(q.choices)
+					for text in lines:
+						if app.audio.narration.has(text):
+							var spoken: String = j.speech(text)
+							check(app.audio.narration.get(spoken) == app.audio.narration[text] and app.audio._narration_path(spoken) != "", q.id+" recorded help matches the displayed text: "+text)
 					var recorded: bool = app.audio.prompt_texts.has(q.id)
 					if recorded:
 						prompts += 1

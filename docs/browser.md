@@ -4,7 +4,7 @@
 
 [Open the current game](https://khawkins98.github.io/skybolt/) in a desktop browser with WebGL 2 and hardware acceleration. Use a keyboard and mouse. Follow the [game controls](desktop.md#controls) for Capture the Flag, Zombie Run, Adventure Mode, Turning Halls and Boss Battle. When the game asks, click inside it to look around with the mouse. The browser starts in **Performance** mode. Change **Graphics** in Settings to use higher detail.
 
-The browser stores your progress on this device. Use the same browser and site to continue. If Skybolt is already open, return to that tab or close it and reload the new one. Clearing site data clears browser progress. Recorded prompts play in the game. Reading clues aloud also depends on the voices available in your browser.
+The browser stores your progress on this device. Use the same browser and site to continue. If Skybolt is already open, return to that tab or close it and reload the new one. Clearing site data clears browser progress. Questions, hints, examples and answer previews play from recordings.
 
 See [Build and deploy the Godot browser game](maintenance.md#build-and-deploy-the-godot-browser-game) for the export and checks.
 
@@ -50,7 +50,7 @@ The [classroom guide](learning.md) covers the 180 shared questions, the desktop 
 
 Boost time stops while you think. Unused seconds carry over between completed rounds, when leaving through the pause menu and when closing or reloading the page. Earn five coins and 20 XP per puzzle. Open Spark’s portrait to choose a scarf or see the last 12 puzzle results. The practice log distinguishes first tries, examples, hints and retries. Ask which clue helped. A first try can also be a lucky guess.
 
-Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The music, announcer and all 180 question prompts play from recordings inside the file. With voice on, the prompt plays on opening. Use **Question** for a replay. The optional **Choices** and clue buttons use browser speech synthesis if available. Depending on your device, this extra help may need a downloaded voice or a connection.
+Progress lives in browser storage on this device. Moving the file or changing browsers may start a fresh save. Private browsing and some local file settings limit storage. The game works without saving. The music, announcer and all 180 question prompts play from recordings inside the file. With voice on, the prompt plays on opening. Use **Question** for a replay. The **Choices** and clue buttons play recordings inside the file. The browser’s voice can read new lines that have no recording.
 
 ## Develop
 

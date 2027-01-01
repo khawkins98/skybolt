@@ -59,3 +59,30 @@ if (process.argv.includes('--release')) {
   console.log('Checked release prompts, spelling previews and sound-out cues.')
 }
 console.log((check ? 'Verified' : 'Synced') + ' lesson JSON, shared art and game audio.')
+
+// Supplemental narration can fall back to system speech as lessons change.
+// Count distinct display strings, including the classic reader's slot labels.
+const narration = 'godot/narration/'
+const index = narration + 'index.json'
+const clips = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : {}
+const files = new Set(Object.values(clips))
+for (const name of files) {
+  const file = statSync(narration + name, { throwIfNoEntry: false })
+  if (!file?.isFile() || !file.size) throw new Error('Missing or empty narration clip ' + name)
+}
+const lines = {
+  hints: new Set(),
+  examples: new Set(),
+  answers: new Set(),
+  labels: new Set(['Choice 1.', 'Choice 2.', 'Choice 3.']),
+}
+for (const q of [...questions, ...desktopActivities]) {
+  lines.hints.add(q.hint)
+  lines.examples.add(q.example)
+  if (!q.target) for (const answer of q.choices) lines.answers.add(answer)
+}
+for (const [kind, texts] of Object.entries(lines)) {
+  const missing = [...texts].filter((text) => !Object.hasOwn(clips, text))
+  console.log(`Narration fallback for ${kind}: ${missing.length} of ${texts.size} missing.`)
+  if (check) for (const text of missing) console.log('  ' + text)
+}
