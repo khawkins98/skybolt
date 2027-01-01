@@ -696,6 +696,13 @@ func exercise():
 	await _double_click("confirm_deal")
 	key(KEY_ENTER)
 	check(app.sim.player.armor_tier == 1 and app.sim.run_gold == 35, "Double-clicking at the blacksmith pays only for the displayed tier")
+	app.sim.run_gold = 100
+	app.action("buy_bs_sword")
+	app.ui.selected = ""
+	app.ui.pointed = "buy_bs_pickaxe"
+	key(KEY_ENTER)
+	check(app.sim.run_gold == 100 and app.deal == "buy_bs_sword", "Enter never buys one offer while another is highlighted")
+	app.ui.pointed = ""
 	app.sim.run_gold = 5
 	app.action("buy_bs_sword")
 	check(app.deal == "" and app.sim.run_gold == 5 and app.encounter_banner.contains("Need"), "A short purse is explained on the first click")
@@ -705,7 +712,8 @@ func exercise():
 	if DisplayServer.get_name() == "headless":
 		app.audio.reader = "test"
 	app.ui.pointed = "buy_bs_armor"
-	app._update_offer_hover(0.5)
+	app._process(0.05)
+	app._process(0.5)
 	check(app.audio.reading == "Gold Armor, for 25 gold." and app.deal == "", "Hover reads an upgrade without selecting it")
 	app.ui.pointed = "quiz_bs_sword"
 	app._update_offer_hover(0.5)

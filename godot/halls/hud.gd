@@ -124,6 +124,8 @@ static func _greeting(u, halls) -> void:
 	at.y = clampf(at.y, 152.0, 620.0)
 	var line: String = Villagers.GREETINGS[finds.villager]
 	var width: float = u.TITLE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40.0
+	if halls.gum_guard and at.x - width * 0.5 < 324.0:
+		at.y = maxf(at.y, 204.0) # Clear the shield label.
 	u.draw_colored_polygon(PackedVector2Array([at + Vector2(-12, -16), at + Vector2(12, -16), at]), CREAM)
 	u.slab(Rect2(at.x - width * 0.5, at.y - 60.0, width, 46.0), CREAM, 18)
 	u.txt(line, at.x - width * 0.5, at.y - 60.0, width, 46.0, 24, INK, u.TITLE, 1, false)

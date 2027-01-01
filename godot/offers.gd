@@ -50,6 +50,10 @@ static func ready(sim, id: String, bank := 0) -> bool:
 	var purse: int = bank if id == "forge_armor" and sim.mode != "adventure" else sim.run_gold
 	return purse >= price(sim, id)
 
+## A result without the counts that only make sense on screen.
+static func spoken(message: String) -> String:
+	return message.get_slice(" (", 0).replace("35s", "35 seconds")
+
 ## The words for a button under the pointer. Empty for anything else.
 static func speech(sim, id: String) -> String:
 	if id.begins_with("quiz_bs_"):

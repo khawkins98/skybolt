@@ -25,6 +25,8 @@ var echo := false
 var in_echo := false
 var used_echo := false
 var message := ""
+## The last chest prize as a sentence, for the first pickup of its kind.
+var story := ""
 var nearby := ""
 var target := ""
 var _home := Vector3.ZERO
@@ -154,12 +156,18 @@ func open(m) -> void:
 			blade = 2
 			m.coins += 5
 			prize = "Gold sword   +1 gem   +5 coins"
+			story = "You got a gold sword, a gem and 5 coins!"
 		1:
 			armour += 2
 			potions += 1
 			prize = "Armour   +1 potion   +1 gem"
+			story = "You got armour, a gem and a speed potion!"
 		2:
+			var held := charms.size()
 			prize = "%s   +1 gem" % award_charm(m)
+			story = "You got a gem and 5 coins!"
+			if charms.size() > held:
+				story = "You got the %s charm, a gem and 5 coins!" % charms.back()
 	m.cue.emit("hall_chest_" + kind, prize, m.player)
 
 func award_charm(m) -> String:

@@ -23,9 +23,10 @@ const HALL_PICKUPS := {
 	"hall_sun_coin": ["star", "You found a sun coin!"],
 	"hall_gum_shield": ["star", "You found a shield! It blocks gum once."],
 	"hall_moth": ["pad", "A moth lent you its speed!"],
-	"hall_chest_sword": ["chest_open", "You got a gold sword and a gem!"],
-	"hall_chest_armour": ["chest_open", "You got armour, a gem and a speed potion!"],
-	"hall_chest_charm": ["chest_open", "You got a lucky charm and a gem!"],
+	# A chest describes its own prize.
+	"hall_chest_sword": ["chest_open", ""],
+	"hall_chest_armour": ["chest_open", ""],
+	"hall_chest_charm": ["chest_open", ""],
 }
 const STEP := 1.0 / 60.0
 ## Quiet time after a screen opens by itself mid-play. Clicks meant for a sword
@@ -779,9 +780,10 @@ func event(key: String, message: String, actor):
 		if party:
 			party.zap_burst(actor)
 	if first_pickup:
-		notify(pickup[1], 3.2)
+		var tip: String = pickup[1] if pickup[1] != "" else sim.halls.finds.story
+		notify(tip, 3.2)
 		announcement_tip = true
-		audio.read(pickup[1])
+		audio.read(tip)
 	elif message != "" and not (headline > 0.0 and key in ["pad", "turbo", "aegis", "notice", "checkpoint"]):
 		notify(message, 2.5 if key == "armor_block" else 2.2)
 	if actor and party:
@@ -988,6 +990,10 @@ func _read_choice(slot: int) -> void:
 	elif journal.can_read_answer(slot) and audio.can_read():
 		audio.read(journal.speech(journal.answer_text(slot)))
 
+## Enter never pays for one offer while the pointer highlights another.
+func _can_confirm(button: String, offer: String) -> bool:
+	return ui.selected == button or (ui.selected == "" and ui.pointed in ["", button, offer])
+
 func _pick_deal(id: String) -> void:
 	if id == "forge_armor" and (exploring or mode not in ["run", "adventure"] or sim.player.armor_tier >= 4):
 		return
@@ -1036,7 +1042,7 @@ func _strike_deal(id: String) -> void:
 	if not res.ok:
 		audio.fx("retry")
 	encounter_banner = res.msg
-	audio.read(res.msg)
+	audio.read(Offers.spoken(res.msg))
 	ui.queue_redraw()
 
 func _update_offer_hover(dt: float) -> void:
@@ -1688,9 +1694,9 @@ func _input(e):
 		elif state == "trade" and key >= KEY_1 and key <= KEY_5:
 			ui.pointed = ""
 			action("hall_" + str(key - KEY_1))
-		elif state == "trade" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_trade"]:
+		elif state == "trade" and key in [KEY_ENTER, KEY_KP_ENTER] and _can_confirm("confirm_trade", "hall_%d" % trade_choice):
 			action("confirm_trade")
-		elif state in ["stall", "craft", "classroom"] and deal != "" and key in [KEY_ENTER, KEY_KP_ENTER] and ui.selected in ["", "confirm_deal"]:
+		elif state in ["stall", "craft", "classroom"] and deal != "" and key in [KEY_ENTER, KEY_KP_ENTER] and _can_confirm("confirm_deal", deal):
 			action("confirm_deal")
 		elif state in ["question", "riddle"] and key in [KEY_1, KEY_2, KEY_3]:
 			ui.pointed = ""

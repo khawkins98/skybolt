@@ -56,6 +56,10 @@ static func price(index: int) -> String:
 		return "+5 coins"
 	return "2 gems" if index == 4 else "%d coins" % Finds.PRICES[index]
 
+static func confirm_label(index: int) -> String:
+	var item: String = OFFERS[index].get_slice(" •", 0)
+	return item if index == 0 else "Buy " + item
+
 static func offer_speech(index: int) -> String:
 	return OFFERS[index].replace(" •", ",") + (", for " + price(index).trim_prefix("+")) + "."
 
@@ -91,7 +95,7 @@ static func trade(u) -> void:
 	u.txt(message, 350, 591, 740, 56, 25, TINT)
 	u.btn("close", "Back", 385, 666, 290, 64, "dark")
 	var picked: bool = u.g.trade_choice >= 0
-	u.btn("confirm_trade", "Trade    Enter" if picked else "Choose an offer", 695, 666, 360, 64, "gold" if picked else "dark")
+	u.btn("confirm_trade", confirm_label(u.g.trade_choice) + "    Enter" if picked else "Choose an offer", 695, 666, 360, 64, "gold" if picked else "dark")
 
 static func riddle(u) -> void:
 	var finds = u.g.sim.halls.finds

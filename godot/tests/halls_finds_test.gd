@@ -49,7 +49,7 @@ func _exercise() -> void:
 		app._process(0.1)
 	_check(bag.lid == 1.0 and m.coins == 5 and bag.gems == 1 and bag.blade == 2, "Open the chest and equip its sword")
 	_check(m.player.sword_tier == 2 and bag.target == "", "Equip and resume door trail")
-	_check(app.announcement_tip and app.announcement == "You got a gold sword and a gem!", "The first chest names its prize in a bubble")
+	_check(app.announcement_tip and app.announcement == "You got a gold sword, a gem and 5 coins!", "The first chest names its prize in a bubble")
 	bag.open(m)
 	_check(m.coins == 5 and bag.gems == 1, "Single chest payout")
 	app.event("hall_chest_sword", "Gold sword", m.player)
@@ -107,7 +107,16 @@ func _exercise() -> void:
 	_key(KEY_R)
 	_check(bag.potions == 0 and h.haste >= rush + 11.9, "A second potion adds its full time")
 	_key(KEY_T)
-	_walk("trader")
+	var called := false
+	_key(KEY_Q)
+	for i in 380:
+		app._process(0.1)
+		called = called or _screen().has("Psst! Want to trade?")
+		if bag.nearby == "trader":
+			break
+	_key(KEY_Q, false)
+	_check(bag.nearby == "trader", "Walk to trader")
+	_check(called and not _screen().has("Psst! Want to trade?"), "The trader calls out, then makes room for the E prompt")
 	_key(KEY_E)
 	_check(app.state == "trade", "Open the trader")
 	before = m.elapsed
@@ -117,8 +126,16 @@ func _exercise() -> void:
 	if DisplayServer.get_name() == "headless":
 		app.audio.reader = "test"
 	app.ui.pointed = "hall_4"
-	app._update_answer_hover(0.4)
+	app._process(0.05)
+	app._process(0.4)
 	_check(app.audio.reading == "Mystery charm, for 2 gems." and app.trade_choice == -1, "Hover reads an offer without selecting it")
+	_key(KEY_1)
+	app.ui.selected = ""
+	app.ui.pointed = "hall_4"
+	_key(KEY_ENTER)
+	_check(bag.gems == 2 and app.trade_choice == 0, "Enter never sells a gem while a charm is highlighted")
+	_key(KEY_ESCAPE)
+	_key(KEY_E)
 	app.ui.pointed = ""
 	app.audio.reader = reader
 	app.prefs.muted = true
@@ -155,13 +172,18 @@ func _exercise() -> void:
 	_check(app.state == "play" and app.prefs.coins == bank, "Saved coins remain untouched")
 	app.action("home")
 	await process_frame
+	_charm_story()
 	print("Skybolt hallway discoveries: %d checks, %d failures." % [checks, errors])
 	quit(1 if errors else 0)
 
 ## Collects the words the prompt would draw.
 class Page:
 	const BODY = null
+	const TITLE = preload("res://assets/lilita-one.ttf")
 	const CYAN := Color.CYAN
+	const OCEAN := Color.BLUE
+	var margin := Vector2.ZERO
+	var size := Vector2(1440, 810)
 	const POWER_COLORS := {"speed": Color.WHITE, "shield": Color.WHITE, "jump": Color.WHITE}
 	var g
 	var journal
@@ -173,8 +195,47 @@ class Page:
 	func keycap(label, _x, _y, _w) -> void:
 		words.append(label)
 
-	func txt(text, _x, _y, _w, _h, _size, _color, _font = null) -> void:
-		words.append(text)
+	func txt(text, _x, _y, _w, _h, _size, _color, _font = null, _align = 1, _shadow = true) -> void:
+		words.append(str(text))
+
+	func sprite(_num, _x, _y, _d) -> void:
+		pass
+
+	func draw_circle(_at, _r, _c, _filled = true, _w = -1.0, _aa = false) -> void:
+		pass
+
+	func draw_line(_a, _b, _c, _w = -1.0, _aa = false) -> void:
+		pass
+
+	func draw_rect(_rect, _c) -> void:
+		pass
+
+	func draw_colored_polygon(_points, _c) -> void:
+		pass
+
+func _screen() -> Array[String]:
+	var page := Page.new()
+	page.g = app
+	page.journal = app.journal
+	HallHUD.render(page)
+	return page.words
+
+## A first charm is named. A full set never promises another one.
+func _charm_story() -> void:
+	var m := Match.new(Track.new("halls", 1248))
+	var bag := m.halls.finds
+	for full in [false, true]:
+		if full:
+			bag.charms.assign(bag.CHARMS)
+		bag.chest = true
+		bag.lid = 0.0
+		bag.nearby = "chest"
+		bag._loot = 2
+		bag.open(m)
+		if full:
+			_check(bag.story == "You got a gem and 5 coins!", "A full set adds no charm")
+		else:
+			_check(bag.story == "You got the %s charm, a gem and 5 coins!" % bag.charms[0], "The first charm is named")
 
 func _prompts() -> Array[String]:
 	var page := Page.new()
